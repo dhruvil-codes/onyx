@@ -191,6 +191,8 @@ class PersonaUpsertRequest(BaseModel):
     replace_base_system_prompt: bool = False
     task_prompt: str
     datetime_aware: bool
+    # None keeps the stored value.
+    allow_delegation: bool | None = None
 
     @field_validator("integrations")
     @classmethod
@@ -359,6 +361,7 @@ class PersonaSnapshot(BaseModel):
     replace_base_system_prompt: bool = False
     task_prompt: str | None = None
     datetime_aware: bool = True
+    allow_delegation: bool = False
 
     @classmethod
     def from_model(cls, persona: Persona) -> "PersonaSnapshot":
@@ -413,6 +416,7 @@ class PersonaSnapshot(BaseModel):
             replace_base_system_prompt=persona.replace_base_system_prompt,
             task_prompt=persona.task_prompt,
             datetime_aware=persona.datetime_aware,
+            allow_delegation=persona.allow_delegation,
         )
 
 
@@ -488,6 +492,7 @@ class FullPersonaSnapshot(PersonaSnapshot):
             replace_base_system_prompt=persona.replace_base_system_prompt,
             task_prompt=persona.task_prompt,
             datetime_aware=persona.datetime_aware,
+            allow_delegation=persona.allow_delegation,
         )
 
 
