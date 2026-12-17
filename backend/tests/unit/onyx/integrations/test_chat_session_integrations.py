@@ -36,6 +36,7 @@ def test_saved_options_narrow_only_the_chats_own_agent(
         patch.object(policy, "user_can_access_persona", return_value=True),
         patch.object(policy, "list_persona_link_settings", return_value=[]),
         patch.object(policy, "chat_integrations", return_value={}),
+        patch.object(policy, "get_delegated_personas_for_user", return_value=[]),
         patch.object(policy, "apply_tool_options", return_value={}) as apply,
         patch.object(policy, "with_chat_auto", return_value={}) as with_auto,
     ):
