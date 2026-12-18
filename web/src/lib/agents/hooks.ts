@@ -21,7 +21,7 @@ import type { AgentUserState } from "@onyx-ai/shared/api";
 import { toast } from "@opal/layouts";
 import { errorHandlingFetcher, parseErrorDetail } from "@/lib/fetcher";
 import { buildApiPath } from "@/lib/urlBuilder";
-import { pinAgents, setAgentEnabled } from "@/lib/agents/svc";
+import { pinAgents } from "@/lib/agents/svc";
 import type { ChatSession } from "@/app/app/types";
 import { useUser } from "@/providers/UserProvider";
 import type { UserResolution } from "@/providers/UserProvider";
@@ -129,8 +129,7 @@ export function useAdminAgents(
   return { agents, totalItems, error, isLoading, refresh: mutate };
 }
 
-/** Each agent the user can add, by id, with whether it is on for the user
- * (added, Required, or On by default and not turned off). */
+/** The agents the user can add, by id, with whether each is on. */
 export function useAgentStates() {
   const { data, error, isLoading, mutate } = useSWR<AgentUserState[], Error>(
     SWR_KEYS.agentStates,
@@ -142,41 +141,6 @@ export function useAgentStates() {
     [data]
   );
   return { states, error, isLoading, refresh: mutate };
-}
-
-/** Add and Disable of agents for the user. Disable also unpins the agent,
- * so the user is read again after it. */
-export function useAgentEnablement() {
-  const t = useTranslations("agents");
-  const { refresh } = useAgentStates();
-  const { refreshUser } = useUser();
-  const [pending, setPending] = useState<ReadonlySet<number>>(new Set());
-  const setEnabled = useCallback(
-    async (agent: MinimalAgent, enabled: boolean) => {
-      setPending((ids) => new Set(ids).add(agent.id));
-      try {
-        await setAgentEnabled(agent.id, enabled);
-        await Promise.all([refresh(), enabled ? null : refreshUser()]);
-      } catch (error) {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t("card.enableFailed.message")
-        );
-      } finally {
-        setPending((ids) => {
-          const next = new Set(ids);
-          next.delete(agent.id);
-          return next;
-        });
-      }
-    },
-    [refresh, refreshUser, t]
-  );
-  return {
-    setEnabled,
-    isPending: (agentId: number) => pending.has(agentId),
-  };
 }
 
 /**
@@ -265,7 +229,6 @@ export function usePinnedAgents() {
         await pinAgents(list.map((a) => a.id));
         if (savedPinsForRef.current === writer) savedPinsRef.current = list;
         refreshUser();
-        // A new pin also adds the agent.
         void mutate(SWR_KEYS.agentStates);
       } finally {
         pendingWritesRef.current -= 1;
