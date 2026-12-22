@@ -14,6 +14,7 @@ import {
 import { useProjectsContext } from "@/lib/projects/providers";
 import type { ProjectFile } from "@/lib/projects/types";
 import { pinAgents } from "@/lib/agents/svc";
+import { useAppPosition } from "@/lib/navigation/hooks";
 import { useUser } from "@/providers/UserProvider";
 import type { UserResolution } from "@/providers/UserProvider";
 import type { MinimalAgent } from "@/lib/agents/types";
@@ -380,6 +381,31 @@ it("starts each visit to a new agent chat from the URL's agent", () => {
     visit(b!);
     visit(a!);
     expect(result.current.current).toBe(a);
+  } finally {
+    mockAgentParam = String(examples[1]!.id);
+    act(() => setAgentChip(null, null));
+  }
+});
+
+it("New Session on the same URL drops a new chat's agent pick", () => {
+  signedIn("resolved", []);
+  const [session, a] = agents;
+  mockAgentParam = "";
+  try {
+    const { result } = renderHook(() => {
+      const chip = useAgentChip();
+      useNewChatChipLifetime(chip.key);
+      return {
+        key: chip.key,
+        current: useActiveAgent(),
+        position: useAppPosition(),
+      };
+    });
+    act(() => setAgentChip(result.current.key, a!.id));
+    expect(result.current.current).toBe(a);
+
+    act(() => result.current.position.openNewSession());
+    expect(result.current.current).toBe(session);
   } finally {
     mockAgentParam = String(examples[1]!.id);
     act(() => setAgentChip(null, null));
