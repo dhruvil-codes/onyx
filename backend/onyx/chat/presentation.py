@@ -74,9 +74,9 @@ from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
     APPROVAL_EXPIRED,
     AWAITING_USER,
+    USER_CANCELLED,
     ContextCompaction,
     IntegrationConnected,
-    USER_CANCELLED,
     OverallStop,
     Packet,
     ReplayEnd,
