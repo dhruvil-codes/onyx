@@ -2763,7 +2763,7 @@ export interface paths {
         /**
          * Get Placeholder Values For User
          * @description The values that each `{{user.<key>}}` placeholder takes in the
-         *     caller's chats now, by key. A key with no value is left out.
+         *     caller's chats now.
          */
         get: operations["get_placeholder_values_for_user"];
         put?: never;
@@ -29686,6 +29686,13 @@ export interface components {
              */
             user_preferences: string;
         };
+        /** UserPlaceholderValues */
+        UserPlaceholderValues: {
+            /** Values */
+            values: {
+                [key: string]: string;
+            };
+        };
         /** UserPreferences */
         UserPreferences: {
             /** Chosen Assistants */
@@ -32083,6 +32090,7 @@ export type UserOAuthStatus = components['schemas']['UserOAuthStatus'];
 export type UserPastWriteLimit = components['schemas']['UserPastWriteLimit'];
 export type UserPermissionsResponse = components['schemas']['UserPermissionsResponse'];
 export type UserPersonalization = components['schemas']['UserPersonalization'];
+export type UserPlaceholderValues = components['schemas']['UserPlaceholderValues'];
 export type UserPreferences = components['schemas']['UserPreferences'];
 export type UserProfileImageResponse = components['schemas']['UserProfileImageResponse'];
 export type UserProjectSnapshot = components['schemas']['UserProjectSnapshot'];
@@ -36852,9 +36860,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["UserPlaceholderValues"];
                 };
             };
         };
