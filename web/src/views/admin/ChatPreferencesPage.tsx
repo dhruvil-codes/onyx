@@ -873,6 +873,9 @@ export default function ChatPreferencesPage() {
                           t("systemPrompt.modal.placeholders.citationNote"),
                           t("systemPrompt.modal.placeholders.reminderTag", {
                             token: "{{REMINDER_TAG_DESCRIPTION}}",
+                          }),
+                          t("systemPrompt.modal.placeholders.diagramGuidance", {
+                            token: "{{DIAGRAM_GUIDANCE}}",
                           })
                         )}
                       </Text>
