@@ -2,9 +2,13 @@ import { act, deferred, renderHook } from "@tests/setup/test-utils";
 import { SeedContext } from "@/lib/dev/hooks";
 import { agents as examples } from "@/lib/dev/catalogExamples";
 import {
+import {
+  setAgentChip,
   useActiveAgent,
+  useAgentChip,
   useAgentFileIds,
   useAgents,
+  useNewChatChipLifetime,
   usePinnedAgents,
 } from "@/lib/agents/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
@@ -344,5 +348,40 @@ it("offers no chip outside the app's chat pages, so the extension keeps its agen
   } finally {
     mockAgentParam = String(examples[1]!.id);
     mockAgentPath = "/app";
+  }
+});
+
+it("starts each visit to a new agent chat from the URL's agent", () => {
+  signedIn("resolved", []);
+  const [session, a, b] = agents;
+  mockAgentParam = String(a!.id);
+  try {
+    const { result, rerender } = renderHook(() => {
+      const chip = useAgentChip();
+      useNewChatChipLifetime(chip.key);
+      return { key: chip.key, current: useActiveAgent() };
+    });
+    const visit = (agent: MinimalAgent) => {
+      mockAgentParam = String(agent.id);
+      rerender();
+    };
+    expect(result.current.current).toBe(a);
+
+    act(() => setAgentChip(result.current.key, b!.id));
+    expect(result.current.current).toBe(b);
+
+    act(() => setAgentChip(result.current.key, null));
+    expect(result.current.current).toBe(session);
+
+    visit(b!);
+    expect(result.current.current).toBe(b);
+    visit(a!);
+    expect(result.current.current).toBe(a);
+    visit(b!);
+    visit(a!);
+    expect(result.current.current).toBe(a);
+  } finally {
+    mockAgentParam = String(examples[1]!.id);
+    act(() => setAgentChip(null, null));
   }
 });
