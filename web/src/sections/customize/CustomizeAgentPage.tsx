@@ -219,7 +219,9 @@ function AgentPanel({
                   label: skillsCopy("adminTable.columns.audience"),
                   value:
                     agent.sharing_status === "PUBLIC"
-                      ? skillsCopy("installationPolicy.AVAILABLE.label")
+                      ? skillsCopy(
+                          `installationPolicy.${agent.installation_policy}.label`
+                        )
                       : agent.sharing_status === "SHARED"
                         ? skillsCopy("adminTable.shared")
                         : skillsCopy("adminTable.private"),
