@@ -1,5 +1,6 @@
 /** Page Object Model for creating an agent on its short create page, and
- * editing it in place in the tabs of its page. */
+ * editing it on its page: edit mode makes every tab editable, with one Save
+ * and one Cancel in the header. */
 
 import { type Page, type Locator, expect } from "@playwright/test";
 import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
@@ -15,7 +16,7 @@ export type ActionSettingLabel =
 /** An agent's page under Customize → Agents, where Create lands. */
 export const AGENT_PAGE_URL = /\/app\/customize\/agents\/\d+(?:\?|$)/;
 
-/** The tabs of an agent's page that an editor changes in place. */
+/** The tabs of an agent's page that edit mode changes. */
 export type AgentEditorTab =
   | "Overview"
   | "Instructions"
@@ -48,7 +49,7 @@ export class AgentEditorPage {
     this.instructionsInput = page.locator('textarea[name="instructions"]');
     this.descriptionInput = page.locator('textarea[name="description"]');
     this.createButton = page.getByRole("button", { name: "Create" });
-    this.saveButton = page.getByRole("button", { name: "Save" });
+    this.saveButton = page.getByRole("button", { name: "Save", exact: true });
     // The Default Model picker is a select inside its labelled row; its
     // list is portalled, so the listbox is found from the page.
     this.defaultModelTrigger = page
@@ -64,12 +65,19 @@ export class AgentEditorPage {
     );
   }
 
-  /** The form of a tab in edit mode. A tab's label can end in a count. */
-  tabForm(tab: AgentEditorTab): Locator {
-    return this.page.getByRole("form", { name: new RegExp(`^${tab}`) });
+  /** A tab of the page. A tab's label can end in a count or an unsaved
+   * changes dot. */
+  tab(tab: AgentEditorTab): Locator {
+    return this.page.getByRole("tab", { name: new RegExp(`^${tab}`) });
   }
 
-  /** Opens an agent's page with the editor of `tab` open. */
+  /** The page is in edit mode on `tab`. */
+  async expectEditing(tab: AgentEditorTab): Promise<void> {
+    await expect(this.saveButton).toBeVisible();
+    await expect(this.tab(tab)).toHaveAttribute("aria-selected", "true");
+  }
+
+  /** Opens an agent's page in edit mode on `tab`. */
   async editTab(
     agentId: number,
     tab: AgentEditorTab,
@@ -80,22 +88,27 @@ export class AgentEditorPage {
         ? `/admin/agents/${agentId}`
         : `/app/customize/agents/${agentId}`;
     await this.page.goto(`${base}?tab=${TAB_QUERY[tab]}&edit=1`);
-    await expect(this.tabForm(tab)).toBeVisible();
+    await this.expectEditing(tab);
   }
 
-  /** Opens the editor of the tab on show, with the header's Edit button. */
+  /** Shows another tab; edit mode and its changes stay. */
+  async showTab(tab: AgentEditorTab): Promise<void> {
+    await this.tab(tab).click();
+    await expect(this.tab(tab)).toHaveAttribute("aria-selected", "true");
+  }
+
+  /** Opens edit mode on the tab on show, with the header's Edit button. */
   async startEditing(tab: AgentEditorTab): Promise<void> {
     await this.page
       .getByRole("button", { name: "Edit agent", exact: true })
       .click();
-    await expect(this.tabForm(tab)).toBeVisible();
+    await this.expectEditing(tab);
   }
 
-  /** Saves the open tab; the tab goes back to its view. */
-  async saveTab(tab: AgentEditorTab): Promise<void> {
-    const form = this.tabForm(tab);
-    await form.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(form).toBeHidden();
+  /** Saves the changes of every tab; edit mode closes. */
+  async save(): Promise<void> {
+    await this.saveButton.click();
+    await expect(this.saveButton).toBeHidden();
   }
 
   /** Renames the agent in the title of its page. */
