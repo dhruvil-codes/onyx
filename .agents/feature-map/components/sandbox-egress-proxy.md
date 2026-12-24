@@ -123,8 +123,9 @@ reads, on each request and with no cache, the integrations of that chat
 agent of the chat's latest response (`db/chat.py:get_responding_agent_id`,
 [[core-chat-loop#turn-agent]]), or,
 in the chat of a scheduled run, the task's current links, also after the run
-ends, narrowed by the chat's saved tool options (`apply_tool_options`),
-Required ones kept. These can include a linked integration that the user
+ends. When that agent is the chat's own agent, the chat's saved tool options
+narrow them (`apply_tool_options`), Required ones kept; the saved choices are
+that agent's, so another agent keeps all of its integrations. These can include a linked integration that the user
 turned off. A chat on a custom agent that the user can no longer access
 (`onyx/db/persona.py:user_can_access_persona`) reads no integrations, and the
 default agent's integrations do not take their place. `UsableIntegrations` also caches, for 30 seconds per tenant, one
@@ -169,8 +170,10 @@ request from a chat VM takes the policies of the agent of that chat's latest res
 available action of each matched key; a request with no stored action takes
 the defaults, and an action that always asks still asks), and the evaluator
 matches it against that agent's integrations, linked ones that the user
-turned off included. The chat's saved tool options narrow both as they narrow
-the chat tools (`integrations/policy.py:apply_tool_options`). The evaluator
+turned off included. When that agent is the chat's own agent, the chat's
+saved tool options narrow both as they narrow the chat tools
+(`integrations/policy.py:apply_tool_options`); another agent's integrations
+are not narrowed. The evaluator
 does not match an integration that the chat turned off, unless it is
 Required: the proxy injects no credential and applies no policy, so a
 request to a public API still goes out without the app's credentials. An
