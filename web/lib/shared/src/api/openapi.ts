@@ -5188,23 +5188,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/persona/{persona_id}/listed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Patch Persona Visibility */
-        patch: operations["patch_persona_visibility"];
-        trace?: never;
-    };
     "/admin/persona/{persona_id}/installation-policy": {
         parameters: {
             query?: never;
@@ -18348,8 +18331,6 @@ export interface components {
             description: string;
             /** Is Public */
             is_public: boolean;
-            /** Is Listed */
-            is_listed: boolean;
             /** Uploaded Image Id */
             uploaded_image_id: string | null;
             /** Icon Name */
@@ -19853,11 +19834,6 @@ export interface components {
             /** Email */
             email: string;
         };
-        /** IsListedRequest */
-        IsListedRequest: {
-            /** Is Listed */
-            is_listed: boolean;
-        };
         /** IsPublicRequest */
         IsPublicRequest: {
             /** Is Public */
@@ -21272,8 +21248,6 @@ export interface components {
             icon_name: string | null;
             /** Is Public */
             is_public: boolean;
-            /** Is Listed */
-            is_listed: boolean;
             /** Display Priority */
             display_priority: number | null;
             installation_policy: components["schemas"]["PluginInstallationPolicy"];
@@ -22505,8 +22479,6 @@ export interface components {
             description: string;
             /** Is Public */
             is_public: boolean;
-            /** Is Listed */
-            is_listed: boolean;
             /** Uploaded Image Id */
             uploaded_image_id: string | null;
             /** Icon Name */
@@ -29950,7 +29922,6 @@ export type IntermediateReportDelta = components['schemas']['IntermediateReportD
 export type IntermediateReportStart = components['schemas']['IntermediateReportStart'];
 export type IntervalPayload = components['schemas']['IntervalPayload'];
 export type InvitedUserSnapshot = components['schemas']['InvitedUserSnapshot'];
-export type IsListedRequest = components['schemas']['IsListedRequest'];
 export type IsPublicRequest = components['schemas']['IsPublicRequest'];
 export type JsonValue = components['schemas']['JsonValue'];
 export type KgConfig = components['schemas']['KGConfig'];
@@ -39653,41 +39624,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AgentPreferenceRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    patch_persona_visibility: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                persona_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IsListedRequest"];
             };
         };
         responses: {
