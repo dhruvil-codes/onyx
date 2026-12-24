@@ -598,13 +598,18 @@ export default function useChatController({
       // the chip shows.
       const finalLLM = llmManager.currentLlm;
       // The composer's model is for the chip's agent. A resent question of
-      // another agent names no model, so the chat's model or that agent's
-      // own default answers it.
+      // the chat's own agent names the chat's saved model, which the server
+      // does not read for a request. A resent question of a third agent
+      // names no model, so that agent's own default answers it.
       const noModel =
         isMultiModel ||
         (resent &&
           llmManager.activeAgent !== null &&
           llmManager.activeAgent.id !== requestAgentId);
+      const resentModel =
+        noModel && !isMultiModel && requestAgentId === sessionAgent?.id
+          ? llmManager.chatLlm
+          : null;
       if (isLive && !agentMentionOf(sentMentions) && turnAgentId == null)
         updateLlmOverrideForChatSession(
           currChatSessionId,
@@ -1175,7 +1180,7 @@ export default function useChatController({
           },
           () => {}
         );
-        const singleModel = noModel ? undefined : finalLLM;
+        const singleModel = noModel ? (resentModel ?? undefined) : finalLLM;
         updateCurrentMessageFIFO(stack, {
           signal: controller.signal,
           message: currMessage,

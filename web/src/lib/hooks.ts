@@ -227,6 +227,10 @@ export interface LlmManager {
   imageFilesPresent: boolean;
   updateImageFilesPresent: (present: boolean) => void;
   activeAgent: MinimalAgent | null;
+  /** The chat's saved model, or null when the chat saves none. A chip's
+   * agent can bring another model to the composer, so `currentLlm` is not
+   * always this one. */
+  chatLlm: LlmDescriptor | null;
   maxTemperature: number;
   /** True only when an override was set locally or is stored on the session. */
   hasTemperatureOverride: boolean;
@@ -768,6 +772,11 @@ export function useLlmManager(
   // Uses the persona-aware list so chat input reflects actual access,
   // falling back to the global list when no persona is selected.
   const hasAnyProvider = (llmProviders?.length ?? 0) > 0;
+  const chatModel = currentChatSession?.current_alternate_model;
+  const chatLlm = useMemo(
+    () => (chatModel ? parseLlmDescriptor(chatModel) : null),
+    [chatModel]
+  );
 
   return {
     updateModelOverrideBasedOnChatSession,
@@ -783,6 +792,7 @@ export function useLlmManager(
     imageFilesPresent,
     updateImageFilesPresent,
     activeAgent: activeAgent ?? null,
+    chatLlm,
     maxTemperature,
     hasTemperatureOverride:
       temperatureExplicitlySet ||

@@ -191,6 +191,7 @@ function createLlmManager(): LlmManager {
     imageFilesPresent: false,
     updateImageFilesPresent: jest.fn(),
     activeAgent: null,
+    chatLlm: null,
     maxTemperature: 2,
     hasTemperatureOverride: false,
     llmProviders: [],
@@ -1554,6 +1555,90 @@ test("an edit of another agent's question sends no tool choices or model made fo
     })
   );
 });
+
+const SAVED_CHAT_LLM = {
+  name: "Saved",
+  provider: "anthropic",
+  modelName: "claude-saved",
+  modelConfigurationId: 42,
+};
+
+test.each([
+  ["edit", "own", SAVED_CHAT_LLM],
+  ["regenerate", "own", SAVED_CHAT_LLM],
+  ["edit", "own", null],
+  ["regenerate", "own", null],
+  ["edit", "third", SAVED_CHAT_LLM],
+  ["regenerate", "third", SAVED_CHAT_LLM],
+] as const)(
+  "a %s of the %s agent's question under a chip sends the chat's saved model only for the chat's own agent (saved: %p)",
+  async (kind, questionAgent, chatLlm) => {
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: "session",
+    });
+    useChatSessionStore.getState().createSession("session");
+    jest
+      .mocked(sendMessage)
+      .mockImplementationOnce(async function* () {
+        yield { user_message_id: 11, reserved_assistant_message_id: 12 };
+        yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+      })
+      .mockImplementationOnce(async function* () {
+        yield { user_message_id: 13, reserved_assistant_message_id: 14 };
+        yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+      });
+    const agent = (id: number) =>
+      ({ id, name: `Agent ${id}`, tools: [] }) as unknown as MinimalAgent;
+    const { result } = renderHook(() =>
+      useChatController({
+        llmManager: { ...createLlmManager(), activeAgent: agent(7), chatLlm },
+        toolConfiguration: { ...toolConfiguration, agentId: 7 },
+        activeAgent: agent(7),
+        sessionAgent: agent(5),
+        availableAgents: [],
+        existingChatSessionId: "session",
+        searchParams: new ReadonlyURLSearchParams(),
+        resetInputBar: jest.fn(),
+        restoreInputBar: jest.fn(),
+      })
+    );
+    await act(async () =>
+      result.current.onSubmit({
+        message: "Question",
+        mentions: [],
+        currentMessageFiles: [],
+      })
+    );
+    const [question] = getLatestMessageChain(
+      useChatSessionStore.getState().sessions.get("session")!.messageTree
+    );
+    const mentions =
+      questionAgent === "own"
+        ? []
+        : [{ type: "agent" as const, persona_id: 9, name: "Agent 9" }];
+
+    await act(async () =>
+      result.current.onSubmit({
+        message: "Question",
+        mentions,
+        currentMessageFiles: [],
+        messageIdToResend: 11,
+        ...(kind === "regenerate" && {
+          regenerationRequest: { messageId: 12, parentMessage: question! },
+        }),
+      })
+    );
+    const sendsSaved = questionAgent === "own" && chatLlm !== null;
+    expect(sendMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        modelProvider: sendsSaved ? "Saved" : undefined,
+        modelVersion: sendsSaved ? "claude-saved" : undefined,
+        modelConfigurationId: sendsSaved ? 42 : undefined,
+      })
+    );
+  }
+);
 
 test("a sent question shows its picks until the server records its skills", async () => {
   useChatSessionStore.setState({

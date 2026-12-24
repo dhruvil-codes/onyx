@@ -65,6 +65,7 @@ const props: ChatUIProps = {
     imageFilesPresent: false,
     updateImageFilesPresent: jest.fn(),
     activeAgent: null,
+    chatLlm: null,
     maxTemperature: 2,
     hasTemperatureOverride: false,
     llmProviders: [],

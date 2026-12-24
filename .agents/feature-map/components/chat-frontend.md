@@ -2057,7 +2057,10 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     each visit to `/app?agentId=N` starts with N and plain `/app` starts with
     Onyx. A new chat is created with `useSessionAgent`, never
     the chip's agent. An edit or a regeneration resends its question's own
-    agent mention. A handoff turn does not save the chat's model. The chat's
+    agent mention. Under a chip, a resent question of the chat's own agent
+    sends the chat's saved model (`LlmManager.chatLlm`), which the server does
+    not read for a request; a third agent's sends none. A handoff turn does
+    not save the chat's model. The chat's
     saved tool list belongs to its own agent: a chip agent keeps its tool
     choices in the tab (`lib/tools/hooks.ts:chipChatKey`), and a send to any
     other agent carries no allow-list. The approval mode is the chat's

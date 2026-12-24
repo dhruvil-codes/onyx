@@ -137,6 +137,27 @@ describe("useLlmManager override persistence", () => {
     expect(updateTemperatureOverrideForChatSession).not.toHaveBeenCalled();
   });
 
+  test("the chat's saved model is read from the session, and null when none is saved", () => {
+    const { result, rerender } = renderHook(
+      (props: HookProps) => useLlmManager(props.session),
+      { initialProps: { session: makeSession("session-1", null, null) } }
+    );
+    expect(result.current.chatLlm).toBeNull();
+
+    rerender({
+      session: {
+        ...makeSession("session-1", null, null),
+        current_alternate_model: "Claude__anthropic__claude-sonnet__mc:42",
+      },
+    });
+    expect(result.current.chatLlm).toEqual({
+      name: "Claude",
+      provider: "anthropic",
+      modelName: "claude-sonnet",
+      modelConfigurationId: 42,
+    });
+  });
+
   test("switching to an Anthropic model bounds the temperature without writing", async () => {
     const session = makeSession("session-1", null, 0.8);
     const { result } = renderHook(() => useLlmManager(session));
