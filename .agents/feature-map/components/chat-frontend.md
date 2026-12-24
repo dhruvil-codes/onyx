@@ -1658,11 +1658,14 @@ panel. Agents come from
 which reads `load_session_agent_metadata` for the selected branch and keeps
 the `spawn_agent` children (`ChatConfiguration`; the research agents of a saved deep research response
 are left out): `id`, `path`, `status`, `stopped_by_user`, and the latest run's
-`started_at` (its response's `time_sent`), with no transcript. One more query
+`started_at` (its response's `time_sent`), and `persona_id` (the agent that
+Onyx delegated to, so the card and the header crumb show its name and
+avatar), with no transcript. One more query
 (`db/chat_subagents.py:agent_run_summaries`) gives each latest run's `model`
 (`model_display_name`, copied from the spawning response when the run is
-reserved) and `duration_seconds` (`processing_duration_seconds`, saved with
-a finished child's reply). The list loads again when the status changes
+reserved; a delegated agent's child saves its own model with its reply,
+`chat/run_store.py`) and `duration_seconds` (`processing_duration_seconds`,
+saved with a finished child's reply). The list loads again when the status changes
 `has_active_subagents` or `latest_response_id`, and polls while agents are
 active. The status it reads (`useChatSessionStatus`) also polls while a reply
 streams, so agents that the reply starts show. An idle chat that sees a running or unknown
