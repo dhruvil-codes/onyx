@@ -40,7 +40,6 @@ export function checkUserCanEditAgent(
 }
 
 // TODO(ENG-3766): rename to agent
-/** Returns the URL for an agent's avatar image. */
 /** The avatar image of an agent. The route caches each URL for good, so the
  * image id goes in the URL: a new image gets a new URL. */
 export function buildAgentAvatarUrl(agentId: number, imageId: string) {
