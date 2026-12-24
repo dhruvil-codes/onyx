@@ -184,6 +184,10 @@ and per-agent usage stats.
   `/app/customize`. A global `MANAGE_AGENTS` holder can edit every agent: the
   persona endpoints stamp `edit` and `PATCH /persona/{id}` and
   `PATCH /persona/{id}/fields` skip the user filter for them.
+- **No unlisting.** Sharing and availability replaced `is_listed`
+  (migration `6f859e35489c` made each unlisted agent private and deleted its
+  shares). The persona responses keep `is_listed`, always true and
+  deprecated, for the released CLI and Terraform provider; nothing reads it.
 - **Shared note.** The list responses carry `is_shared` (a user or group
   share, or an owner group) for the owner and editors only, null for others,
   so Customize notes an own agent as shared when it is public or shared.
