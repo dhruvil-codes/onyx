@@ -2060,7 +2060,8 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     agent mention. A handoff turn does not save the chat's model. The chat's
     saved tool list belongs to its own agent: a chip agent keeps its tool
     choices in the tab (`lib/tools/hooks.ts:chipChatKey`), and a send to any
-    other agent carries no allow-list. A late chat creation moves the chip
+    other agent carries no allow-list. The approval mode is the chat's
+    whichever agent the chip names: it reads and saves the chat's options. A late chat creation moves the chip
     only if no composer picked an agent since the send.
 
 ---
