@@ -3,6 +3,7 @@
 import { test, expect, type Browser } from "@tests/e2e/fixtures/base";
 import type { Page } from "@playwright/test";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
+import { AppSidebarPage } from "@tests/e2e/pages/AppSidebarPage";
 import { ProjectPage } from "@tests/e2e/pages/ProjectPage";
 import { sendMessage } from "@tests/e2e/utils/chatActions";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
@@ -78,7 +79,7 @@ test.describe("Agent handoff with @", () => {
     await chat.inputBar.pickAgent("e2e", agentId);
     await expect(chat.agentWelcome).toContainText(agentName);
 
-    await page.getByTestId("AppSidebar/new-session").click();
+    await new AppSidebarPage(page).newSession();
     await expect(chat.onyxWelcome).toBeVisible();
     await expect(chat.agentWelcome).toBeHidden();
   });
