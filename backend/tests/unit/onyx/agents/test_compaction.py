@@ -23,6 +23,7 @@ from onyx.agents.compaction import (
     count_tokens,
     history_boundaries,
     message_tokens,
+    messages_after_compaction,
     request_tokens,
     working_messages,
 )
@@ -62,6 +63,7 @@ from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
 from onyx.chat.models import (
     ChatHistoryMessage,
     CheckpointBinding,
+    PromptMetadata,
     mention_messages,
 )
 from onyx.chat.prompt_formatting import prompt_metadata
@@ -1765,6 +1767,53 @@ def test_compaction_drops_skill_messages_and_keeps_the_question_as_the_task() ->
         f"Conversation summary:\n{checkpoint.summary}",
         TASK,
         "Child research findings",
+    ]
+
+
+def _agent_answer(index: int) -> list[Message]:
+    """A question and another agent's answer, with the label that names it."""
+    return [
+        UserMessage(id=f"question-{index}", content=f"Question {index}"),
+        UserMessage(
+            id=f"label-{index}",
+            content="<agent>\nBudget Helper\n</agent>",
+            metadata=PromptMetadata(is_input_context=True, labels_next=True),
+        ),
+        AssistantMessage(
+            id=f"answer-{index}", content=[TextContent(text=f"Answer {index}")]
+        ),
+    ]
+
+
+def test_a_cut_never_separates_an_agent_label_from_its_answer() -> None:
+    history: list[Message] = [*_agent_answer(0), *_agent_answer(1)]
+
+    boundaries = history_boundaries(history, input_start=0)
+
+    # Not between the question and its label, nor the label and its answer.
+    assert 1 not in boundaries
+    assert 2 not in boundaries
+    assert 4 not in boundaries
+    assert 5 not in boundaries
+    # After each answer, so compaction still has a place to cut.
+    assert 3 in boundaries
+    assert 6 in boundaries
+
+
+def test_a_long_history_of_agent_answers_keeps_a_boundary_per_turn() -> None:
+    history: list[Message] = [
+        message for index in range(40) for message in _agent_answer(index)
+    ]
+
+    boundaries = history_boundaries(history, input_start=0)
+
+    assert boundaries == [3 * (index + 1) for index in range(40)]
+    compacted = messages_after_compaction(history, boundaries[-2], summary="Earlier")
+    # The kept answer keeps its label.
+    assert [message.id for message in compacted[-3:]] == [
+        "question-39",
+        "label-39",
+        "answer-39",
     ]
 
 

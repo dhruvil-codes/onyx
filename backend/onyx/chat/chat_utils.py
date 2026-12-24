@@ -343,6 +343,7 @@ def capture_chat_history(
                         metadata=PromptMetadata(
                             token_count=token_counter(label),
                             is_input_context=True,
+                            labels_next=True,
                         ),
                     ),
                 )

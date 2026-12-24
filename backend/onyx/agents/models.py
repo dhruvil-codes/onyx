@@ -228,6 +228,9 @@ class CompactionMetadata(BaseModel):
     # own, a cut never separates it from that message, and compacted history
     # keeps only the message.
     is_input_context: bool = False
+    # A label of the message after it, such as the name of the agent that
+    # wrote that answer: a cut never separates it from that message.
+    labels_next: bool = False
 
 
 class PreparedStep(BaseModel):
