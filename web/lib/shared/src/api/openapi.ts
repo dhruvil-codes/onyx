@@ -7615,6 +7615,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/usage/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Usage Summary By User
+         * @description Usage of each user for the whole range, split by model and flow.
+         */
+        get: operations["get_usage_summary_by_user"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/usage/system": {
         parameters: {
             query?: never;
@@ -27534,6 +27554,43 @@ export interface components {
             /** Display Name */
             display_name?: string | null;
         };
+        /** UsageSummaryRecord */
+        UsageSummaryRecord: {
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cache Read Tokens */
+            cache_read_tokens: number;
+            /** Cache Creation Tokens */
+            cache_creation_tokens: number;
+            /** Cost Cents */
+            cost_cents: number;
+            /** Model */
+            model: string;
+            /** Flow */
+            flow: string;
+        };
+        /**
+         * UsageSummaryResponse
+         * @description Per-user usage for the whole range, split by model and flow.
+         */
+        UsageSummaryResponse: {
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+            /** Users */
+            users: components["schemas"]["UsageSummaryUser"][];
+        };
+        /** UsageSummaryUser */
+        UsageSummaryUser: {
+            /** Email */
+            email: string;
+            totals: components["schemas"]["UsageExportTotals"];
+            /** Records */
+            records: components["schemas"]["UsageSummaryRecord"][];
+        };
         /**
          * UsageThresholds
          * @description The usage percents at which a data node gets a warning or critical issue.
@@ -30189,6 +30246,9 @@ export type UsageReportJob = components['schemas']['UsageReportJob'];
 export type UsageReportJobRequest = components['schemas']['UsageReportJobRequest'];
 export type UsageReportMetadata = components['schemas']['UsageReportMetadata'];
 export type UsageReportName = components['schemas']['UsageReportName'];
+export type UsageSummaryRecord = components['schemas']['UsageSummaryRecord'];
+export type UsageSummaryResponse = components['schemas']['UsageSummaryResponse'];
+export type UsageSummaryUser = components['schemas']['UsageSummaryUser'];
 export type UsageThresholds = components['schemas']['UsageThresholds'];
 export type UsageType = components['schemas']['UsageType'];
 export type UserAdminAccessUpdateRequest = components['schemas']['UserAdminAccessUpdateRequest'];
@@ -43551,6 +43611,7 @@ export interface operations {
                 start?: string | null;
                 end?: string | null;
                 model?: string | null;
+                email?: string | null;
             };
             header?: never;
             path?: never;
@@ -43565,6 +43626,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsageExportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_usage_summary_by_user: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSummaryResponse"];
                 };
             };
             /** @description Validation Error */
