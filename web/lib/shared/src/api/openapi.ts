@@ -27585,6 +27585,8 @@ export interface components {
         };
         /** UsageSummaryUser */
         UsageSummaryUser: {
+            /** User Id */
+            user_id: string | null;
             /** Email */
             email: string;
             totals: components["schemas"]["UsageExportTotals"];
@@ -43611,7 +43613,7 @@ export interface operations {
                 start?: string | null;
                 end?: string | null;
                 model?: string | null;
-                email?: string | null;
+                user_id?: string | "deleted" | null;
             };
             header?: never;
             path?: never;
