@@ -81,6 +81,27 @@ beforeEach(() => {
 });
 
 describe("usePinnedAgents", () => {
+  it("drops a disabled agent's pin from the cached user", async () => {
+    signedIn("resolved", [1, 2]);
+    const { result } = renderHook(() => usePinnedAgents());
+    await act(() => result.current.dropCachedPin(1));
+
+    const [key, update, options] = mockSwrMutate.mock.calls[0]!;
+    expect(key).toBe("/api/me");
+    expect(options).toEqual({ revalidate: false });
+    expect(
+      update({ id: "user-1", preferences: { pinned_assistants: [1, 2] } })
+    ).toEqual({ id: "user-1", preferences: { pinned_assistants: [2] } });
+  });
+
+  it("leaves a failed read of the user alone", async () => {
+    signedIn("resolved", [1, 2]);
+    mockSwrCache.set("/api/me", { error: new Error("ended") });
+    const { result } = renderHook(() => usePinnedAgents());
+    await act(() => result.current.dropCachedPin(1));
+    expect(mockSwrMutate).not.toHaveBeenCalled();
+  });
+
   it("writes nothing while /api/me is unavailable, so saved pins stay", async () => {
     signedIn("unavailable", []);
     const { result } = renderHook(() => usePinnedAgents());

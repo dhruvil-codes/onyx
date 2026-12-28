@@ -401,6 +401,29 @@ export function usePinnedAgents() {
     [canWritePins, serverPinnedAgents, writePins]
   );
 
+  // Disable unpins the agent on the server. The cached user drops the pin
+  // too, so a failed refresh of the user does not leave it showing.
+  const dropCachedPin = useCallback(
+    async (agentId: number) => {
+      if (cache.get(SWR_KEYS.me)?.error !== undefined) return;
+      await mutate<User | null>(
+        SWR_KEYS.me,
+        (current) =>
+          current && {
+            ...current,
+            preferences: {
+              ...current.preferences,
+              pinned_assistants: (
+                current.preferences.pinned_assistants ?? []
+              ).filter((id) => id !== agentId),
+            },
+          },
+        { revalidate: false }
+      );
+    },
+    [mutate, cache]
+  );
+
   const updatePinnedAgents = useCallback(
     async (newPinnedAgents: MinimalAgent[]) => {
       // A reorder is a user action, so its caller reports a refused write.
@@ -414,6 +437,7 @@ export function usePinnedAgents() {
     pinnedAgents,
     togglePinnedAgent,
     updatePinnedAgents,
+    dropCachedPin,
     isLoading,
     canWritePins,
   };

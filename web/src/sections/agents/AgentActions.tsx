@@ -69,6 +69,7 @@ export function useAgentActions(
     setSaving(true);
     try {
       await setAgentEnabled(agent.id, enabled);
+      if (!enabled) await pins.dropCachedPin(agent.id);
       await Promise.all([refreshStates(), enabled || refreshUser()]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
