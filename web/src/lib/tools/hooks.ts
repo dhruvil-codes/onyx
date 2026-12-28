@@ -943,8 +943,10 @@ export function useToolConfiguration(
     const handedOff = handedOffConfigurations.get(key);
     if (handedOff === undefined) return;
     handedOffConfigurations.delete(key);
-    useChatSessionStore.getState().updateSessionData(chatSessionId, {
+    const store = useChatSessionStore.getState();
+    store.updateSessionData(chatSessionId, {
       toolOptionsEdits: {
+        ...store.sessions.get(chatSessionId)?.toolOptionsEdits,
         ...toolFields(handedOff, activeAgent, integrationIds),
         ...filterFields(handedOff.filters),
         ...(handedOff.approvalMode !== "default" && {
@@ -1160,6 +1162,9 @@ export function useToolConfiguration(
         chipChatKey(newChatSessionId, chipAgentId),
         configuration
       );
+      // The chat's own agent starts neutral, so its options are known when
+      // the chip goes; the chat loads no saved options while it streams.
+      handedOffConfigurations.set(chatKey(newChatSessionId), NEUTRAL);
       // The approval mode is the chat's, so the new chat saves it.
       if (configuration.approvalMode !== "default") {
         handedOffApprovalModes.set(

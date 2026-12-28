@@ -1102,6 +1102,31 @@ describe("useToolConfiguration: the approval mode is the chat's", () => {
     expect(result.current.approvalMode).toBe("auto");
   });
 
+  test("a chat that a chip send created takes sends once the chip goes", async () => {
+    openSavedChats({});
+    mockChatId = null;
+    mockSessionAgent = OWN_AGENT;
+    const { result, rerender } = renderHook(() => useToolConfiguration());
+    act(() => result.current.handOffTo("created"));
+    act(() =>
+      useChatSessionStore
+        .getState()
+        .createSession("created", { incognito: false, isLoaded: true })
+    );
+    mockChatId = "created";
+    rerender();
+
+    mockActiveAgent = OWN_AGENT;
+    rerender();
+    expect(result.current.optionsLoaded).toBe(true);
+    expect(result.current.disabledToolIds).toEqual([]);
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("created")?.toolOptionsEdits
+      ).toBeUndefined()
+    );
+  });
+
   test("a mode chosen under a chip before the chat exists is saved to the new chat", async () => {
     openSavedChats({});
     mockChatId = null;
