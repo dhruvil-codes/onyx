@@ -255,8 +255,9 @@ is `RUNNING`, or `SUSPENDED` without a checkpoint, and has no owner as
 interrupted (`chat/run_store.py:interrupt_ownerless_responses`). It starts a response with
 current session settings and fresh authorization checks. A queued turn whose
 owner lost `WRITE_CHAT`, or access to a saved document set, saves an error
-response, which pauses the queue. A turn the server starts uses the chat's
-saved tool options (NULL means the agent's tools). A saved
+response, which pauses the queue. A turn the server starts for the chat's
+own agent uses the chat's saved tool options (NULL means the agent's tools);
+a turn for another agent keeps all of its own tools (item 17). A saved
 preferred tool that this turn cannot build is dropped, and the turn runs
 without it. Deep Research and the model are choices of each message: a queued
 or interrupting message stores its mentions, which hold the web's Deep

@@ -672,9 +672,11 @@ counts the omitted skills; if not even that line fits, there is no catalog. `too
 is the one builder of the catalog (`SkillsCatalog`: its text, its skills
 and the integrations that they need and the user cannot use now). A pick is structured input,
 as in Codex's mentions: a mention (`chat/mention_models.py`) is a
-discriminated union on `type` with two kinds: a skill (`SkillMention`,
-`{type: "skill", name}`) and an integration of the agent
-(`IntegrationMention`, `{type: "integration", integration_id}`). The request
+discriminated union on `type` with three kinds: a skill (`SkillMention`,
+`{type: "skill", name}`), an integration of the agent
+(`IntegrationMention`, `{type: "integration", integration_id}`), and the
+agent that answers the turn (`AgentMention`, `{type: "agent", persona_id,
+name}`, at most one per message; [[core-chat-loop#turn-agent]]). The request
 rejects a kind it does not know. The client sends the
 mentions in `SendMessageRequest.mentions`, or in
 `PendingChatMessageRequest.mentions`, which `ChatInput.mentions` keeps for
