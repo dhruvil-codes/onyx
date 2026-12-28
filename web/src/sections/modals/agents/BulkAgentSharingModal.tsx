@@ -19,6 +19,10 @@ import useShareableUsers from "@/hooks/useShareableUsers";
 import useShareableGroups from "@/hooks/useShareableGroups";
 import type { Agent, PersonaSharePermission } from "@/lib/agents/types";
 import { usePolicyOptions } from "@/lib/skills/hooks";
+import {
+  AGENT_INSTALLATION_POLICIES,
+  type AgentInstallationPolicy,
+} from "@/lib/skills/installationPolicy";
 import { SharePeoplePicker } from "@/sections/modals/SharePeoplePicker";
 import {
   ShareAccessTable,
@@ -34,8 +38,6 @@ import { SharePermissionMenu } from "@/lib/permissions/components";
 import type { BulkSharingProps } from "@/sections/customize/useBulkActions";
 
 const KEEP = "KEEP";
-const AGENT_POLICIES = ["REQUIRED", "DEFAULT", "AVAILABLE"] as const;
-type AgentPolicy = (typeof AGENT_POLICIES)[number];
 type BulkScope = typeof KEEP | "PRIVATE" | "PUBLIC";
 
 /** Changes the access of the selected agents at once, in the layout of the
@@ -59,7 +61,9 @@ export default function BulkAgentSharingModal({
   const count = items.length;
   // The API refuses a change of access that the user may not make.
   const canPublish = items.every((agent) => can(agent, "publish"));
-  const policyOptions = usePolicyOptions({ levels: AGENT_POLICIES });
+  const policyOptions = usePolicyOptions({
+    levels: AGENT_INSTALLATION_POLICIES,
+  });
   const permissionOptions = useSharePermissionOptions();
   // The parent keeps this modal mounted; fetch only while it is open.
   const { data: users } = useShareableUsers({
@@ -68,7 +72,9 @@ export default function BulkAgentSharingModal({
   });
   const { data: groups } = useShareableGroups(open);
   const [scope, setScope] = useState<BulkScope>(KEEP);
-  const [policy, setPolicy] = useState<typeof KEEP | AgentPolicy>(KEEP);
+  const [policy, setPolicy] = useState<typeof KEEP | AgentInstallationPolicy>(
+    KEEP
+  );
   const [userShares, setUserShares] = useState<
     ShareDraftUserShare<PersonaSharePermission>[]
   >([]);
@@ -265,7 +271,9 @@ export default function BulkAgentSharingModal({
                     const next =
                       value === KEEP
                         ? KEEP
-                        : AGENT_POLICIES.find((level) => level === value);
+                        : AGENT_INSTALLATION_POLICIES.find(
+                            (level) => level === value
+                          );
                     if (next) setPolicy(next);
                   }}
                 />

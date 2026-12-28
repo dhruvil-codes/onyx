@@ -64,16 +64,16 @@ import {
 } from "@/sections/modals/ShareAccessTable";
 import { SharePeoplePicker } from "@/sections/modals/SharePeoplePicker";
 import {
+  AGENT_INSTALLATION_POLICIES,
   INHERIT,
   fromPolicyChoice,
   isPolicyChoice,
+  type AgentInstallationPolicy,
   type PolicyChoice,
 } from "@/lib/skills/installationPolicy";
 import { usePolicyOptions } from "@/lib/skills/hooks";
 
 /** Sharing gives an agent's access, so its settings stop at Available. */
-const AGENT_POLICIES = ["REQUIRED", "DEFAULT", "AVAILABLE"] as const;
-type AgentPolicy = (typeof AGENT_POLICIES)[number];
 
 type ShareModalView = "share" | "transfer";
 
@@ -216,7 +216,7 @@ export function ShareAgentModal({
   const [isRemovingSelf, setIsRemovingSelf] = useState(false);
   const wasOpenRef = useRef(false);
   const [hydratedFromAgent, setHydratedFromAgent] = useState(false);
-  const [policyEdit, setPolicyEdit] = useState<AgentPolicy>();
+  const [policyEdit, setPolicyEdit] = useState<AgentInstallationPolicy>();
   const [groupPolicyEdits, setGroupPolicyEdits] = useState(
     new Map<number, PolicyChoice>()
   );
@@ -300,10 +300,12 @@ export function ShareAgentModal({
   const canSetPolicy = !!agentId && can(agent, "set_policy");
   const storedPolicy = agent?.installation_policy ?? "AVAILABLE";
   const policy = policyEdit ?? storedPolicy;
-  const policyOptions = usePolicyOptions({ levels: AGENT_POLICIES });
+  const policyOptions = usePolicyOptions({
+    levels: AGENT_INSTALLATION_POLICIES,
+  });
   // A group of a private agent gets Available, whatever the stored setting.
   const groupPolicyOptions = usePolicyOptions({
-    levels: AGENT_POLICIES,
+    levels: AGENT_INSTALLATION_POLICIES,
     inherit: {
       scope: "group",
       policy: effectiveState.isPublic ? policy : "AVAILABLE",
@@ -825,7 +827,9 @@ export function ShareAgentModal({
               options={policyOptions}
               disabled={isSaving}
               onChange={(value) => {
-                const next = AGENT_POLICIES.find((level) => level === value);
+                const next = AGENT_INSTALLATION_POLICIES.find(
+                  (level) => level === value
+                );
                 if (next) setPolicyEdit(next);
               }}
             />

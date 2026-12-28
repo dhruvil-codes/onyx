@@ -18,6 +18,7 @@ import {
   useBulkActions,
   type BulkActions,
 } from "@/sections/customize/useBulkActions";
+import { AGENT_INSTALLATION_POLICIES } from "@/lib/skills/installationPolicy";
 
 /** An agent's avatar as an icon, for a row or a list. */
 export function agentIcon(agent: AnswerAgent): IconFunctionComponent {
@@ -25,8 +26,6 @@ export function agentIcon(agent: AnswerAgent): IconFunctionComponent {
     return <AgentAvatar agent={agent} size={size} />;
   };
 }
-
-const AGENT_POLICIES = ["REQUIRED", "DEFAULT", "AVAILABLE"] as const;
 
 /** The Availability item of the bulk menu, with its submenu of levels, as
  * skills and plugins have Install. The level every selected agent has shows
@@ -53,7 +52,7 @@ function useAvailabilityMenuItem(): (
           title: policyCopy("title"),
           onSelect: (views) => views.pop(),
         },
-        ...AGENT_POLICIES.map(
+        ...AGENT_INSTALLATION_POLICIES.map(
           (policy): DropdownMenuItem => ({
             kind: "action",
             id: `availability-${policy}`,
