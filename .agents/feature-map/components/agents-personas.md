@@ -185,8 +185,8 @@ and per-agent usage stats.
   persona endpoints stamp `edit` and `PATCH /persona/{id}` and
   `PATCH /persona/{id}/fields` skip the user filter for them.
 - **No unlisting.** Sharing and availability replaced `is_listed`
-  (migration `6f859e35489c` made each unlisted agent private and deleted its
-  shares). The persona responses keep `is_listed`, always true and
+  (migration `6f859e35489c` made each unlisted agent private, deleted its
+  shares and marked its files for a search permission sync). The persona responses keep `is_listed`, always true and
   deprecated, for the released CLI and Terraform provider; nothing reads it.
   `PATCH /admin/persona/{id}/listed` stays, deprecated, for Terraform
   provider 0.3.0 and 0.4.0, which write `is_public = true` and then call it
