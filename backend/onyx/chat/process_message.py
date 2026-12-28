@@ -1963,6 +1963,10 @@ def dispatch_pending_chat_messages(
                                         run.response_id,
                                         resume_failure(error),
                                     )
+                        # No host ends to dispatch the work of another agent,
+                        # so it starts now. The failed work does not run
+                        # again, and the preparation released the admission.
+                        start_thread_future(dispatch, name="chat-agent-host-next")
                         raise
                     host_agent_work(host_setup, user, dispatch)
                     return

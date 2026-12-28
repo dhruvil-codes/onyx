@@ -2312,7 +2312,7 @@ def test_a_queued_deep_research_question_is_checked_with_nothing_pending(
 def test_a_host_that_cannot_start_fails_only_the_work_of_its_agent() -> None:
     """Idle children of two agents have queued work. The host runs as the
     first work's agent; when it cannot start, only that agent's work fails,
-    and the other agent's work waits for its own host."""
+    and the other agent's host starts at once, as no host ends to start it."""
     chat_session_id = uuid4()
     work = [
         AgentInboxWork(
@@ -2347,7 +2347,15 @@ def test_a_host_that_cannot_start_fails_only_the_work_of_its_agent() -> None:
         patch(
             "onyx.chat.process_message.is_chat_session_processing", return_value=False
         ),
-        patch("onyx.chat.process_message.read_repaired_chat_inbox", return_value=inbox),
+        patch(
+            "onyx.chat.process_message.read_repaired_chat_inbox",
+            # Each read finds the work that failed before it gone.
+            side_effect=[
+                inbox,
+                inbox.model_copy(update={"child_work": work[1:]}),
+                inbox.model_copy(update={"child_work": []}),
+            ],
+        ),
         patch("onyx.chat.process_message.get_session_with_current_tenant"),
         patch(
             "onyx.chat.process_message.fetch_user_by_id",
@@ -2360,5 +2368,8 @@ def test_a_host_that_cannot_start_fails_only_the_work_of_its_agent() -> None:
     ):
         dispatch_pending_chat_messages(chat_session_id, uuid4())
 
-    assert host_agents == [7]
-    assert [call.args[2] for call in fail.call_args_list] == [work[0].agent_id]
+    assert host_agents == [7, 8]
+    assert [call.args[2] for call in fail.call_args_list] == [
+        work[0].agent_id,
+        work[1].agent_id,
+    ]
