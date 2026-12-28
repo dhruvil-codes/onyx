@@ -13,6 +13,8 @@ import AdminAgentsTable, {
 } from "@/sections/agents/AdminAgentsTable";
 import type { Agent } from "@/lib/agents/types";
 import { toast } from "@opal/layouts";
+import useShareableGroups from "@/hooks/useShareableGroups";
+import { Permission } from "@/lib/types";
 
 jest.mock("@/lib/permissions/hooks", () => ({
   ...jest.requireActual("@/lib/permissions/hooks"),
@@ -27,7 +29,7 @@ jest.mock("@/hooks/useShareableUsers", () => ({
 }));
 jest.mock("@/hooks/useShareableGroups", () => ({
   __esModule: true,
-  default: () => ({ data: [{ id: 3, name: "Sales" }] }),
+  default: jest.fn(() => ({ data: [{ id: 3, name: "Sales" }] })),
 }));
 jest.mock("@/hooks/useScreenSize", () => ({
   __esModule: true,
@@ -100,6 +102,20 @@ async function openBulkMenu(user: ReturnType<typeof setupUser>) {
 }
 
 afterEach(() => jest.restoreAllMocks());
+
+test("Edit sharing offers only the groups that the user can share agents with", async () => {
+  const user = setupUser();
+  render(<Table agents={[research, support]} />);
+  await select(user, ["Research"]);
+  await openBulkMenu(user);
+  await user.click(screen.getByRole("menuitem", { name: "Edit sharing" }));
+  await screen.findByRole("dialog");
+
+  expect(jest.mocked(useShareableGroups)).toHaveBeenCalledWith(
+    true,
+    Permission.MANAGE_AGENTS
+  );
+});
 
 test("Edit sharing sends the chosen availability for the selected agents only", async () => {
   const fetchMock = mockFetch({

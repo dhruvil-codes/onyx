@@ -70,7 +70,7 @@ export default function BulkAgentSharingModal({
     includeApiKeys: true,
     enabled: open,
   });
-  const { data: groups } = useShareableGroups(open);
+  const { data: groups } = useShareableGroups(open, Permission.MANAGE_AGENTS);
   const [scope, setScope] = useState<BulkScope>(KEEP);
   const [policy, setPolicy] = useState<typeof KEEP | AgentInstallationPolicy>(
     KEEP

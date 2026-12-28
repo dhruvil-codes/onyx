@@ -159,7 +159,12 @@ export function ShareAgentModal({
   const { data: transferableUsersData } = useShareableUsers({
     includeApiKeys: false,
   });
-  const { data: shareableGroupsData } = useShareableGroups();
+  // Only the groups whose shares the user can change: a scoped manager's
+  // managed groups, every group for an organization-wide manager.
+  const { data: shareableGroupsData } = useShareableGroups(
+    true,
+    Permission.MANAGE_AGENTS
+  );
   const { isAdmin, user: currentUser, adminCapabilities } = useUser();
   const settings = useSettings();
 

@@ -217,19 +217,26 @@ def list_minimal_user_groups(
 ) -> list[MinimalUserGroupSnapshot]:
     """``manageable_for``: only the groups whose shares the user can change
     with that permission. A scoped manager gets the groups they manage, and a
-    user without the permission gets none."""
+    user without the permission gets none. For agents, a global groups admin
+    sets any group's shares too (`_assert_group_share_within_scope`)."""
     if (
         manageable_for is not None
         and manageable_for not in RESOURCE_GRANTING_PERMISSIONS
+        and manageable_for is not Permission.MANAGE_AGENTS
     ):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "manageable_for must be a permission that gives resources.",
         )
-    if manageable_for is not None and not (
+    manages_every_group = manageable_for is not None and (
         Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user)
         or has_global_permission(user, manageable_for)
-    ):
+        or (
+            manageable_for is Permission.MANAGE_AGENTS
+            and has_global_permission(user, Permission.MANAGE_USER_GROUPS)
+        )
+    )
+    if manageable_for is not None and not manages_every_group:
         managed = (
             get_scoped_groups(user, db_session, manageable_for)
             if has_permission(user, manageable_for) is PermissionAuthority.SCOPED
@@ -244,9 +251,13 @@ def list_minimal_user_groups(
         ]
     # An organization-wide skill or action manager sets the access of any
     # group, so it picks from every group.
-    if Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user) or any(
-        has_global_permission(user, permission)
-        for permission in RESOURCE_GRANTING_PERMISSIONS
+    if (
+        manages_every_group
+        or Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user)
+        or any(
+            has_global_permission(user, permission)
+            for permission in RESOURCE_GRANTING_PERMISSIONS
+        )
     ):
         user_groups = fetch_user_groups(
             db_session,
