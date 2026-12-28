@@ -528,8 +528,9 @@ def chat_session_integrations(
 ) -> dict[int, AgentIntegration] | None:
     """``chat_integrations`` of the agent that wrote the chat's response
     `response_id`, or its latest response when None (a request from the
-    chat's VM), narrowed by the chat's saved tool options as its tools are,
-    or by `tool_options` for a turn that saves none (usage-only incognito).
+    chat's VM). When that agent is the chat's own agent, the chat's saved tool
+    options narrow them as they narrow its tools, or `tool_options` for a turn
+    that saves none (usage-only incognito).
     The saved integration choices are the chat agent's, so another agent
     keeps all of its integrations (`prepare_chat_turn` does the same); the
     chat's approval mode applies to every agent. None when the chat is not a
@@ -546,7 +547,7 @@ def chat_session_integrations(
     ):
         return {}
     options = tool_options if tool_options is not None else chat_session.tool_options
-    narrows = tool_options is not None or agent_id == chat_session.persona_id
+    narrows = agent_id == chat_session.persona_id
     return with_chat_auto(
         apply_tool_options(
             chat_integrations(
