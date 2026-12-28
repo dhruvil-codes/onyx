@@ -12032,6 +12032,7 @@
           "chooseResponseHint": "メッセージをキューに追加する前に応答を選択してください。",
           "incognitoHint": "シークレットチャットでは応答が終わるまでお待ちください。",
           "sendHint": "この応答の次のステップで送信",
+          "queueHint": "この応答が終わった後に送信",
           "interruptHint": "現在の処理を中断してこのメッセージを送信",
           "interruptLabel": "中断",
           "waitHint": "応答が終わるまでお待ちください。"

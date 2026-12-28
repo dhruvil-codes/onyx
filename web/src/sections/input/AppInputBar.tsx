@@ -1041,6 +1041,21 @@ const AppInputBar = React.memo(function AppInputBar({
   const canSubmitPending =
     !isSearchMode && userText.route(currentMessageFiles.length > 0) === "queue";
 
+  const latestQuestion = useMemo(
+    () =>
+      messageTree
+        ? getLatestMessageChain(messageTree).findLast(
+            (message) => message.type === "user"
+          )
+        : undefined,
+    [messageTree]
+  );
+  // The running response would read the message as its own, so a message
+  // for another agent waits for its own turn.
+  const forAnotherAgent =
+    sentChipAgent !== undefined ||
+    (agentMentionOf(latestQuestion?.mentions)?.persona_id ??
+      sessionAgent?.id) !== sessionAgent?.id;
   const pendingMessageHint = t(
     incognitoEnabled
       ? "appInputBar.pendingMessages.incognitoHint"
@@ -1054,7 +1069,9 @@ const AppInputBar = React.memo(function AppInputBar({
               ? "appInputBar.pendingMessages.multiModelHint"
               : sendDelivery === "interrupt"
                 ? "appInputBar.pendingMessages.interruptHint"
-                : "appInputBar.pendingMessages.sendHint"
+                : forAnotherAgent
+                  ? "appInputBar.pendingMessages.queueHint"
+                  : "appInputBar.pendingMessages.sendHint"
   );
 
   // Returned text goes before any newer text, in the composer or, for a chat
@@ -1127,23 +1144,12 @@ const AppInputBar = React.memo(function AppInputBar({
     clearMessage();
     clearChatDraft();
     const agentId = sentChipAgent?.id;
-    const lastQuestion = messageTree
-      ? getLatestMessageChain(messageTree).findLast(
-          (message) => message.type === "user"
-        )
-      : undefined;
-    const runningAgentId =
-      agentMentionOf(lastQuestion?.mentions)?.persona_id ?? sessionAgent?.id;
-    const forAnotherAgent =
-      agentId !== undefined || runningAgentId !== sessionAgent?.id;
     if (
       await userText.submit(
         trimComposedMessage({
           ...composed,
           mentions: withAgentMention(composed.mentions, agentId),
         }),
-        // The running response would read the message as its own, so a
-        // message for another agent waits for its own turn.
         {
           delivery: forAnotherAgent && delivery === "send" ? "queue" : delivery,
         }

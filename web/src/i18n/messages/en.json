@@ -12032,6 +12032,7 @@
           "chooseResponseHint": "Choose a response before queueing a message.",
           "incognitoHint": "Wait for the response to finish in incognito chat.",
           "sendHint": "Send at the next step of this response",
+          "queueHint": "Send after this response finishes",
           "interruptHint": "Interrupt current work and send this message",
           "interruptLabel": "Interrupt",
           "waitHint": "Wait for the response to finish."

@@ -12032,6 +12032,7 @@
           "chooseResponseHint": "Wählen Sie eine Antwort aus, bevor Sie eine Nachricht einreihen.",
           "incognitoHint": "Warten Sie im Inkognito-Chat, bis die Antwort fertig ist.",
           "sendHint": "Im nächsten Schritt dieser Antwort senden",
+          "queueHint": "Nach dem Ende dieser Antwort senden",
           "interruptHint": "Aktuelle Arbeit unterbrechen und diese Nachricht senden",
           "interruptLabel": "Unterbrechen",
           "waitHint": "Warten Sie, bis die Antwort fertig ist."

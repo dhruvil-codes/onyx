@@ -12032,6 +12032,7 @@
           "chooseResponseHint": "Choisissez une réponse avant de mettre un message en file.",
           "incognitoHint": "Attendez la fin de la réponse dans le chat incognito.",
           "sendHint": "Envoyer à la prochaine étape de cette réponse",
+          "queueHint": "Envoyer à la fin de cette réponse",
           "interruptHint": "Interrompre le travail en cours et envoyer ce message",
           "interruptLabel": "Interrompre",
           "waitHint": "Attendez la fin de la réponse."

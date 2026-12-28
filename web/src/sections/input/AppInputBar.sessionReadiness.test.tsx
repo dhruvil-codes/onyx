@@ -1538,6 +1538,22 @@ test("a message for the chip's agent waits for its own turn", async () => {
   }
 });
 
+test("the hint says a message for the chip's agent waits for this response", async () => {
+  mockChip = { key: "session", agent: { id: 5, name: "Budget" } };
+  try {
+    const user = setupUser();
+    render(<ChatInput {...props("streaming")} />);
+    await user.click(screen.getByRole("textbox", { name: "Message input" }));
+    // The send button's tooltip carries the hint while a message can wait.
+    await user.hover(document.getElementById("onyx-chat-input-send-button")!);
+    expect(
+      await screen.findAllByText("Send after this response finishes")
+    ).not.toHaveLength(0);
+  } finally {
+    mockChip = { key: null };
+  }
+});
+
 test("a message after the chip's removal waits for the chip agent's answer to end", async () => {
   const store = useChatSessionStore.getState();
   const tree = new Map(store.sessions.get("session")!.messageTree);

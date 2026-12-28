@@ -12032,6 +12032,7 @@
           "chooseResponseHint": "请先选择回复，再将消息加入队列。",
           "incognitoHint": "在无痕聊天中，请等待回复结束。",
           "sendHint": "在此回复的下一步发送",
+          "queueHint": "在此回复完成后发送",
           "interruptHint": "中断当前工作并发送此消息",
           "interruptLabel": "中断",
           "waitHint": "请等待回复完成。"

@@ -12032,6 +12032,7 @@
           "chooseResponseHint": "Elige una respuesta antes de poner un mensaje en cola.",
           "incognitoHint": "Espera a que termine la respuesta en el chat de incógnito.",
           "sendHint": "Enviar en el siguiente paso de esta respuesta",
+          "queueHint": "Enviar cuando termine esta respuesta",
           "interruptHint": "Interrumpir el trabajo actual y enviar este mensaje",
           "interruptLabel": "Interrumpir",
           "waitHint": "Espera a que termine la respuesta."
