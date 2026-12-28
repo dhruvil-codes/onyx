@@ -753,6 +753,12 @@ export interface ToolConfigurationHandle {
   /** How this chat decides the actions that need approval. */
   approvalMode: ChatApprovalMode;
   setApprovalMode: (mode: ChatApprovalMode) => void;
+  /**
+   * The existing chat's options, saved and unsaved, whichever agent the chip
+   * names; undefined for a chat that does not exist yet or has not loaded.
+   * A resend of the chat agent's question under a chip sends these.
+   */
+  chatToolOptions: ChatToolOptions | undefined;
 
   /**
    * Called by the send path once the message it is sending has created the
@@ -1222,6 +1228,7 @@ export function useToolConfiguration(
       setFilters,
       approvalMode: configuration.approvalMode,
       setApprovalMode,
+      chatToolOptions: chatOptions,
       handOffTo,
       handOffToNewChatWith,
     };
@@ -1231,6 +1238,7 @@ export function useToolConfiguration(
     isChat,
     chatConfiguration,
     savedAllowed,
+    chatOptions,
     activeAgent,
     integrationIds,
     setToolState,

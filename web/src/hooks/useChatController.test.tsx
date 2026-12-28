@@ -154,6 +154,7 @@ const toolConfiguration: ToolConfigurationHandle = {
   agentId: undefined,
   approvalMode: "default",
   setApprovalMode: jest.fn(),
+  chatToolOptions: undefined,
   ready: true,
   optionsLoaded: true,
   filters: {
@@ -1555,6 +1556,88 @@ test("an edit of another agent's question sends no tool choices or model made fo
     })
   );
 });
+
+test.each(["edit", "regenerate"] as const)(
+  "a %s of the chat agent's question under a chip keeps the chat's saved tool choices",
+  async (kind) => {
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: "session",
+    });
+    useChatSessionStore.getState().createSession("session");
+    jest
+      .mocked(sendMessage)
+      .mockImplementationOnce(async function* () {
+        yield { user_message_id: 11, reserved_assistant_message_id: 12 };
+        yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+      })
+      .mockImplementationOnce(async function* () {
+        yield { user_message_id: 13, reserved_assistant_message_id: 14 };
+        yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+      });
+    const agent = (id: number) =>
+      ({ id, name: `Agent ${id}`, tools: [] }) as unknown as MinimalAgent;
+    const saved = {
+      allowed: [{ type: "integration" as const, integration_id: 4 }],
+      preferred: null,
+      internal_search_filters: {
+        source_type: ["notion"],
+        document_set: null,
+        updated_at_range: null,
+        tags: [],
+      },
+    };
+    const { result } = renderHook(() =>
+      useChatController({
+        llmManager: { ...createLlmManager(), activeAgent: agent(7) },
+        toolConfiguration: {
+          ...toolConfiguration,
+          agentId: 7,
+          chatToolOptions: saved,
+        },
+        activeAgent: agent(7),
+        sessionAgent: agent(5),
+        availableAgents: [],
+        existingChatSessionId: "session",
+        searchParams: new ReadonlyURLSearchParams(),
+        resetInputBar: jest.fn(),
+        restoreInputBar: jest.fn(),
+      })
+    );
+    await act(async () =>
+      result.current.onSubmit({
+        message: "Question",
+        mentions: [],
+        currentMessageFiles: [],
+      })
+    );
+    const [question] = getLatestMessageChain(
+      useChatSessionStore.getState().sessions.get("session")!.messageTree
+    );
+
+    // The resent question has no mention, so the chat's own agent answers.
+    await act(async () =>
+      result.current.onSubmit({
+        message: "Question",
+        mentions: [],
+        currentMessageFiles: [],
+        messageIdToResend: 11,
+        ...(kind === "regenerate" && {
+          regenerationRequest: { messageId: 12, parentMessage: question! },
+        }),
+      })
+    );
+    expect(sendMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        toolOptions: expect.objectContaining({
+          allowed: saved.allowed,
+          preferred: null,
+          internal_search_filters: saved.internal_search_filters,
+        }),
+      })
+    );
+  }
+);
 
 const SAVED_CHAT_LLM = {
   name: "Saved",

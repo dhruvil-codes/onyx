@@ -421,6 +421,13 @@ export default function useChatController({
         sessionAgent?.id;
       const ownToolChoices =
         !!activeAgent && toolConfiguration.agentId === requestAgentId;
+      // A resent question of the chat's own agent under another agent's chip
+      // keeps the chat's saved tool choices: the server reads them only for
+      // a turn that it starts.
+      const savedChatOptions =
+        !ownToolChoices && requestAgentId === sessionAgent?.id
+          ? toolConfiguration.chatToolOptions
+          : undefined;
       const restoreSubmittedInput = () => {
         if ((incognitoEnabledRef.current ?? false) !== incognito) return;
         const unsent: UnsentMessage = {
@@ -1202,11 +1209,15 @@ export default function useChatController({
                 // with its own defaults, or it would lose tools and get
                 // foreign filters.
                 toolOptions: {
-                  allowed: ownToolChoices ? toolConfiguration.allowed : null,
-                  preferred: ownToolChoices ? effectivePreference : null,
+                  allowed: ownToolChoices
+                    ? toolConfiguration.allowed
+                    : (savedChatOptions?.allowed ?? null),
+                  preferred: ownToolChoices
+                    ? effectivePreference
+                    : (savedChatOptions?.preferred ?? null),
                   internal_search_filters: ownToolChoices
                     ? searchFilters
-                    : null,
+                    : (savedChatOptions?.internal_search_filters ?? null),
                   approval_mode: toolConfiguration.approvalMode,
                 },
                 modelProvider: singleModel?.name || undefined,
