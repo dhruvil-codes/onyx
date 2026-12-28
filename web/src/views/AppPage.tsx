@@ -62,9 +62,9 @@ import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
 import MultiModelSelector from "@/sections/model-selector/MultiModelSelector";
 import {
-  setAgentChip,
   useActiveAgent,
   useAgentChip,
+  useChatChipSeed,
   useNewChatChipLifetime,
   useSessionAgent,
 } from "@/lib/agents/hooks";
@@ -404,23 +404,13 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const chip = useAgentChip();
   useNewChatChipLifetime(chip.key);
   const latestQuestion = messageHistory.findLast((m) => m.type === "user");
-  useEffect(() => {
-    if (
-      chip.chosen ||
-      chip.key !== storeSessionId ||
-      !latestQuestion ||
-      isFetchingChatMessages
-    )
-      return;
-    const agentId = agentMentionOf(latestQuestion.mentions)?.persona_id;
-    setAgentChip(chip.key, agentId ?? null);
-  }, [
-    chip.chosen,
+  useChatChipSeed(
     chip.key,
-    storeSessionId,
-    latestQuestion,
-    isFetchingChatMessages,
-  ]);
+    chip.key === storeSessionId && !isFetchingChatMessages,
+    latestQuestion
+      ? (agentMentionOf(latestQuestion.mentions)?.persona_id ?? null)
+      : undefined
+  );
   const showFirstOpenLoader =
     messageHistory.length === 0 &&
     (isFetchingChatMessages || storeSessionId !== currentChatSessionId);

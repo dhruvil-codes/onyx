@@ -2,12 +2,13 @@ import { act, deferred, renderHook } from "@tests/setup/test-utils";
 import { SeedContext } from "@/lib/dev/hooks";
 import { agents as examples } from "@/lib/dev/catalogExamples";
 import {
-import {
+  agentChipChoice,
   setAgentChip,
   useActiveAgent,
   useAgentChip,
   useAgentFileIds,
   useAgents,
+  useChatChipSeed,
   useNewChatChipLifetime,
   usePinnedAgents,
 } from "@/lib/agents/hooks";
@@ -410,4 +411,42 @@ it("New Session on the same URL drops a new chat's agent pick", () => {
     mockAgentParam = String(examples[1]!.id);
     act(() => setAgentChip(null, null));
   }
+});
+
+describe("useChatChipSeed", () => {
+  const choice = () =>
+    agentChipChoice() as { key: string | null; agentId: number | null };
+
+  // A hook of the test before stays mounted until cleanup, so the store is
+  // reset before each test, not after.
+  beforeEach(() => act(() => setAgentChip(null, null)));
+
+  test("a seeded chip follows the refreshed history's latest question", () => {
+    const { rerender } = renderHook(
+      ({ agentId }: { agentId: number | null }) =>
+        useChatChipSeed("chat", true, agentId),
+      { initialProps: { agentId: 5 as number | null } }
+    );
+    expect(choice()).toEqual({ key: "chat", agentId: 5 });
+
+    // The refresh found a newer question for another agent.
+    rerender({ agentId: 7 });
+    expect(choice()).toEqual({ key: "chat", agentId: 7 });
+  });
+
+  test("a chip that the user set stays when the history refreshes", () => {
+    const { rerender } = renderHook(
+      ({ agentId }: { agentId: number | null }) =>
+        useChatChipSeed("chat", true, agentId),
+      { initialProps: { agentId: 5 as number | null } }
+    );
+    act(() => setAgentChip("chat", 9));
+    rerender({ agentId: 7 });
+    expect(choice()).toEqual({ key: "chat", agentId: 9 });
+  });
+
+  test("nothing is seeded before the chat's first fetch ends", () => {
+    renderHook(() => useChatChipSeed("other", false, 5));
+    expect(choice()).toEqual({ key: null, agentId: null });
+  });
 });

@@ -399,6 +399,31 @@ export function useNewChatChipLifetime(key: string | null) {
   }, [key]);
 }
 
+/** A reopened chat's chip starts as the agent of its latest question
+ * (`latestQuestionAgentId`: null for the session's agent, undefined while the
+ * chat has no question). A cached chat paints before its history refreshes,
+ * so a chip that this seeded follows a newer latest question; a chip that the
+ * user or a send set stays. `ready` is false until the chat is the store's
+ * current one and its first fetch ended. */
+export function useChatChipSeed(
+  key: string | null,
+  ready: boolean,
+  latestQuestionAgentId: number | null | undefined
+) {
+  const stored = useAgentChipStore();
+  const seeded = useRef<{ key: string; agentId: number | null } | null>(null);
+  useEffect(() => {
+    if (key === null || !ready || latestQuestionAgentId === undefined) return;
+    const chosen = stored.key === key;
+    const seededHere =
+      seeded.current?.key === key && seeded.current.agentId === stored.agentId;
+    if (chosen && (!seededHere || stored.agentId === latestQuestionAgentId))
+      return;
+    seeded.current = { key, agentId: latestQuestionAgentId };
+    setAgentChip(key, latestQuestionAgentId);
+  }, [key, ready, latestQuestionAgentId, stored]);
+}
+
 /** The chat's chip: the agent that the user picked with `@`. It answers the
  * next messages in place of the session's, until the user stops it from the
  * chat title. A bookmark (`?agentId=N`) starts with N. `key` is null in a project and outside the chat pages (the
