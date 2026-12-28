@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSWRConfig } from "swr";
 import {
   fireEvent,
   render,
@@ -179,6 +180,70 @@ test("Delete asks first, lists the agents, then sends the delete", async () => {
     })
   );
   await waitFor(() => expect(success).toHaveBeenCalledWith("2 agents deleted"));
+});
+
+test("a bulk request that fails as a whole keeps the dialog's edits", async () => {
+  mockFetch({
+    [`POST ${BULK}`]: new Response(JSON.stringify({ detail: "down" }), {
+      status: 500,
+    }),
+  });
+  jest.spyOn(toast, "error");
+  const user = setupUser();
+  render(<Table agents={[research, support]} />);
+
+  await select(user, ["Research"]);
+  await openBulkMenu(user);
+  await user.click(screen.getByRole("menuitem", { name: "Edit sharing" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(
+    within(dialog).getByRole("combobox", { name: "Availability" })
+  );
+  fireEvent.click(screen.getByRole("option", { name: /^Required/ }));
+  await user.click(
+    within(dialog).getByRole("button", { name: "Apply to 1 agent" })
+  );
+
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  expect(screen.getByRole("dialog")).toBeVisible();
+  expect(
+    within(screen.getByRole("dialog")).getByRole("combobox", {
+      name: "Availability",
+    })
+  ).toHaveValue("Required");
+});
+
+test("a bulk change drops the changed agents' cached details", async () => {
+  mockFetch({ [`POST ${BULK}`]: { succeeded: [1], failed: [] } });
+  let cache: Map<string, unknown> | undefined;
+  function CacheProbe() {
+    cache = useSWRConfig().cache as unknown as Map<string, unknown>;
+    return null;
+  }
+  const user = setupUser();
+  render(
+    <>
+      <CacheProbe />
+      <Table agents={[research, support]} />
+    </>
+  );
+  cache!.set("/api/persona/1", { data: research });
+  cache!.set("/api/persona/2", { data: support });
+
+  await select(user, ["Research"]);
+  await openBulkMenu(user);
+  await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+  const dialog = await screen.findByRole("dialog");
+  await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+  await waitFor(() =>
+    expect(
+      (cache!.get("/api/persona/1") as { data?: unknown } | undefined)?.data
+    ).toBeUndefined()
+  );
+  expect(
+    (cache!.get("/api/persona/2") as { data?: unknown } | undefined)?.data
+  ).toBe(support);
 });
 
 test("reports each agent that the server could not change", async () => {

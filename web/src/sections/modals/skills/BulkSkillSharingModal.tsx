@@ -65,7 +65,7 @@ interface BulkSkillSharingModalProps {
   open: boolean;
   saving: boolean;
   onClose: () => void;
-  onSave: (sharing: PluginShareUpdatePayload) => Promise<void>;
+  onSave: (sharing: PluginShareUpdatePayload) => Promise<boolean>;
 }
 
 export default function BulkSkillSharingModal({
@@ -196,8 +196,8 @@ export default function BulkSkillSharingModal({
         group_id: share.group_id,
         permission: share.permission,
       }));
-    await onSave(sharing);
-    reset();
+    // A request that failed as a whole keeps the edits for another try.
+    if (await onSave(sharing)) reset();
   }
 
   return (

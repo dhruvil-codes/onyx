@@ -156,7 +156,11 @@ function AgentPanel({
   const admin = from === "admin";
   const bulk = useAgentBulkActions({
     items: [agent],
-    onDeleted: () => navigation.go("/admin/agents", { replace: true }),
+    // A failed delete keeps the page, with its failure, for another try.
+    onDeleted: (deleted) => {
+      if (deleted.has(String(agent.id)))
+        navigation.go("/admin/agents", { replace: true });
+    },
   });
   const adminMenu = useAdminAgentMenu({
     onOpen: () => undefined,

@@ -186,6 +186,13 @@ export function useAgentBulkSelection({
               }
             : { action, persona_ids }
         );
+        // An agent's page caches its detail and does not load it again on
+        // its next visit, so a changed or deleted agent's detail goes.
+        await Promise.all(
+          result.succeeded.map((id) =>
+            mutate(SWR_KEYS.agent(id), undefined, { revalidate: true })
+          )
+        );
         return {
           succeeded: result.succeeded,
           failed: result.failed.map((failure) => ({

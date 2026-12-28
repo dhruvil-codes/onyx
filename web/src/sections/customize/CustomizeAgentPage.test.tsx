@@ -469,6 +469,37 @@ test("the admin menu has no stats item", async () => {
   ).not.toBeInTheDocument();
 });
 
+test("a failed delete on the admin page stays on the page with its failure", async () => {
+  mockPathname = "/admin/agents/7";
+  mockFetch({
+    "/api/persona/7": { ...agent, permissions: { delete: true } },
+    "/api/integrations": linear,
+    "POST /api/admin/agents/bulk": {
+      succeeded: [],
+      failed: [{ persona_id: 7, detail: "Not allowed" }],
+    },
+  });
+  render(<CustomizeAgentPage agentId={7} from="admin" />);
+
+  await userEvent.click(
+    await screen.findByRole("button", {
+      name: `More actions for ${agent.name}`,
+    })
+  );
+  await userEvent.click(
+    await screen.findByRole("menuitem", {
+      name: messages.admin.agents.rowActions.deleteItem.title,
+    })
+  );
+  const dialog = await screen.findByRole("dialog");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+  expect(
+    await screen.findByText("Not allowed", { exact: false })
+  ).toBeVisible();
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+
 test("the admin page's gear opens the admin editor", async () => {
   mockPathname = "/admin/agents/7";
   mockAgentAndStats({ permissions: { edit: true } });

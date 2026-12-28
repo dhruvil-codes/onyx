@@ -121,8 +121,8 @@ export default function BulkAgentSharingModal({
     };
     if (scope !== KEEP) sharing.is_public = scope === "PUBLIC";
     if (policy !== KEEP) sharing.installation_policy = policy;
-    await onSave(sharing);
-    reset();
+    // A request that failed as a whole keeps the edits for another try.
+    if (await onSave(sharing)) reset();
   }
 
   return (

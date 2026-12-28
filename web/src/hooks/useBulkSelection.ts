@@ -79,7 +79,9 @@ export interface BulkSelection<T extends BulkItem, S> {
   deleteModal: ModalCreationInterface;
   /** Opens the delete confirm for exactly these items. */
   confirmDelete: (items: T[]) => void;
-  run: (action: BulkAction, sharing?: S) => Promise<void>;
+  /** True when the request came back, failures for some items included;
+   * false when it did not run or failed as a whole. */
+  run: (action: BulkAction, sharing?: S) => Promise<boolean>;
 }
 
 /** The table row id of an item. */
@@ -129,8 +131,8 @@ export function useBulkSelection<T extends BulkItem, S>({
   async function run(action: BulkAction, sharing?: S) {
     // Delete acts on exactly the items its confirm listed.
     const targets = action === "delete" ? deleteTargets : selectedItems;
-    if (action === "delete" ? deleteLocked : locked) return;
-    if (targets.length === 0) return;
+    if (action === "delete" ? deleteLocked : locked) return false;
+    if (targets.length === 0) return false;
     setBusy(true);
     setFailures([]);
     try {
@@ -166,8 +168,10 @@ export function useBulkSelection<T extends BulkItem, S>({
       if (action === "share") setSharingOpen(false);
       if (action === "delete") deleteModal.toggle(false);
       if (!(await adapter.refresh())) toast.error(copy.refreshFailed);
+      return true;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : copy.failed);
+      return false;
     } finally {
       setBusy(false);
     }

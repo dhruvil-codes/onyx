@@ -29,7 +29,8 @@ export interface BulkSharingProps<T, S> {
   open: boolean;
   saving: boolean;
   onClose: () => void;
-  onSave: (sharing: S) => Promise<void>;
+  /** True when the request came back, so the dialog clears its edits. */
+  onSave: (sharing: S) => Promise<boolean>;
 }
 
 interface BulkActionsOptions<T extends BulkItem, S> {
