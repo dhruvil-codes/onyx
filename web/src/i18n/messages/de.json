@@ -11161,6 +11161,7 @@
       }
     },
     "page": {
+      "loadFailed": "Dieser Agent konnte nicht geladen werden.",
       "owner": "Eigentümer",
       "none": "Keine",
       "files": "{count, plural, one {# hochgeladene Datei} other {# hochgeladene Dateien}}",

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { Button, Text } from "@opal/components";
@@ -8,6 +9,7 @@ import { SvgBubbleText, SvgShare } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useAgent } from "@/lib/agents/hooks";
+import { FetchError } from "@/lib/fetcher";
 import {
   updateAgentAvatar,
   uploadFile,
@@ -40,6 +42,9 @@ function HeaderAvatar({
 }) {
   const t = useTranslations("agents");
   const { mutate } = useSWRConfig();
+  // Counts the picks, so an upload that ends after a newer pick saves
+  // nothing.
+  const picks = useRef(0);
   const avatar = <AgentAvatar agent={agent} size={HEADER_AVATAR_PX} />;
   if (!editable) return avatar;
 
@@ -68,16 +73,24 @@ function HeaderAvatar({
       iconName={agent.icon_name ?? null}
       hasImage={!!agent.uploaded_image_id}
       onUpload={async (file) => {
-        const fileId = await uploadFile(file);
+        const pick = ++picks.current;
+        let fileId: string | null = null;
+        try {
+          fileId = await uploadFile(file);
+        } catch {
+          // A network failure reads as a failed upload.
+        }
+        if (pick !== picks.current) return false;
         if (!fileId) {
           toast.error(t("page.avatar.saveFailed"));
           return false;
         }
         return save({ uploaded_image_id: fileId, icon_name: null });
       }}
-      onPickIcon={(iconName) =>
-        void save({ uploaded_image_id: null, icon_name: iconName })
-      }
+      onPickIcon={(iconName) => {
+        picks.current += 1;
+        void save({ uploaded_image_id: null, icon_name: iconName });
+      }}
     >
       <Button
         prominence="tertiary"
@@ -269,16 +282,20 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
 /** An agent's page under Customize → Agents. */
 export default function CustomizeAgentPage({ agentId }: { agentId: number }) {
   const t = useTranslations("customize.detail");
+  const agentCopy = useTranslations("agents");
   const crumb = useListCrumb("agents");
   const { agent, isLoading, error } = useAgent(agentId);
   if (agent) return <AgentPanel agent={agent} />;
+  // Only a 404 means the agent is gone or hidden: a failed load keeps the
+  // saved Customize place.
+  const gone = error instanceof FetchError && error.status === 404;
   return (
     <CustomizePanel
       trail={[crumb]}
       title=""
       loading={isLoading}
-      error={false}
-      notFound={error ? t("notFoundMessage", { kind: "agent" }) : false}
+      error={error && !gone ? agentCopy("page.loadFailed") : false}
+      notFound={gone ? t("notFoundMessage", { kind: "agent" }) : false}
     />
   );
 }

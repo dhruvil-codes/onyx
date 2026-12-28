@@ -11161,6 +11161,7 @@
       }
     },
     "page": {
+      "loadFailed": "Não foi possível carregar este agente.",
       "owner": "Proprietário",
       "none": "Nenhum",
       "files": "{count, plural, one {# arquivo enviado} other {# arquivos enviados}}",

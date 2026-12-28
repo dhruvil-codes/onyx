@@ -11161,6 +11161,7 @@
       }
     },
     "page": {
+      "loadFailed": "このエージェントを読み込めませんでした。",
       "owner": "所有者",
       "none": "なし",
       "files": "{count, plural, other {アップロードしたファイル # 件}}",
