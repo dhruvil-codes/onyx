@@ -848,7 +848,19 @@ def test_another_agents_turn_uses_the_chats_saved_approval_mode(
     chat_session.incognito_record_mode = record_mode
     other_agent_id = (chat_session.persona_id or 0) + 100
     question = ChatMessage(id=5, message_type=MessageType.USER)
+    # A chat that saves no content keeps its history in Redis.
+    store = MagicMock()
+    store.prepare_messages.return_value = (
+        ChatHistoryResult(
+            messages=[UserMessage(id="chat:5", content="Queued")],
+            input_start=0,
+            all_injected_file_metadata={},
+        ),
+        None,
+        None,
+    )
     with (
+        patch("onyx.chat.process_message.RedisChatHistoryStore", return_value=store),
         patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
         patch(
             "onyx.chat.process_message.create_new_chat_message", return_value=question
