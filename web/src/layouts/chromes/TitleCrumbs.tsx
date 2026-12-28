@@ -50,7 +50,15 @@ export default function TitleCrumbs({ crumbs, trailing }: TitleCrumbsProps) {
               </Text>
             )}
             {crumb.control !== undefined ? (
-              <Section width="auto" height="fit" shrink>
+              // A control keeps its own width, so a long label would push
+              // the row into the header's actions; it shrinks and clips.
+              <Section
+                width="auto"
+                height="fit"
+                shrink
+                minWidth={0}
+                className="overflow-hidden"
+              >
                 {crumb.control}
               </Section>
             ) : crumb.truncate ? (
