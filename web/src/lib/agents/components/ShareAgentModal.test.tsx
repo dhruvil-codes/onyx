@@ -6,6 +6,8 @@ import {
 } from "@/lib/agents/components/ShareAgentModal";
 import { useCreateModal } from "@opal/components";
 import type { FullAgent } from "@/lib/agents/types";
+import { mutate } from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 
 let mockAgentOverride: Partial<FullAgent> = {};
 let mockRefresh: () => Promise<void> = async () => {};
@@ -15,8 +17,20 @@ jest.mock("@/lib/agents/svc", () => ({
   ...jest.requireActual("@/lib/agents/svc"),
   setAgentInstallationPolicy: (...args: unknown[]) =>
     mockSetAgentInstallationPolicy(...(args as [])),
+  updateAgentShares: (...args: unknown[]) =>
+    mockUpdateAgentShares(...(args as [])),
 }));
 
+const mockUpdateAgentShares = jest.fn(async () => null as string | null);
+jest.mock("swr", () => {
+  const actual = jest.requireActual<typeof import("swr")>("swr");
+  return {
+    __esModule: true,
+    ...actual,
+    default: actual.default,
+    mutate: jest.fn(actual.mutate),
+  };
+});
 jest.mock("@/hooks/useShareableUsers", () => ({
   __esModule: true,
   default: jest.fn(() => ({
@@ -270,6 +284,34 @@ describe("ShareAgentModal", () => {
         group_settings: [],
       })
     );
+  });
+
+  it("refreshes the agent lists when the shares save and the availability does not", async () => {
+    mockAgentOverride = {
+      is_public: true,
+      sharing_status: "PUBLIC",
+      installation_policy: "AVAILABLE",
+      permissions: { set_policy: true, publish: true },
+    };
+    mockSetAgentInstallationPolicy.mockRejectedValueOnce(new Error("refused"));
+    const user = setupUser();
+    renderShareAgentModal();
+
+    await user.click(
+      await screen.findByRole("combobox", {
+        name: "Everyone in the organization",
+      })
+    );
+    await user.click(await screen.findByRole("option", { name: /Can edit/ }));
+    await user.click(
+      await screen.findByRole("combobox", { name: "Availability" })
+    );
+    await user.click(await screen.findByRole("option", { name: /Required/ }));
+    jest.mocked(mutate).mockClear();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(mockUpdateAgentShares).toHaveBeenCalled());
+    await waitFor(() => expect(mutate).toHaveBeenCalledWith(SWR_KEYS.agents));
   });
 
   it("shows no availability for a private agent", async () => {

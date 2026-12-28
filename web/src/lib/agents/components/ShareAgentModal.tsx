@@ -538,6 +538,7 @@ export function ShareAgentModal({
         // The shares are saved. Keep the setting edits so Save retries only
         // them.
         if (sharesDirty) {
+          await refreshAgentShareCaches(agentId);
           setDraftState(effectiveState);
           setModalInitialState(effectiveState);
           setStagedUsers([]);
