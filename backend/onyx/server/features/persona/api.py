@@ -388,7 +388,14 @@ def bulk_update_agents(
             else:
                 _share_one_agent(persona_id, sharing, user, db_session)
             succeeded.append(persona_id)
-        except (OnyxError, ValueError, PermissionError, IntegrityError) as error:
+        except (
+            OnyxError,
+            ValueError,
+            PermissionError,
+            IntegrityError,
+            # A group share on a build without groups.
+            NotImplementedError,
+        ) as error:
             db_session.rollback()
             if isinstance(error, OnyxError):
                 detail = error.detail
@@ -411,6 +418,15 @@ def _share_one_agent(
     )
     if persona.builtin_persona:
         raise ValueError("Built-in agents cannot be shared.")
+    # Organization access is the owner's or an organization-wide manager's
+    # call: an editor's change would be dropped, so it fails instead.
+    if (
+        sharing.is_public is not None or sharing.public_permission is not None
+    ) and not can_delete_persona(user, persona, db_session):
+        raise PermissionError(
+            "Only the owner or an organization-wide agent manager can change "
+            "who in the organization can use this agent."
+        )
     changes_shares = (
         sharing.is_public is not None
         or sharing.public_permission is not None

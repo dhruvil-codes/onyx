@@ -371,6 +371,39 @@ def test_manager_cannot_publish_unowned_agent(env: _ScopedEnv) -> None:
     assert read_back.json()["is_public"] is False
 
 
+@pytest.mark.parametrize("make_public", [True, False])
+def test_manager_bulk_org_access_change_on_unowned_agent_fails(
+    env: _ScopedEnv, make_public: bool
+) -> None:
+    """A manager may edit an admin-owned agent shared into a managed group,
+    but organization access is the owner's call. A bulk change of it reports
+    a failure for that agent instead of a success that changed nothing."""
+    agent = PersonaManager.create(
+        user_performing_action=env.admin,
+        is_public=not make_public,
+        groups=[env.managed_group.id],
+    )
+    resp = _assert_manager(
+        env,
+        "POST",
+        "/admin/agents/bulk",
+        "allowed",
+        {
+            "action": "share",
+            "persona_ids": [agent.id],
+            "sharing": {"is_public": make_public},
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    result = resp.json()
+    assert result["succeeded"] == []
+    assert [failure["persona_id"] for failure in result["failed"]] == [agent.id]
+    read_back = call_endpoint(
+        "GET", f"/persona/{agent.id}", None, env.admin.headers, env.admin.cookies
+    )
+    assert read_back.json()["is_public"] is (not make_public)
+
+
 def test_manager_cannot_capture_public_agent_via_share(env: _ScopedEnv) -> None:
     # A PUBLIC agent sits in nobody's managed scope, so sharing it into a managed group
     # captures it — rejected even for the owner. Ownership buys publishing, not scope.
