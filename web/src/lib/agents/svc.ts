@@ -380,6 +380,7 @@ export async function pinAgents(pinnedAgentIds: number[]): Promise<number[]> {
   if (!res.ok) {
     throw new Error("Failed to update pinned assistants");
   }
-  const saved: PinnedAssistantsResponse = await res.json();
-  return saved.ordered_assistant_ids;
+  // An old pod of a rolling deploy saves the list as sent and answers null.
+  const saved: PinnedAssistantsResponse | null = await res.json();
+  return saved?.ordered_assistant_ids ?? pinnedAgentIds;
 }
