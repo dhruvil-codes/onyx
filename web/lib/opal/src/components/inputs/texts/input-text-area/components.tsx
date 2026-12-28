@@ -178,12 +178,16 @@ function InputTextArea({
             props.onInput?.(event);
           }}
         />
-        {/* Before the field's own controls; the field stays usable. */}
-        {loading && <InputLoader />}
-        {rightSection && (
+        {/* Before the field's own controls; the field stays usable. The
+            right section sits over the field's corner, so the loader goes
+            in it there, and the field's padding makes room for both. */}
+        {rightSection ? (
           <div ref={rightRef} className="opal-input-textarea-right">
+            {loading && <InputLoader />}
             {rightSection}
           </div>
+        ) : (
+          loading && <InputLoader />
         )}
       </InputContainer>
     </InputTooltip>

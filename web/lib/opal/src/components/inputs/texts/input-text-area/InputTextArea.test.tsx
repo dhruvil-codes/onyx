@@ -91,3 +91,17 @@ test("on a right-to-left page the space goes on the left, beside the section", (
     widthSpy.mockRestore();
   }
 });
+
+test("the loader sits in the right section, so the section does not cover it", () => {
+  render(
+    <InputTextArea
+      aria-label="Text"
+      loading
+      rightSection={<button type="button">Expand</button>}
+      value=""
+      onChange={jest.fn()}
+    />
+  );
+  const right = screen.getByRole("button", { name: "Expand" }).parentElement!;
+  expect(right).toContainElement(screen.getByRole("status"));
+});

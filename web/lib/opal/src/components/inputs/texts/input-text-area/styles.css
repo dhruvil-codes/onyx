@@ -11,7 +11,7 @@
 
 /* Over the field's top-end corner, at the container's padding. */
 .opal-input-textarea-right {
-  @apply absolute;
+  @apply absolute flex items-center gap-1;
   inset-block-start: calc(0.375rem - 1px);
   inset-inline-end: calc(0.375rem - 1px);
 }
