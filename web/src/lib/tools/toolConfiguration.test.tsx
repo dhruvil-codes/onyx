@@ -1111,6 +1111,13 @@ describe("useToolConfiguration: the approval mode is the chat's", () => {
     act(() => result.current.setApprovalMode("auto"));
 
     act(() => result.current.handOffTo("created"));
+    // The send publishes the new chat after the handoff, as useChatController
+    // does, which replaces the store's entry for it.
+    act(() =>
+      useChatSessionStore
+        .getState()
+        .createSession("created", { incognito: false, isLoaded: true })
+    );
     mockChatId = "created";
     rerender();
     expect(result.current.approvalMode).toBe("auto");

@@ -144,6 +144,10 @@ const OPTION_HALVES: readonly (readonly (keyof ChatToolOptions)[])[] = [
 // the latest choice and requests never overlap.
 const toolOptionsSaves = new Map<string, Promise<void>>();
 const handedOffConfigurations = new Map<string, ChatConfiguration>();
+// The approval mode chosen under a chip for a chat that a send creates. The
+// send publishes the chat after the handoff, which replaces its store entry,
+// so the composer applies the mode once it reaches the chat.
+const handedOffApprovalModes = new Map<string, ChatApprovalMode>();
 
 function chatKey(chatSessionId: string): string {
   return `${STORAGE_PREFIX}:chat:${chatSessionId}`;
@@ -944,6 +948,20 @@ export function useToolConfiguration(
     });
   }, [key, chatSessionId, activeAgent, integrationIds]);
 
+  useEffect(() => {
+    if (existingChatId === null) return;
+    const approvalMode = handedOffApprovalModes.get(existingChatId);
+    if (approvalMode === undefined) return;
+    handedOffApprovalModes.delete(existingChatId);
+    const store = useChatSessionStore.getState();
+    store.updateSessionData(existingChatId, {
+      toolOptionsEdits: {
+        ...store.sessions.get(existingChatId)?.toolOptionsEdits,
+        approval_mode: approvalMode,
+      },
+    });
+  }, [existingChatId]);
+
   const chatOptions = useMemo(
     () => effectiveOptions(savedOptions, optionsEdits),
     [savedOptions, optionsEdits]
@@ -1137,14 +1155,12 @@ export function useToolConfiguration(
         configuration
       );
       // The approval mode is the chat's, so the new chat saves it.
-      if (configuration.approvalMode === "default") return;
-      const store = useChatSessionStore.getState();
-      store.updateSessionData(newChatSessionId, {
-        toolOptionsEdits: {
-          ...store.sessions.get(newChatSessionId)?.toolOptionsEdits,
-          approval_mode: configuration.approvalMode,
-        },
-      });
+      if (configuration.approvalMode !== "default") {
+        handedOffApprovalModes.set(
+          newChatSessionId,
+          configuration.approvalMode
+        );
+      }
     },
     [configuration, chipAgentId]
   );
