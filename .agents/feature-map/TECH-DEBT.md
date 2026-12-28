@@ -45,6 +45,19 @@ link here from **Known issues** and do not restate the entry.
   checks each request against that agent.
 - **Owner:** rohoswagger. **Added:** 2026-12-28.
 
+## Deprecated agent listed route
+
+- **What:** `PATCH /admin/persona/{id}/listed` stays after Onyx removed agent
+  unlisting. `is_listed: false` makes the agent private and deletes its user
+  and group shares; `is_listed: true` changes nothing.
+- **Why:** Terraform provider 0.3.0 and 0.4.0 write an agent with
+  `is_listed = false` as public (`is_public` defaults to true), then call this
+  route. A 404 would leave the agent public.
+- **Where:** `backend/onyx/server/features/persona/api.py:patch_persona_visibility`.
+- **Ends when:** Provider 0.3.0 and 0.4.0 are out of support. Then remove the
+  route, its integration tests and its access matrix row.
+- **Owner:** rohoswagger. **Added:** 2026-12-28.
+
 ## App type null in task views
 
 - **What:** `ApprovalIntegration.app_type` and `TaskIntegrationView.app_type`

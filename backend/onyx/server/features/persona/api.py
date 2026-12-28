@@ -232,8 +232,40 @@ admin_agents_router = APIRouter(prefix=ADMIN_AGENTS_RESOURCE)
 agents_router = APIRouter(prefix=AGENTS_RESOURCE)
 
 
+class IsListedRequest(BaseModel):
+    is_listed: bool
+
+
 class IsPublicRequest(BaseModel):
     is_public: bool
+
+
+@admin_router.patch("/{persona_id}/listed", deprecated=True)
+def patch_persona_visibility(
+    persona_id: int,
+    is_listed_request: IsListedRequest,
+    user: User = Depends(require_permission(Permission.MANAGE_AGENTS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Released Terraform providers (0.3.0, 0.4.0) send `is_public=true` for
+    an agent with `is_listed = false`, then call this route. Unlisting it makes
+    it private, as migration 6f859e35489c did for each unlisted agent: no
+    public access and no user or group shares. `is_listed: true` changes
+    nothing, so it never makes an agent public again."""
+    if is_listed_request.is_listed:
+        fetch_persona_by_id_for_user(
+            db_session=db_session, persona_id=persona_id, user=user, get_editable=True
+        )
+        return
+    update_persona_shared(
+        persona_id=persona_id,
+        user_ids=None,
+        user=user,
+        db_session=db_session,
+        is_public=False,
+        user_shares={},
+        group_shares={},
+    )
 
 
 @basic_router.patch("/{persona_id}/avatar")

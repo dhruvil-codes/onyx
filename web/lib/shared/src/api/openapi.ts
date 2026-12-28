@@ -5188,6 +5188,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/persona/{persona_id}/listed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Persona Visibility
+         * @deprecated
+         * @description Released Terraform providers (0.3.0, 0.4.0) send `is_public=true` for
+         *     an agent with `is_listed = false`, then call this route. Unlisting it makes
+         *     it private, as migration 6f859e35489c did for each unlisted agent: no
+         *     public access and no user or group shares. `is_listed: true` changes
+         *     nothing, so it never makes an agent public again.
+         */
+        patch: operations["patch_persona_visibility"];
+        trace?: never;
+    };
     "/admin/persona/{persona_id}/installation-policy": {
         parameters: {
             query?: never;
@@ -19841,6 +19866,11 @@ export interface components {
             /** Email */
             email: string;
         };
+        /** IsListedRequest */
+        IsListedRequest: {
+            /** Is Listed */
+            is_listed: boolean;
+        };
         /** IsPublicRequest */
         IsPublicRequest: {
             /** Is Public */
@@ -29943,6 +29973,7 @@ export type IntermediateReportDelta = components['schemas']['IntermediateReportD
 export type IntermediateReportStart = components['schemas']['IntermediateReportStart'];
 export type IntervalPayload = components['schemas']['IntervalPayload'];
 export type InvitedUserSnapshot = components['schemas']['InvitedUserSnapshot'];
+export type IsListedRequest = components['schemas']['IsListedRequest'];
 export type IsPublicRequest = components['schemas']['IsPublicRequest'];
 export type JsonValue = components['schemas']['JsonValue'];
 export type KgConfig = components['schemas']['KGConfig'];
@@ -39645,6 +39676,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AgentPreferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_persona_visibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IsListedRequest"];
             };
         };
         responses: {

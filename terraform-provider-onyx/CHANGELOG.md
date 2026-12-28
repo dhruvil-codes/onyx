@@ -35,16 +35,20 @@ BREAKING CHANGES:
   made each unlisted agent private to its owners and removed its `users` and `groups` shares.
   `is_listed = false` now means `is_public = false`: when `is_public` is not set, Terraform
   plans `is_public = false` and writes it in the agent's normal update, so the agent is never
-  public. Terraform never calls the removed listed endpoint. `is_listed = false` with
+  public. Terraform no longer calls the deprecated listed endpoint. `is_listed = false` with
   `is_public = true`, or with `users` or `groups`, now fails at plan time: writing those shares
   again would give access to people that Onyx removed. `is_listed = true` or unset has no
   effect. Replace `is_listed = false` with `is_public = false`. If you only remove the line,
   `is_public` falls back to `true`, and the plan warns that the agent becomes public.
 
-  Upgrade note: on this Onyx version, provider 0.3.0 and 0.4.0 can make a migrated agent
-  public. For `is_listed = false`, their update sends `is_public = true`, and their next call
-  to the removed listed endpoint then fails with 404. Upgrade the provider before or with the
-  Onyx upgrade, or replace `is_listed = false` with `is_public = false` first.
+  Upgrade note: Onyx keeps the listed endpoint, deprecated, for provider 0.3.0 and 0.4.0.
+  For `is_listed = false`, those versions write the agent with `is_public = true` when
+  `is_public` is not set, and with its `users` and `groups`. Their next call to the listed
+  endpoint makes the agent private again and removes those shares. The agent is public
+  between the two calls, and each user in `users` gets a new share notification. Onyx now
+  always answers `is_listed = true`, so each plan shows changes to `is_listed`, `is_public`
+  (when not set), `users` and `groups`, and each apply repeats the two calls. Terraform does
+  not fail. Upgrade the provider, or replace `is_listed = false` with `is_public = false`.
 
 FEATURES:
 
