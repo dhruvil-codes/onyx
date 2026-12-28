@@ -287,6 +287,10 @@ const usePinWriteQueue = create<{ queued: MinimalAgent[] | null }>(() => ({
 }));
 let pinWriteChain: Promise<void> = Promise.resolve();
 let pinWritesInFlight = 0;
+// The account of the newest pin read. A write queued under another account,
+// before a sign-out and a sign-in, does not run: the cookies would be the
+// new account's.
+let pinWriterId: string | null = null;
 
 /**
  * The agents pinned to the sidebar, and the writes that reorder or toggle them.
@@ -303,6 +307,13 @@ export function usePinnedAgents() {
   const { mutate, cache } = useSWRConfig();
 
   const queuedPins = usePinWriteQueue((state) => state.queued);
+  useEffect(() => {
+    const userId = user?.id ?? null;
+    if (userId === pinWriterId) return;
+    pinWriterId = userId;
+    // Another account's queued list is not this account's pins.
+    usePinWriteQueue.setState({ queued: null });
+  }, [user?.id]);
 
   const serverPinnedAgents = useMemo(() => {
     if (agents.length === 0) return [];
@@ -350,7 +361,10 @@ export function usePinnedAgents() {
       if (list.some((agent) => isFixtureId(agent.id))) return;
       usePinWriteQueue.setState({ queued: list });
       pinWritesInFlight += 1;
-      const write = pinWriteChain.then(() => pinAgents(list.map((a) => a.id)));
+      const writer = user?.id ?? null;
+      const write = pinWriteChain.then(() =>
+        pinWriterId === writer ? pinAgents(list.map((a) => a.id)) : null
+      );
       pinWriteChain = write.then(
         () => undefined,
         () => undefined
@@ -359,6 +373,7 @@ export function usePinnedAgents() {
         // The server drops pins the user cannot make; cache what it kept, so
         // a failed refresh shows neither the old pins nor a rejected one.
         const ids = await write;
+        if (ids === null) return;
         // Writing data clears a failed read of the user, such as an ended
         // session, and that hides the session-ended dialog.
         if (cache.get(SWR_KEYS.me)?.error === undefined) {
@@ -381,7 +396,7 @@ export function usePinnedAgents() {
           usePinWriteQueue.setState({ queued: null });
       }
     },
-    [refreshUser, mutate, cache]
+    [refreshUser, mutate, cache, user?.id]
   );
 
   const togglePinnedAgent = useCallback(
