@@ -4,7 +4,9 @@ import { fireEvent, render, screen, waitFor } from "@tests/setup/test-utils";
 import { SidebarStateProvider, toast } from "@opal/layouts";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { agents } from "@/lib/dev/catalogExamples";
-import PinnedAgentsSection from "@/sections/sidebar/PinnedAgentsSection";
+import PinnedAgentsSection, {
+  pinsAfterDrag,
+} from "@/sections/sidebar/PinnedAgentsSection";
 
 const [example] = agents;
 if (!example) throw new Error("The local examples have no agent.");
@@ -173,4 +175,21 @@ test("pinning the current agent from the sidebar adds it first when it is off", 
     mockTogglePin.mock.invocationCallOrder[0]!
   );
   mockOff.clear();
+});
+
+test("a drag that waited keeps an unpin made meanwhile", () => {
+  // The drag put Current above First while Second was unpinned elsewhere.
+  expect(
+    pinsAfterDrag([current, first, second], [first], current.id).map(
+      (agent) => agent.id
+    )
+  ).toEqual([current.id, first.id]);
+});
+
+test("a drag that waited keeps a pin made meanwhile, last", () => {
+  expect(
+    pinsAfterDrag([current, first], [first, second], current.id).map(
+      (agent) => agent.id
+    )
+  ).toEqual([current.id, first.id, second.id]);
 });

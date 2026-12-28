@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import {
   DndContext,
@@ -110,6 +110,22 @@ interface PinnedAgentsSectionProps {
 
 /** The pinned agents, then the current agent when it is not pinned. The
  * Assistant (id 0) never shows. */
+/** The pins of a drag, in its order, from the pins as they are now: a pin
+ * removed while the drag's agent was being turned on stays removed, and one
+ * added meanwhile stays, last. */
+export function pinsAfterDrag(
+  dragged: readonly MinimalAgent[],
+  current: readonly MinimalAgent[],
+  draggedId: number
+): MinimalAgent[] {
+  const currentIds = new Set(current.map((agent) => agent.id));
+  const kept = dragged.filter(
+    (agent) => agent.id === draggedId || currentIds.has(agent.id)
+  );
+  const keptIds = new Set(kept.map((agent) => agent.id));
+  return [...kept, ...current.filter((agent) => !keptIds.has(agent.id))];
+}
+
 export default function PinnedAgentsSection({
   sensors,
 }: PinnedAgentsSectionProps) {
@@ -125,6 +141,11 @@ export default function PinnedAgentsSection({
   } = usePinnedAgents();
   // A pointer drop fires one click on the link under it; this swallows it.
   const dragged = useRef(false);
+  // The pins as they are now, for a drag that waits to turn its agent on.
+  const latestPins = useRef(pinnedAgents);
+  useEffect(() => {
+    latestPins.current = pinnedAgents;
+  }, [pinnedAgents]);
   const pinFailed = () => toast.error(t("agents.card.pinFailed.message"));
 
   const { stateOf, refresh: refreshStates } = useAgentStates();
@@ -170,7 +191,11 @@ export default function PinnedAgentsSection({
     const pinsCurrent =
       unpinnedCurrent !== undefined && unpinnedCurrent.id === active.id;
     (pinsCurrent ? addIfOff(unpinnedCurrent) : Promise.resolve())
-      .then(() => updatePinnedAgents(newPins))
+      .then(() =>
+        updatePinnedAgents(
+          pinsAfterDrag(newPins, latestPins.current, Number(active.id))
+        )
+      )
       .catch(pinFailed);
   }
 
