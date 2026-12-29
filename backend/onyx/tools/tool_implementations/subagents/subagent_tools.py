@@ -71,7 +71,7 @@ def _find_agent(agents: list[AgentInfo], caller_id: str, target: str) -> AgentIn
     return found
 
 
-class _SubagentTool(Tool):
+class SubagentTool(Tool):
     id = None
     code_mode_exposure = CodeModeExposure.DIRECT
     arguments: type[BaseModel]
@@ -89,7 +89,7 @@ class AgentType(NamedTuple):
     create_agent: Callable[[], Agent]
 
 
-class SpawnAgentTool(_SubagentTool):
+class SpawnAgentTool(SubagentTool):
     """Starts an agent; the tool family's agent shape (AGENT_SHAPES) names
     it and takes its arguments. With `agent_types`, a call can name one."""
 
@@ -184,7 +184,7 @@ class SpawnAgentTool(_SubagentTool):
         return ToolResult(content=f"Started {started.agent_path}.")
 
 
-class ListAgentsTool(_SubagentTool):
+class ListAgentsTool(SubagentTool):
     rank = ToolRank.LIST_AGENTS
     name = LIST_AGENTS_TOOL_NAME
     display_name = "List agents"
@@ -234,7 +234,7 @@ class ListAgentsTool(_SubagentTool):
         return ToolResult(content="\n".join(lines))
 
 
-class SendMessageTool(_SubagentTool):
+class SendMessageTool(SubagentTool):
     """Sends a message to an agent; the tool family's agent shape
     (AGENT_SHAPES) takes its arguments."""
 
@@ -270,7 +270,7 @@ class SendMessageTool(_SubagentTool):
         )
 
 
-class InterruptAgentTool(_SubagentTool):
+class InterruptAgentTool(SubagentTool):
     rank = ToolRank.INTERRUPT_AGENT
     name = INTERRUPT_AGENT_TOOL_NAME
     display_name = "Interrupt agent"
@@ -294,7 +294,7 @@ class InterruptAgentTool(_SubagentTool):
         return ToolResult(content=f"Interruption requested for {agent.path}.")
 
 
-class WaitAgentTool(_SubagentTool):
+class WaitAgentTool(SubagentTool):
     """Ends the root's response until its agents finish, under the shape's
     name (AgentShape.wait_name)."""
 

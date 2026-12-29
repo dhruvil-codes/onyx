@@ -23,6 +23,7 @@ from onyx.chat.agent_mentions import (
     question_attachments,
     resolve_agent_mentions,
 )
+from onyx.chat.citation_processor import remove_citation_markers
 from onyx.chat.mention_models import (
     MAX_AGENT_MENTIONS,
     AgentMention,
@@ -357,3 +358,14 @@ def test_a_named_answer_in_the_saved_text_keeps_no_citation_markers() -> None:
             ]
         )
     assert text == "Reviewer:\nThe cap is 500  and May ."
+
+
+def test_removing_citation_markers_keeps_code_and_indexes() -> None:
+    text = (
+        "The cap is 500 [1] and May [2, 3]. Use `items[1]` or values[0].\n"
+        "```python\nprint(items[1], [1, 2])\n```\nDone [4]."
+    )
+    assert remove_citation_markers(text) == (
+        "The cap is 500  and May . Use `items[1]` or values[0].\n"
+        "```python\nprint(items[1], [1, 2])\n```\nDone ."
+    )

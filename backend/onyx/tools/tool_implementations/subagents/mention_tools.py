@@ -20,7 +20,7 @@ from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME
 from onyx.tools.models import ToolCallException, ToolContext
 from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
-from onyx.tools.tool_implementations.subagents.subagent_tools import _SubagentTool
+from onyx.tools.tool_implementations.subagents.subagent_tools import SubagentTool
 
 
 class MentionedAgentArguments(BaseModel):
@@ -71,7 +71,7 @@ def split_mention_result(content: str) -> str:
     return _NOTE_PREFIX.sub("", content, count=1)
 
 
-class AskMentionedAgentTool(_SubagentTool):
+class AskMentionedAgentTool(SubagentTool):
     """Runs an agent that the question names, as a foreground subagent, and
     gives its answer as the call's result. Only the server calls it."""
 

@@ -710,17 +710,21 @@ const AgentMessage = React.memo(function AgentMessage({
     parentMessage.type !== "agent_results" &&
     !shared &&
     llmManager !== null;
-  const turnRegenerate = rootSilent && canRegenerate && (
-    <Button
-      prominence="tertiary"
-      icon={SvgRefreshCw}
-      size="md"
-      tooltip={t("mentionAnswer.regenerateTurn")}
-      aria-label={t("mentionAnswer.regenerateTurn")}
-      onClick={() => onRegenerate({ messageId, parentMessage })()}
-      data-testid="AgentMessage/regenerate"
-    />
-  );
+  // As on the turn's own toolbar: once the turn ends, where a toolbar shows.
+  const turnRegenerate = rootSilent &&
+    canRegenerate &&
+    isComplete &&
+    !hideFooter && (
+      <Button
+        prominence="tertiary"
+        icon={SvgRefreshCw}
+        size="md"
+        tooltip={t("mentionAnswer.regenerateTurn")}
+        aria-label={t("mentionAnswer.regenerateTurn")}
+        onClick={() => onRegenerate({ messageId, parentMessage })()}
+        data-testid="AgentMessage/regenerate"
+      />
+    );
   const showToolbar =
     hasActions &&
     (rootSilent

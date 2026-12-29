@@ -47,10 +47,29 @@ CITATION_MARKER_PATTERN = re.compile(
 )
 
 
+# A marker in prose: not right after a word or a closing bracket, as in
+# `values[0]` or `f(x)[1]`.
+_PROSE_CITATION_MARKER = re.compile(
+    r"(?<![\w\])])(?:" + CITATION_MARKER_PATTERN.pattern + ")"
+)
+# Fenced code blocks and inline code spans, which keep their brackets.
+_CODE = re.compile(
+    r"(^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\2[ \t]*$|`[^`\n]*`)", re.MULTILINE | re.DOTALL
+)
+
+
 def remove_citation_markers(text: str) -> str:
     """`text` without the model's citation markers, for text that keeps no
-    citation map, such as a named agent's answer in its root's saved text."""
-    return CITATION_MARKER_PATTERN.sub("", text)
+    citation map, such as a named agent's answer in its root's saved text.
+    Code and indexing such as `values[0]` keep their brackets."""
+    parts: list[str] = []
+    cursor = 0
+    for code in _CODE.finditer(text):
+        parts.append(_PROSE_CITATION_MARKER.sub("", text[cursor : code.start()]))
+        parts.append(code.group(0))
+        cursor = code.end()
+    parts.append(_PROSE_CITATION_MARKER.sub("", text[cursor:]))
+    return "".join(parts)
 
 
 _QUOTE_MARKER = re.compile(r" {0,3}> ?")
