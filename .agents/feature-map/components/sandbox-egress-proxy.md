@@ -173,7 +173,12 @@ matches it against that agent's integrations, linked ones that the user
 turned off included. When that agent is the chat's own agent, the chat's
 saved tool options narrow both as they narrow the chat tools
 (`integrations/policy.py:apply_tool_options`); another agent's integrations
-are not narrowed. The evaluator
+are not narrowed. The request does not say which agent started its command.
+A background command that one agent started, and that still runs after
+another agent answers, therefore gets the policies of the newer agent, which
+can be looser
+([TECH-DEBT](../TECH-DEBT.md#vm-requests-use-the-policies-of-the-chats-latest-agent)).
+The evaluator
 does not match an integration that the chat turned off, unless it is
 Required: the proxy injects no credential and applies no policy, so a
 request to a public API still goes out without the app's credentials. An
