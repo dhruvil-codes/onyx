@@ -39,6 +39,20 @@ def cited_documents(
     }
 
 
+# A complete citation marker as the model writes it:
+# group 1: '[[1]]', [[2]], etc. (also matches 【【1】】, ［［1］］, 【1】, ［1］)
+# group 2: '[1]', '[1, 2]', '[1,2,16]', etc. (also matches unicode variants)
+CITATION_MARKER_PATTERN = re.compile(
+    r"([\[【［]{2}\d+[\]】］]{2})|([\[【［]\d+(?:, ?\d+)*[\]】］])"
+)
+
+
+def remove_citation_markers(text: str) -> str:
+    """`text` without the model's citation markers, for text that keeps no
+    citation map, such as a named agent's answer in its root's saved text."""
+    return CITATION_MARKER_PATTERN.sub("", text)
+
+
 _QUOTE_MARKER = re.compile(r" {0,3}> ?")
 _LIST_MARKER = re.compile(r"[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)")
 _FENCE = re.compile(r"([ \t]*)(`{3,}|~{3,})(.*)$")
@@ -319,9 +333,7 @@ class DynamicCitationProcessor:
         # Matches complete citations:
         # group 1: '[[1]]', [[2]], etc. (also matches 【【1】】, ［［1］］, 【1】, ［1］)
         # group 2: '[1]', '[1, 2]', '[1,2,16]', etc. (also matches unicode variants)
-        self.citation_pattern = re.compile(
-            r"([\[【［]{2}\d+[\]】］]{2})|([\[【［]\d+(?:, ?\d+)*[\]】］])"
-        )
+        self.citation_pattern = CITATION_MARKER_PATTERN
 
     def update_citation_mapping(
         self,

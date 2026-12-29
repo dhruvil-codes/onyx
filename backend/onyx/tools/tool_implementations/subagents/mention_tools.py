@@ -3,6 +3,7 @@ first step is a scripted call of this tool for each named agent (the model
 does not decide), and each call runs its agent as a foreground subagent. The
 root's next step reads each answer as the call's result."""
 
+import re
 from collections.abc import Callable, Mapping
 
 from pydantic import BaseModel
@@ -55,9 +56,19 @@ def mention_answer(child: RunState) -> str:
     )
 
 
-def split_mention_result(content: str, name: str) -> str:
+# The note before an answer, with any agent name: an agent renamed since its
+# answer keeps the note of its old name.
+_NOTE_PREFIX = re.compile(
+    "^"
+    + ".+?".join(re.escape(part) for part in MENTION_RESULT_NOTE.split("{name}"))
+    + "\n\n",
+    re.DOTALL,
+)
+
+
+def split_mention_result(content: str) -> str:
     """The answer of a call's result, without the note before it."""
-    return content.removeprefix(MENTION_RESULT_NOTE.format(name=name) + "\n\n")
+    return _NOTE_PREFIX.sub("", content, count=1)
 
 
 class AskMentionedAgentTool(_SubagentTool):

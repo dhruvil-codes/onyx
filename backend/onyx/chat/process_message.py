@@ -1135,6 +1135,29 @@ def prepare_chat_turn(
                 )
                 else []
             )
+            # A regeneration or a resumed response runs the agents that its
+            # saved question named: their header values apply, as on the first
+            # run, read again from the chat's saved values.
+            if (
+                not search_only
+                and agent_mentions
+                and set(mentioned_agent_ids(agent_mentions))
+                - set(mentioned_agent_ids(new_msg_req.mentions))
+            ):
+                chat_session.tool_argument_headers = saved_headers
+                argument_headers = turn_argument_headers__no_commit(
+                    db_session,
+                    chat_session,
+                    request_headers if queued_headers is None else queued_headers,
+                    user_id=user.id,
+                    named_agent_ids=mentioned_agent_ids(agent_mentions),
+                    save=record_mode_persists_content(
+                        chat_session.incognito_record_mode
+                    ),
+                    complete=queued_headers is not None,
+                )
+                headers_changed = chat_session.tool_argument_headers != saved_headers
+                headers_to_save = chat_session.tool_argument_headers
             # A restricted key's turn offers only search, so it runs no agents.
             if agent_mentions and search_only:
                 raise OnyxError(
@@ -1481,8 +1504,11 @@ def prepare_chat_turn(
                 for mention in agent_mentions
             }
             mention_task = (
+                # The question as the query hooks left it.
                 mention_task_text(
-                    new_msg_req.message if accepts_question else parent_message.message,
+                    accepted_text
+                    if accepts_question and accepted_text is not None
+                    else parent_message.message,
                     agent_mentions,
                 )
                 if agent_mentions

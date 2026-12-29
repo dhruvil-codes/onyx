@@ -1024,6 +1024,11 @@ class ChatFeature(AgentFeature):
         if self.replays_step_context:
             history = [*state.history, *state.input_messages, *state.messages]
             history.extend(input_messages)
+            # The replay matches the messages that the model reads.
+            if self.mention_calls is not None:
+                history = mention_results_as_input(
+                    history, token_counter=estimate_text_tokens
+                )
             step_messages = build_step_context(
                 history,
                 reminder_message=prompt.reminder,
@@ -1250,9 +1255,10 @@ def build_chat_agent(
             connections=connections,
             delegate=delegate,
         )
+    # A restricted key's chat offers only search, in every turn.
     mention_tool = (
         mentioned_agents_tool(setup, delegate, inject_memories=inject_memories)
-        if delegate is not None and not is_subagent
+        if delegate is not None and not is_subagent and not setup.search_only
         else None
     )
     if mention_tool is not None:
@@ -1306,7 +1312,9 @@ def build_chat_agent(
         renders_diagrams=not is_subagent and setup.renders_rich_answers,
         connections=connections,
         has_unread_agent_result=has_unread_agent_result,
-        mention_calls=mention_calls(setup.agent_mentions) if mention_tool else None,
+        mention_calls=mention_calls(setup.agent_mentions)
+        if mention_tool is not None and setup.agent_mentions
+        else None,
     )
     agent = feature.agent(
         state,
@@ -1336,12 +1344,12 @@ def ended_normally(message: AssistantMessage) -> bool:
 
 def mentioned_agents_tool(
     setup: ChatTurnSetup, delegate: DelegateBuilder, *, inject_memories: bool
-) -> AskMentionedAgentTool | None:
+) -> AskMentionedAgentTool:
     """The root's tool that runs the agents that the question names, in its
-    first step; None for a question that names none. The root waits for
-    them, so it works also for a caller that takes no follow-up responses."""
-    if not setup.agent_mentions:
-        return None
+    first step. The root waits for them, so it works also for a caller that
+    takes no follow-up responses. Every root has it, also for a question that
+    names none: a DIRECT tool that came and went with mentions would change
+    the cached prompt."""
     return AskMentionedAgentTool(
         setup.agent_mentions,
         partial(

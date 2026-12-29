@@ -1,11 +1,13 @@
 "use client";
 
-import { type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgArrowUpRight } from "@opal/icons";
-import { StopReason } from "@/app/app/services/streamingModels";
+import { PacketType, StopReason } from "@/app/app/services/streamingModels";
+import type { CitationMap } from "@/app/app/types";
+import { createCitationResolver } from "@/lib/timeline/chat/message/tableCopyUtils";
 import { useAgents } from "@/lib/agents/hooks";
 import { useSpawnedSubagents } from "@/lib/chat/hooks";
 import {
@@ -36,7 +38,17 @@ import AnswerAgentLabel, {
 const NO_CALLS: never[] = [];
 const DONE = () => {};
 const NO_MESSAGE = () => undefined;
-const NO_CITATION = () => null;
+
+/** The citation numbers of one named agent's answer, from its call's
+ * packets. */
+export function groupCitations(group: GroupedPacket): CitationMap {
+  const citations: CitationMap = {};
+  for (const packet of group.streamPackets) {
+    if (packet.obj.type === PacketType.CITATION_INFO)
+      citations[packet.obj.citation_number] = packet.obj.document_id;
+  }
+  return citations;
+}
 
 interface MentionAnswerBlockProps {
   /** The call that ran the agent, with the agent's steps nested. */
@@ -103,6 +115,12 @@ export default function MentionAnswerBlock({
   );
   const text = mentionAnswerText(answer);
   const ended = answer.complete || stopPacketSeen;
+  // The agent numbers its citations in its own run, so its answer resolves
+  // them with its own map, not the turn's.
+  const ownChatState = useMemo(
+    () => ({ ...chatState, citations: groupCitations(group) }),
+    [chatState, group]
+  );
 
   // Feedback goes to the agent's own answer, which the chat's message tree
   // does not hold: the agents list gives the saved vote, and a vote here
@@ -146,7 +164,7 @@ export default function MentionAnswerBlock({
           <RendererComponent
             packets={call.packets}
             nestedCalls={NO_CALLS}
-            chatState={chatState}
+            chatState={ownChatState}
             messageNodeId={nodeId}
             onComplete={DONE}
             animate={animate && !call.complete}
@@ -200,7 +218,15 @@ export default function MentionAnswerBlock({
             currentMessageInd={null}
             getPreviousMessage={NO_MESSAGE}
             getNextMessage={NO_MESSAGE}
-            getCopyContent={() => answerToClipboard([text], NO_CITATION)}
+            getCopyContent={() =>
+              answerToClipboard(
+                [text],
+                createCitationResolver(
+                  ownChatState.docs ?? [],
+                  ownChatState.citations
+                )
+              )
+            }
             getSpokenText={() => text}
             navigationOnly={!text}
             currentFeedback={feedback}

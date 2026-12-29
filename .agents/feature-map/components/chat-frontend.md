@@ -89,8 +89,9 @@
   (`lib/timeline/chat/renderers/agent/MentionAnswerBlock.tsx`, from the
   `ask_mentioned_agent` calls' nested packets), before the chat agent's own
   text ([[core-chat-loop#mentioned-agents]]). A chat agent that adds
-  nothing shows nothing, and its toolbar keeps only the version switch and
-  Regenerate (`MessageToolbar` `turnOnly`). Chat find searches the named
+  nothing shows nothing: Regenerate for the whole message is the last control
+  of the last named answer's toolbar, and an agent that the user named does
+  not open the Activity card (`ChatSubagent.named_by_user`). Chat find searches the named
   answers (`lib/chatFind/match.ts`). A chat with messages names the
   agent in its title, `agent / chat`
   (`layouts/chromes/ChatTitle.tsx:AgentCrumb`), whose menu opens a new chat

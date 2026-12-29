@@ -16,6 +16,7 @@ from onyx.configs.constants import MessageType
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import ChatMessage, ChatSession
 from onyx.prompts.chat_prompts import MENTION_ONLY_TASK, MENTION_RESULT_NOTE
+from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
@@ -133,6 +134,10 @@ def test_a_named_agent_answers_as_a_subagent_and_the_chat_agent_stays(
         assert (REVIEWER_PROMPT in request.prompt_text) is is_reviewer
         model = AGENT_MODEL_NAME if is_reviewer else MOCK_LLM_MODEL_NAME
         assert request.body["model"] == model
+    # The chat's agent offers the same tools with and without a mention, so
+    # its cached prompt does not change between turns.
+    assert ASK_MENTIONED_AGENT_TOOL_NAME in one.tools
+    assert one.tools == root_two.tools == three.tools
     # The reviewer sees the chat, with Onyx's answer labelled as another's.
     assert OTHER_AGENT_NOTE in _text_before(reviewer_two, "Onyx one.")
     # Onyx reads the answer once, in the same turn, with the note.
@@ -321,6 +326,15 @@ def test_feedback_on_a_named_agents_answer_is_saved(
         (agent["named_by_user"], agent["current_feedback"], agent["agent_name"])
         for agent in listed
     ] == [(True, "like", reviewer.name)]
+    # Once the chat is deleted, its named agent's answer takes no feedback.
+    ChatSessionManager.soft_delete(chat, admin_user)
+    after_delete = client.post(
+        f"{API_SERVER_URL}/chat/create-chat-message-feedback",
+        json={"chat_message_id": child_answer, "is_positive": False},
+        headers=admin_user.headers,
+        cookies=admin_user.cookies,
+    )
+    assert after_delete.status_code == 404, after_delete.text
 
 
 @pytest.mark.parametrize("through_session_info", [False, True])

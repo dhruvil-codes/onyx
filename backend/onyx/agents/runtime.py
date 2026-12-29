@@ -2088,6 +2088,7 @@ def _advance_step(
         if not inputs and scripted is None
         else None
     )
+    _drop_unmatched_checkpoint(run, source, prepared, definitions, inputs)
     message_id = f"{run._state.run_id}:{step.index}"
     started = MessageStartEvent(
         message_id=message_id,
@@ -2287,6 +2288,27 @@ def _retry_with_images_as_text(
             id=step.message.id, metadata=step.message.metadata
         )
     generate()
+
+
+def _drop_unmatched_checkpoint(
+    run: Run,
+    source: list[Message],
+    prepared: PreparedStep,
+    tools: Sequence[ToolDefinition],
+    inputs: Sequence[Message],
+) -> None:
+    """Clear a checkpoint whose cutoff the history does not hold, as
+    compaction does, for a step that does not compact: a scripted step."""
+    previous = run._state.checkpoint
+    if previous is None or prepared.scripted_tool_calls is None or inputs:
+        return
+    input_start = len(run._history.messages) if run._state.input_messages else None
+    _, applied = _working_request(
+        prepared, source, previous, tools=tools, input_start=input_start
+    )
+    if applied is None:
+        with run.execution_lock:
+            run._state.checkpoint = None
 
 
 def _compact_context(

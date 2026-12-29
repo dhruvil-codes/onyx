@@ -33,11 +33,21 @@ interface TranscriptEntry {
 // own name; the chat's agent continues as the assistant.
 function transcriptEntries(session: BackendChatSession): TranscriptEntry[] {
   let responseIndex = 0;
-  let questionMentions: RecordedMention[] | undefined;
+  // Each answer's own question names its agents, also on another branch.
+  const mentionsByQuestion = new Map<number, RecordedMention[]>(
+    session.messages.flatMap((message) =>
+      message.message_type === "user"
+        ? [[message.message_id, message.mentions ?? []] as const]
+        : []
+    )
+  );
   return session.messages.flatMap((message) => {
     const entries: TranscriptEntry[] = [];
-    if (message.message_type === "user") questionMentions = message.mentions;
     if (message.message_type === "assistant") {
+      const questionMentions =
+        message.parent_message === null
+          ? undefined
+          : mentionsByQuestion.get(message.parent_message);
       const packets = session.packets[responseIndex] ?? [];
       for (const packet of packets) {
         if (packet.obj.type !== PacketType.USER_MESSAGE) continue;

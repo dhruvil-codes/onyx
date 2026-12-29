@@ -1372,6 +1372,17 @@ function buildSectionSegments(
   }
 
   const lastMention = segments.findLastIndex((s) => s.kind === "mention");
+  // A named agent's outputs, such as its images, are not the chat agent's.
+  const mentionCalls = new Set(
+    section.mentionGroups.map((group) =>
+      getToolKey(group.turn_index, group.tab_index)
+    )
+  );
+  const ownOutputs = (outputs: PlacedOutput[]) =>
+    outputs.some(
+      (output) =>
+        !mentionCalls.has(getToolKey(output.turnIndex, output.tabIndex))
+    );
   if (lastMention !== -1) {
     // After the named agents' answers, the chat agent's thinking shows only
     // when its own step or text follows: a root that adds nothing shows
@@ -1380,7 +1391,7 @@ function buildSectionSegments(
       (s, i) =>
         i > lastMention &&
         (s.kind === "text" ||
-          s.kind === "outputs" ||
+          (s.kind === "outputs" && ownOutputs(s.outputs)) ||
           (s.kind === "run" && !s.turnGroups.every(isReasoningOnly)))
     );
     for (let i = segments.length - 1; i > Math.max(lastMention, lastOwn); i--) {
@@ -1390,7 +1401,7 @@ function buildSectionSegments(
       (s, i) =>
         i > lastMention &&
         (s.kind === "text" ||
-          s.kind === "outputs" ||
+          (s.kind === "outputs" && ownOutputs(s.outputs)) ||
           (s.kind === "run" && s.turnGroups.length > 0))
     );
     if (own !== -1) segments.splice(own, 0, { kind: "label" });

@@ -481,7 +481,9 @@ termination grace period is much shorter, so it ends running turns first
     with one model. The question records them (`RecordedAgentMention`); a
     regeneration and a resumed response take them again. The root's first
     step is scripted (`PreparedStep.scripted_tool_calls`): one call of
-    `ask_mentioned_agent` per agent, in order
+    `ask_mentioned_agent` per agent, in order. Every root offers that DIRECT
+    tool, also on turns that name no agent, so the cached prompt does not
+    change; it refuses each call that the model makes
     (`tools/tool_implementations/subagents/mention_tools.py`). Each call starts
     a foreground child of type `mention:<id>` that runs the agent's own setup
     (`chat/delegation.py:delegated_child_setup`, which checks only the user's

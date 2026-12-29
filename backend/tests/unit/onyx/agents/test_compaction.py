@@ -1,7 +1,7 @@
 """Context pressure preserves the task, tool effects, and recorded history."""
 
 import threading
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from functools import partial
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -44,6 +44,7 @@ from onyx.agents.models import (
 )
 from onyx.agents.runtime import (
     Agent,
+    AgentFeature,
     Run,
     RunFailed,
     _compact_context,
@@ -2208,3 +2209,57 @@ def test_context_budget_of_a_model_with_a_price_tier(
         int(LIMIT * 0.85),
         recent,
     )
+
+
+class _ScriptedFirstStep(AgentFeature):
+    """A first step that the application writes: one call of `echo`."""
+
+    def bind(self) -> RunHooks:
+        return RunHooks(prepare_step=self._prepare)
+
+    def restore_state(self, state: Mapping[str, JsonValue]) -> None:  # noqa: ARG002
+        return None
+
+    def _prepare(self, step: StepInput) -> PreparedStep:
+        if step.step.index > 0:
+            return PreparedStep()
+        return PreparedStep(
+            scripted_tool_calls=[
+                ToolCall(id="scripted-0", name="echo", arguments={"value": "hi"})
+            ]
+        )
+
+
+def test_a_scripted_first_step_drops_a_checkpoint_from_another_branch() -> None:
+    """A scripted step does not compact, so it checks the checkpoint as
+    compaction does; a cutoff that the history lacks is dropped, not an
+    error before the scripted calls run."""
+    agent = Agent(
+        FakeModelClient(
+            lambda _request, _signal: AssistantMessage(
+                content=[TextContent(text="Done.")]
+            )
+        ),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        state=AgentState(
+            messages=[UserMessage(content="Current branch")],
+            checkpoint=CompactionCheckpoint(
+                summary="Other branch", covered_through_message_id="other-branch"
+            ),
+        ),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(
+                    name="echo", description="Echo.", parameters={}
+                ),
+                execute=lambda _: ToolResult(content="hi"),
+            )
+        ],
+        feature=_ScriptedFirstStep(),
+    )
+    run = agent.start(max_steps=2)
+    run.result()
+    assert run.wait_for_idle(2)
+    snapshot = run.snapshot()
+    assert snapshot.status is RunStatus.COMPLETE
+    assert snapshot.checkpoint is None

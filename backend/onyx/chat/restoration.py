@@ -289,7 +289,9 @@ def restore_chat_agent(
         attach_tool_hooks=attach_tool_hooks,
         chat_session_id=chat_session_id,
         connections=connections,
-        mention_calls=mentions.calls if mentions is not None else None,
+        mention_calls=mentions.calls
+        if mentions is not None and mentions.calls
+        else None,
     )
     if is_root and on_root_restored is not None:
         on_root_restored(chat)

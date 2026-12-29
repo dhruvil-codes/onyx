@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 
 from sqlalchemy.orm import Session
 
+from onyx.chat.citation_processor import remove_citation_markers
 from onyx.chat.mention_models import (
     MAX_AGENT_MENTIONS,
     AgentMention,
@@ -123,7 +124,8 @@ def mention_task_text(question: str, mentions: Sequence[RecordedAgentMention]) -
     """The first message of each named agent: the question, or the fixed
     task when the question is only the agents' `@` names."""
     rest = question
-    for mention in mentions:
+    # A longer name first, so a shorter one cannot take part of it.
+    for mention in sorted(mentions, key=lambda m: len(m.name), reverse=True):
         rest = rest.replace(f"@{mention.name}", "")
     return question if rest.strip() else MENTION_ONLY_TASK
 
@@ -174,7 +176,7 @@ def expand_mention_answers(
                         ),
                     )
                 )
-            answer = split_mention_result(message.content, name)
+            answer = split_mention_result(message.content)
             answers.append(
                 AssistantMessage(
                     id=f"chat:{response_id}:mention:{agent_id}",
@@ -246,8 +248,10 @@ def mention_answers_text(
     with get_session_with_current_tenant() as db_session:
         names = get_persona_names(db_session, [a for a, _ in answers])
     return "\n\n".join(
+        # The answer's citation numbers are its own run's, which this text
+        # keeps no map of.
         f"{names.get(agent_id, 'Agent')}:\n"
-        + split_mention_result(result, names.get(agent_id, ""))
+        + remove_citation_markers(split_mention_result(result))
         for agent_id, result in answers
     )
 

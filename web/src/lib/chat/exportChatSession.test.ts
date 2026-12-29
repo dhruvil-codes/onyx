@@ -160,6 +160,7 @@ describe("exportChatSession", () => {
   it("exports each named agent's answer under its name, then the chat agent's text", async () => {
     const session = makeSession([
       makeMessage("user", "@Budget @Travel plan it", {
+        message_id: 1,
         mentions: [
           { type: "agent", persona_id: 7, name: "Budget" },
           { type: "agent", persona_id: 8, name: "Travel" },
@@ -167,7 +168,8 @@ describe("exportChatSession", () => {
       }),
       makeMessage(
         "assistant",
-        "Budget:\nAt most 500.\n\nTravel:\nGo in May.\n\nPlan."
+        "Budget:\nAt most 500.\n\nTravel:\nGo in May.\n\nPlan.",
+        { message_id: 2, parent_message: 1 }
       ),
     ]);
     const call = (tab: number, agentId: number, answer: string): Packet[] => [
@@ -209,6 +211,53 @@ describe("exportChatSession", () => {
     expect(lastDownload().content).toBe(
       "# Trip\n\n## User\n\n@Budget @Travel plan it\n\n## Budget\n\nAt most 500.\n\n## Travel\n\nGo in May.\n\n## Assistant\n\nPlan.\n"
     );
+  });
+
+  it("names an answer's agents from its own question, not from a later edit", async () => {
+    const session = makeSession([
+      makeMessage("user", "@Budget plan it", {
+        message_id: 1,
+        mentions: [{ type: "agent", persona_id: 7, name: "Budget" }],
+      }),
+      // An edit of the question, on another branch.
+      makeMessage("user", "@Travel plan it", {
+        message_id: 3,
+        mentions: [{ type: "agent", persona_id: 8, name: "Travel" }],
+      }),
+      makeMessage("assistant", "Budget:\nAt most 500.", {
+        message_id: 2,
+        parent_message: 1,
+      }),
+    ]);
+    session.packets = [
+      [
+        {
+          placement: { turn_index: 0, tab_index: 0 },
+          obj: {
+            type: "custom_tool_start",
+            tool_name: "ask_mentioned_agent",
+            display_name: "Ask agent",
+          },
+        },
+        {
+          placement: { turn_index: 0, tab_index: 0 },
+          obj: {
+            type: "custom_tool_args",
+            tool_name: "ask_mentioned_agent",
+            tool_args: { agent_id: 7 },
+          },
+        },
+        {
+          placement: { turn_index: 0, tab_index: 0, sub_turn_index: 0 },
+          obj: { type: "message_delta", content: "At most 500." },
+        },
+      ],
+    ];
+    mockFetchOk(session);
+
+    await exportChatSession("session-1", "Trip", "markdown");
+
+    expect(lastDownload().content).toContain("## Budget\n\nAt most 500.");
   });
 
   it("omits system, tool-call, reminder, agent-results, and empty messages", async () => {

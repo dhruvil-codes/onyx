@@ -16,6 +16,7 @@ from onyx.agents.models import (
 from onyx.chat import agent_mentions
 from onyx.chat.agent_mentions import (
     expand_mention_answers,
+    mention_answers_text,
     mention_results_as_input,
     mention_task_text,
     mentioned_agent_ids,
@@ -50,6 +51,7 @@ from onyx.tools.tool_implementations.subagents.mention_tools import (
     AskMentionedAgentTool,
     mention_answer,
     mention_calls,
+    split_mention_result,
 )
 
 CHAT_AGENT = 1
@@ -323,3 +325,35 @@ def test_in_its_turn_the_root_reads_each_named_answer_as_a_user_message() -> Non
 
     assert [type(message) for message in assembled] == [UserMessage, UserMessage]
     assert assembled[1].content == "note\n\nIt is fine."
+
+
+def test_an_answer_keeps_no_note_after_its_agent_is_renamed() -> None:
+    noted = f"{MENTION_RESULT_NOTE.format(name='Old Name')}\n\nThe answer."
+    assert split_mention_result(noted) == "The answer."
+
+
+def test_a_shorter_name_does_not_take_part_of_a_longer_one() -> None:
+    mentions = [
+        RecordedAgentMention(persona_id=1, name="Code"),
+        RecordedAgentMention(persona_id=2, name="Code Reviewer"),
+    ]
+    assert mention_task_text("@Code @Code Reviewer", mentions) == MENTION_ONLY_TASK
+
+
+def test_a_named_answer_in_the_saved_text_keeps_no_citation_markers() -> None:
+    """Its citation numbers are its own run's: the saved text has no map."""
+    note = MENTION_RESULT_NOTE.format(name="Reviewer")
+    with (
+        patch.object(agent_mentions, "get_persona_names", return_value={3: "Reviewer"}),
+        patch.object(agent_mentions, "get_session_with_current_tenant"),
+    ):
+        text = mention_answers_text(
+            [
+                (
+                    ASK_MENTIONED_AGENT_TOOL_NAME,
+                    {"agent_id": 3},
+                    f"{note}\n\nThe cap is 500 [1] and May [2, 3].",
+                )
+            ]
+        )
+    assert text == "Reviewer:\nThe cap is 500  and May ."

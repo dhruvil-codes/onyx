@@ -107,8 +107,7 @@ export function SentTaskBoxes({ root, text }: SentTaskBoxesProps) {
 }
 
 /** Renders each agent tile's avatar into its icon host
- * (`AGENT_AVATAR_HOST_ATTR`), which the input owns. `mentions` changes with
- * the tiles, so the hosts are read again then. */
+ * (`AGENT_AVATAR_HOST_ATTR`), which the input owns. */
 export function AgentTileAvatars({
   rootRef,
   mentions,
@@ -120,13 +119,29 @@ export function AgentTileAvatars({
   const [hosts, setHosts] = useState<HTMLElement[]>([]);
   useLayoutEffect(() => {
     const root = rootRef.current;
-    setHosts(
-      root
-        ? Array.from(
-            root.querySelectorAll<HTMLElement>(`[${AGENT_AVATAR_HOST_ATTR}]`)
-          )
-        : []
-    );
+    if (!root) {
+      setHosts([]);
+      return;
+    }
+    const read = () => {
+      const next = Array.from(
+        root.querySelectorAll<HTMLElement>(`[${AGENT_AVATAR_HOST_ATTR}]`)
+      );
+      // The avatars' own nodes change the input too: an equal list keeps
+      // its identity, so they cause no render.
+      setHosts((previous) =>
+        previous.length === next.length &&
+        previous.every((host, index) => host === next[index])
+          ? previous
+          : next
+      );
+    };
+    read();
+    // Code that replaces the input's nodes, such as a transcript, keeps the
+    // same mentions: the hosts are read again when the nodes change.
+    const observer = new MutationObserver(read);
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
   }, [rootRef, mentions]);
   return hosts.map((host) => {
     const id = Number(host.getAttribute(AGENT_AVATAR_HOST_ATTR));

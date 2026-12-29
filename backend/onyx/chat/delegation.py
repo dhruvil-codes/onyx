@@ -102,7 +102,8 @@ def mention_definition(persona: Persona) -> AgentDefinition:
     return AgentDefinition(
         address=f"{MENTIONED_AGENT_PREFIX}{persona.id}",
         name=f"agent-{persona.id}",
-        description=capped_text(persona.name, MAX_DELEGATED_NAME_CHARS),
+        description=capped_text(persona.name, MAX_DELEGATED_NAME_CHARS)
+        or f"agent-{persona.id}",
         prompt=SUBAGENT_SPAWN_LINE,
     )
 

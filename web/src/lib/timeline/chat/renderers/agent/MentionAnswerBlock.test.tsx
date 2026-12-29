@@ -6,6 +6,8 @@ import {
   StopReason,
 } from "@/app/app/services/streamingModels";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
+import { groupCitations } from "@/lib/timeline/chat/renderers/agent/MentionAnswerBlock";
+import type { GroupedPacket } from "@/lib/timeline/chat/hooks/packetProcessor";
 import type { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -321,4 +323,31 @@ test("with a silent chat agent, Regenerate for the whole message is the last nam
   );
   // One row of controls for the turn: the chat agent shows no footer.
   expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
+});
+
+test("each named answer resolves its citations with its own run's numbers", () => {
+  const cited = (tab: number, documentId: string): GroupedPacket => {
+    const call = mentionCall(tab, 7 + tab, "See [1].");
+    return {
+      turn_index: 0,
+      tab_index: tab,
+      packets: call,
+      nestedCalls: [],
+      codeMode: null,
+      // The agent's own packets nest under the call.
+      streamPackets: [
+        ...call,
+        {
+          placement: { turn_index: 0, tab_index: tab, sub_turn_index: 0 },
+          obj: {
+            type: PacketType.CITATION_INFO,
+            citation_number: 1,
+            document_id: documentId,
+          },
+        },
+      ],
+    };
+  };
+  expect(groupCitations(cited(0, "budget-doc"))).toEqual({ 1: "budget-doc" });
+  expect(groupCitations(cited(1, "travel-doc"))).toEqual({ 1: "travel-doc" });
 });
