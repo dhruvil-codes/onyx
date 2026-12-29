@@ -4,6 +4,7 @@ import {
   invalidOverrides,
   agentPatch,
   changedTabs,
+  savedValues,
 } from "@/sections/agents/editor/agentForm";
 
 // The catalog lists no tool, so no switch shows: search is unavailable now,
@@ -221,4 +222,28 @@ test("create turns delegation off for a restored draft with no description", () 
   };
 
   expect(createRequest(draft, {}, true).allow_delegation).toBe(false);
+});
+
+test("Knowledge off after a save that turned search on removes search", () => {
+  const tools = {
+    search: { id: 1, in_code_tool_id: "SearchTool" },
+  } as unknown as Parameters<typeof agentPatch>[2];
+  const initial = agentFormValues(
+    { tools: [] } as unknown as Parameters<typeof agentFormValues>[0],
+    tools as unknown as Parameters<typeof agentFormValues>[1]
+  );
+  const knowledgeOn = { ...initial, enable_knowledge: true };
+  const first = agentPatch(knowledgeOn, initial, tools, true);
+  expect(first.add_tool_ids).toEqual([1]);
+
+  // Edit mode stayed open, so the next save compares against this save.
+  const after = savedValues(knowledgeOn, initial, first, tools);
+  const second = agentPatch(
+    { ...after, enable_knowledge: false },
+    after,
+    tools,
+    true
+  );
+
+  expect(second.remove_tool_ids).toEqual([1]);
 });

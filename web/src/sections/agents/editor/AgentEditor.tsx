@@ -12,6 +12,7 @@ import {
   agentFormValues,
   agentPatch,
   changedTabs,
+  savedValues,
   firstError,
   useAgentFormSchema,
   type AgentFormValues,
@@ -123,7 +124,11 @@ function AgentDraftState({
   } = useFormikContext<AgentFormValues>();
   const { uploading } = useFileStatus(values.user_file_ids);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<AgentFormValues | null>(null);
+  // The values that a finished save sent, and the agent's values after it.
+  const [saved, setSaved] = useState<{
+    sent: AgentFormValues;
+    after: AgentFormValues;
+  } | null>(null);
   // The values that a running save sends. A value set back to its stored one
   // meanwhile is not saved yet, so the form still has unsaved changes.
   const [sending, setSending] = useState<AgentFormValues | null>(null);
@@ -191,17 +196,23 @@ function AgentDraftState({
     setSending(null);
     // The values that this save sent; the effect below closes edit mode only
     // when the user changed nothing while it ran.
-    setSaved(values);
+    setSaved({
+      sent: values,
+      after: savedValues(values, initial, patch, tools),
+    });
   }
 
   useEffect(() => {
     if (saved === null) return;
     setSaved(null);
-    if (JSON.stringify(values) !== JSON.stringify(saved)) {
+    if (JSON.stringify(values) !== JSON.stringify(saved.sent)) {
       // The user changed a field while the save ran: edit mode stays, and
       // the saved values become what the next save compares against.
-      const later = values;
-      resetForm({ values: saved });
+      const later = {
+        ...values,
+        has_search_tool: saved.after.has_search_tool,
+      };
+      resetForm({ values: saved.after });
       void setValues(later, false);
       return;
     }

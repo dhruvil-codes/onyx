@@ -331,6 +331,25 @@ function integrationLinks(
  * cannot read, such as a model hidden from the viewer. One request saves them
  * all, so they go live together.
  */
+/** The values after a successful `patch` from `initial`: the sent values,
+ * with the search tool that the patch added or removed. */
+export function savedValues(
+  values: AgentFormValues,
+  initial: AgentFormValues,
+  patch: PersonaPatchRequest,
+  tools: BuiltInTools
+): AgentFormValues {
+  const search = tools.search?.id;
+  if (search === undefined) return values;
+  return {
+    ...values,
+    has_search_tool:
+      (patch.add_tool_ids?.includes(search) ?? false) ||
+      (initial.has_search_tool &&
+        !(patch.remove_tool_ids?.includes(search) ?? false)),
+  };
+}
+
 export function agentPatch(
   values: AgentFormValues,
   initial: AgentFormValues,
