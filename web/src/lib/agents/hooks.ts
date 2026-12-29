@@ -2,7 +2,7 @@
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
-import { usePathname } from "@opal/navigation";
+import { useKeptPageShown, usePathname } from "@opal/navigation";
 import { useIncognitoOptional } from "@/providers/IncognitoProvider";
 import useSWR, { useSWRConfig } from "swr";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
@@ -384,10 +384,15 @@ function resetNewChatChip(key?: string) {
   setAgentChip(null, null);
 }
 
-/** A new chat's chip choice lasts while its page is open. The next visit to
- * the same URL, or New Session on it, starts from the URL's agent again, as
- * the first visit did. */
+/** A new chat's chip choice lasts while its page is open and shows. The
+ * next visit to the same URL, or New Session on it, starts from the URL's
+ * agent again, as the first visit did. A kept page stays mounted while
+ * another page shows, so hiding it ends the choice too. */
 export function useNewChatChipLifetime(key: string | null) {
+  const shown = useKeptPageShown();
+  useEffect(() => {
+    if (key?.startsWith("new:") && !shown) resetNewChatChip(key);
+  }, [key, shown]);
   useEffect(() => {
     if (!key?.startsWith("new:")) return;
     const unsubscribe = subscribeNewSessionNavigation(() =>

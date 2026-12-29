@@ -218,10 +218,12 @@ it("limits example agents to preview lists and never saves example pins", async 
 
 let mockAgentPath = "/app";
 let mockAgentParam = String(examples[1]!.id);
+let mockPageShown = true;
 jest.mock("@opal/navigation", () => ({
   ...jest.requireActual("@opal/navigation"),
   useSearchParams: () => new URLSearchParams({ agentId: mockAgentParam }),
   usePathname: () => mockAgentPath,
+  useKeptPageShown: () => mockPageShown,
 }));
 jest.mock("@/lib/settings/hooks", () => ({ useSettings: () => ({}) }));
 jest.mock("@/hooks/useChatSessions", () => () => ({
@@ -385,6 +387,32 @@ it("starts each visit to a new agent chat from the URL's agent", () => {
     visit(a!);
     expect(result.current.current).toBe(a);
   } finally {
+    mockAgentParam = String(examples[1]!.id);
+    act(() => setAgentChip(null, null));
+  }
+});
+
+it("hiding a kept new chat page drops its agent pick", () => {
+  signedIn("resolved", []);
+  const [session, a] = agents;
+  mockAgentParam = "";
+  try {
+    const { result, rerender } = renderHook(() => {
+      const chip = useAgentChip();
+      useNewChatChipLifetime(chip.key);
+      return { key: chip.key, current: useActiveAgent() };
+    });
+    act(() => setAgentChip(result.current.key, a!.id));
+    expect(result.current.current).toBe(a);
+
+    // Another page shows; the new chat page stays mounted, hidden.
+    mockPageShown = false;
+    rerender();
+    mockPageShown = true;
+    rerender();
+    expect(result.current.current).toBe(session);
+  } finally {
+    mockPageShown = true;
     mockAgentParam = String(examples[1]!.id);
     act(() => setAgentChip(null, null));
   }
