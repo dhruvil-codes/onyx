@@ -80,12 +80,18 @@
   that sends an `agent` mention, at most `MAX_AGENT_MENTIONS` (5); the list
   leaves out the chat's agent and agents already named, and is not offered in
   incognito, project chats or search mode. With several models picked, a
-  message with an agent tile shows a hint and does not send. Each named
+  message with an agent tile shows a hint and does not send. An agent tile
+  and its chip in the sent message show the agent's avatar
+  (`lib/chat/components.tsx:AgentTileAvatars`). Each named
   agent's answer renders inline, in full and streaming, under its name and
-  avatar, with copy and a link into its subagent view
+  avatar, with the answer toolbar (copy, feedback on that agent's answer,
+  then a link into its subagent view)
   (`lib/timeline/chat/renderers/agent/MentionAnswerBlock.tsx`, from the
   `ask_mentioned_agent` calls' nested packets), before the chat agent's own
-  text ([[core-chat-loop#mentioned-agents]]). A chat with messages names the
+  text ([[core-chat-loop#mentioned-agents]]). A chat agent that adds
+  nothing shows nothing, and its toolbar keeps only the version switch and
+  Regenerate (`MessageToolbar` `turnOnly`). Chat find searches the named
+  answers (`lib/chatFind/match.ts`). A chat with messages names the
   agent in its title, `agent / chat`
   (`layouts/chromes/ChatTitle.tsx:AgentCrumb`), whose menu opens a new chat
   with the agent. Under the greeting,

@@ -491,8 +491,12 @@ termination grace period is much shorter, so it ends running turns first
     is its task (`ChatTurnSetup.agent_mentions`;
     `chat/mention_history.py:with_mention_thread` rebuilds the same history
     when the child parks or runs again). The root reads each
-    answer as the call's result after `MENTION_RESULT_NOTE`, and may end with
-    no text after a normal stop; the web then shows nothing of the root. Later history turns each answer back into an answer of its agent
+    answer as the call's result after `MENTION_RESULT_NOTE`; in the turn,
+    its model reads each result as a user message
+    (`chat/agent_mentions.py:mention_results_as_input`), because a direct
+    call in a code mode history leads the model to call program functions
+    directly. It may end with no text after a normal stop; the web then
+    shows nothing of the root. Later history turns each answer back into an answer of its agent
     (`chat/agent_mentions.py:expand_mention_answers`), so every agent reads it
     once. The saved response text holds the answers under the agents' names
     before the root's own text (`with_mention_answers`): search, exports,
