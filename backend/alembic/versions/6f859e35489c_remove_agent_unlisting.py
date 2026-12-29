@@ -4,8 +4,10 @@ Sharing replaces persona.is_listed. Before this revision, an unlisted agent
 was hidden from everyone except its owners, so each unlisted agent becomes
 private and loses its user and group shares, and its files are marked for a
 search permission sync, so former recipients stop finding them in search.
-The ORM no longer maps the column. It stays, with a server default, for the
-old pods of a rolling deploy; alembic/pending/0c7e2f5b9a14 drops it.
+Each of them is then marked listed, so a downgrade and a second upgrade
+change nothing. The ORM no longer maps the column. It stays, with a server
+default, for the old pods of a rolling deploy; alembic/pending/0c7e2f5b9a14
+drops it.
 
 Downgrade does not restore the deleted shares or the old is_public values.
 
@@ -41,6 +43,9 @@ def upgrade() -> None:
         sa.text(f"DELETE FROM persona__user_group WHERE persona_id IN ({_UNLISTED})")
     )
     op.execute(sa.text("UPDATE persona SET is_public = false WHERE is_listed IS FALSE"))
+    # Last, because the statements above select on it: a later downgrade and
+    # upgrade then finds no unlisted agent and keeps shares added since.
+    op.execute(sa.text("UPDATE persona SET is_listed = true WHERE is_listed IS FALSE"))
     with_bounded_lock_wait(
         op.get_bind(),
         lambda: op.alter_column("persona", "is_listed", server_default=sa.true()),
