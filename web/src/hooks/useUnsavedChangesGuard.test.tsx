@@ -127,16 +127,19 @@ describe("useUnsavedChangesGuard", () => {
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
     const pageState: unknown = window.history.state;
+    const pageUrl = window.location.href;
     const { result, unmount } = renderHook(() =>
       useUnsavedChangesGuard({ isDirty: true })
     );
 
+    // Back to an entry of the same depth: the browser shows it first.
     act(() => {
+      window.history.replaceState(pageState, "", "/before");
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
     // The router never sees the Back, and the page's entry is back.
     expect(router).not.toHaveBeenCalled();
-    expect(pushState).toHaveBeenCalledWith(pageState, "", window.location.href);
+    expect(pushState).toHaveBeenCalledWith(pageState, "", pageUrl);
     expect(result.current.confirmationOpen).toBe(true);
 
     act(() => result.current.discardAndLeave());
@@ -200,5 +203,51 @@ describe("useUnsavedChangesGuard", () => {
     expect(go).toHaveBeenLastCalledWith(1);
     expect(pushState).not.toHaveBeenCalled();
     unmount();
+  });
+
+  it("gives Back to the outer guard again when an inner guard stops", () => {
+    window.history.replaceState({ opalNavigationDepth: 1 }, "", "/page");
+    const router = jest.fn();
+    window.addEventListener("popstate", router);
+    jest.spyOn(window.history, "go").mockImplementation(() => {});
+    const outer = renderHook(() => useUnsavedChangesGuard({ isDirty: true }));
+    const inner = renderHook(() => useUnsavedChangesGuard({ isDirty: true }));
+    inner.unmount();
+
+    act(() => {
+      window.history.replaceState(null, "", "/before");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    // The undo's own popstate opens the outer guard's question.
+    act(() => {
+      window.history.replaceState({ opalNavigationDepth: 1 }, "", "/page");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(router).not.toHaveBeenCalled();
+    expect(outer.result.current.confirmationOpen).toBe(true);
+
+    outer.unmount();
+    window.removeEventListener("popstate", router);
+  });
+
+  it("lets a move to a #fragment of the page through", () => {
+    window.history.replaceState({ opalNavigationDepth: 1 }, "", "/page");
+    const router = jest.fn();
+    window.addEventListener("popstate", router);
+    const go = jest.spyOn(window.history, "go").mockImplementation(() => {});
+    const { result, unmount } = renderHook(() =>
+      useUnsavedChangesGuard({ isDirty: true })
+    );
+
+    act(() => {
+      window.history.pushState(null, "", "/page#section");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(router).toHaveBeenCalledTimes(1);
+    expect(go).not.toHaveBeenCalled();
+    expect(result.current.confirmationOpen).toBe(false);
+
+    unmount();
+    window.removeEventListener("popstate", router);
   });
 });

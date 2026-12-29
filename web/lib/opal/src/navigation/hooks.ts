@@ -112,9 +112,16 @@ let historyMoveAllowed = false;
 // Set while the guard undoes a move: the question waits for the undo's own
 // popstate, so nothing renders while the URL still names the other page.
 let historyMoveUndone: (() => void) | null = null;
-let historyGuard: ((event: PopStateEvent) => void) | null = null;
+// The guard whose undo `historyMoveUndone` waits for. A guard that stops
+// drops its own: another guard's page has no question to ask.
+let historyMoveUndoneBy: ((event: PopStateEvent) => void) | null = null;
+// The guards of the page, newest last: an inner one, such as a dialog's form
+// over a page's form, holds the moves while it lasts, and the outer one again
+// after it stops.
+const historyGuards: ((event: PopStateEvent) => void)[] = [];
 
 function onHistoryMove(event: PopStateEvent) {
+  const historyGuard = historyGuards[historyGuards.length - 1];
   if (historyGuard) historyGuard(event);
   else {
     historyMoveAllowed = false;
@@ -140,8 +147,10 @@ export function listenForHistoryGuards(): () => void {
  * runs, so the guard stops the router's and the `subscribeUrl` listeners and
  * goes back to the page's entry. History stays as it was: the guard moves by
  * the entries' depths (none counts as 0), and only when both have the same
- * depth does it add the page's entry again. `ask` gets the function that makes the move. One guard
- * at a time. Returns the function that stops the guard.
+ * depth does it add the page's entry again. `ask` gets the function that makes the move. The
+ * newest guard holds the moves; one that stops gives them back to the guard
+ * before it. A move to a #fragment of the page goes through. Returns the
+ * function that stops the guard.
  */
 export function guardHistoryMoves(ask: (move: () => void) => void): () => void {
   const pageUrl = window.location.href;
@@ -152,13 +161,17 @@ export function guardHistoryMoves(ask: (move: () => void) => void): () => void {
       historyMoveAllowed = false;
       return;
     }
-    event.stopImmediatePropagation();
     if (historyMoveUndone) {
+      event.stopImmediatePropagation();
       const askNow = historyMoveUndone;
       historyMoveUndone = null;
       askNow();
       return;
     }
+    // A move within the page's document, such as to a #fragment, does not
+    // leave the page.
+    if (withoutHash(window.location.href) === withoutHash(pageUrl)) return;
+    event.stopImmediatePropagation();
     // Next can write the page's entry without the depth until the next
     // commit; the last `go` still knows it.
     const fromDepth =
@@ -169,6 +182,7 @@ export function guardHistoryMoves(ask: (move: () => void) => void): () => void {
     // before the app: depth 0, as for `clampedBack`.
     const steps = (entryDepth() ?? 0) - fromDepth;
     if (steps !== 0) {
+      historyMoveUndoneBy = guard;
       historyMoveUndone = () =>
         ask(() => {
           historyMoveAllowed = true;
@@ -183,10 +197,20 @@ export function guardHistoryMoves(ask: (move: () => void) => void): () => void {
       window.history.back();
     });
   }
-  historyGuard = guard;
+  historyGuards.push(guard);
   return () => {
-    if (historyGuard === guard) historyGuard = null;
+    const index = historyGuards.indexOf(guard);
+    if (index !== -1) historyGuards.splice(index, 1);
+    if (historyMoveUndoneBy === guard) {
+      historyMoveUndone = null;
+      historyMoveUndoneBy = null;
+    }
   };
+}
+
+function withoutHash(href: string): string {
+  const hash = href.indexOf("#");
+  return hash === -1 ? href : href.slice(0, hash);
 }
 
 /** The URL that a subtree has in place of the app's. */
