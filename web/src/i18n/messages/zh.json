@@ -11820,9 +11820,6 @@
       "newChatButton": {
         "label": "开始新聊天"
       },
-      "agentUnavailable": {
-        "toast": "你无法使用此链接中的代理。这里将由 {agent} 回答。"
-      },
       "noPreviousMessage": {
         "toast": "未找到先前提交的用户消息。"
       },
@@ -17813,7 +17810,7 @@
       "description": "描述",
       "noDescription": "没有描述。",
       "notFound": "不可用",
-      "notFoundMessage": "此{kind, select, skill {技能} plugin {插件} integration {集成} other {项目}}对你不可用，或已被移除。",
+      "notFoundMessage": "此{kind, select, skill {技能} plugin {插件} integration {集成} agent {智能体} other {项目}}对你不可用，或已被移除。",
       "source": {
         "label": "来源",
         "status": "状态"

@@ -17,6 +17,7 @@ import {
   PaginatedAgentsResponse,
 } from "@/lib/agents/types";
 import { toast } from "@opal/layouts";
+import { useTranslations } from "next-intl";
 import { errorHandlingFetcher, parseErrorDetail } from "@/lib/fetcher";
 import { buildApiPath } from "@/lib/urlBuilder";
 import { pinAgents } from "@/lib/agents/svc";
@@ -477,6 +478,23 @@ export function useAgentChip(): {
       !agentsError &&
       agent === undefined,
   };
+}
+
+/** A link to an agent that the user cannot read (`chip.unavailable`) says
+ * so once per chat, with the agent page's words, which do not tell whether
+ * the agent exists. The session's agent answers. */
+export function useAgentLinkNotice(chip: {
+  key: string | null;
+  unavailable: boolean;
+}) {
+  const detailCopy = useTranslations("customize.detail");
+  const warned = useRef<string | null>(null);
+  useEffect(() => {
+    if (!chip.unavailable || chip.key === null) return;
+    if (warned.current === chip.key) return;
+    warned.current = chip.key;
+    toast.error(detailCopy("notFoundMessage", { kind: "agent" }));
+  }, [chip.unavailable, chip.key, detailCopy]);
 }
 
 /** The current agent: the chip's, else the session's. It answers the next

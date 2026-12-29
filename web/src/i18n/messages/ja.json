@@ -11820,9 +11820,6 @@
       "newChatButton": {
         "label": "新しいチャットを開始"
       },
-      "agentUnavailable": {
-        "toast": "このリンクのエージェントは利用できません。代わりに {agent} が回答します。"
-      },
       "noPreviousMessage": {
         "toast": "以前に送信されたユーザーメッセージが見つかりません。"
       },
@@ -17813,7 +17810,7 @@
       "description": "説明",
       "noDescription": "説明はありません。",
       "notFound": "利用できません",
-      "notFoundMessage": "この{kind, select, skill {スキル} plugin {プラグイン} integration {連携} other {項目}}は利用できないか、削除されました。",
+      "notFoundMessage": "この{kind, select, skill {スキル} plugin {プラグイン} integration {連携} agent {エージェント} other {項目}}は利用できないか、削除されました。",
       "source": {
         "label": "提供元",
         "status": "状態"

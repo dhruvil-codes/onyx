@@ -11820,9 +11820,6 @@
       "newChatButton": {
         "label": "Démarrer une nouvelle discussion"
       },
-      "agentUnavailable": {
-        "toast": "L’agent de ce lien n’est pas disponible pour vous. {agent} répond ici à sa place."
-      },
       "noPreviousMessage": {
         "toast": "Aucun message envoyé précédemment n'a été trouvé."
       },
@@ -17813,7 +17810,7 @@
       "description": "Description",
       "noDescription": "Aucune description.",
       "notFound": "Non disponible",
-      "notFoundMessage": "{kind, select, skill {Cette compétence n’est pas disponible} plugin {Ce plugin n’est pas disponible} integration {Cette intégration n’est pas disponible} other {Cet élément n’est pas disponible}} pour vous, ou a été supprimé.",
+      "notFoundMessage": "{kind, select, skill {Cette compétence n’est pas disponible} plugin {Ce plugin n’est pas disponible} integration {Cette intégration n’est pas disponible} agent {Cet agent n’est pas disponible} other {Cet élément n’est pas disponible}} pour vous, ou a été supprimé.",
       "source": {
         "label": "Source",
         "status": "Statut"

@@ -1,5 +1,6 @@
 import { act, deferred, renderHook } from "@tests/setup/test-utils";
 import { SeedContext } from "@/lib/dev/hooks";
+import { toast } from "@opal/layouts";
 import { agents as examples } from "@/lib/dev/catalogExamples";
 import {
   agentChipChoice,
@@ -7,6 +8,7 @@ import {
   useActiveAgent,
   useAgentChip,
   useAgentFileIds,
+  useAgentLinkNotice,
   useAgents,
   useChatChipSeed,
   useNewChatChipLifetime,
@@ -435,6 +437,27 @@ it("marks a link to an agent that the user cannot read, until the user picks one
   } finally {
     mockAgentParam = String(examples[1]!.id);
     act(() => setAgentChip(null, null));
+  }
+});
+
+it("a link to an unreadable agent says so once, in the agent page's words", () => {
+  const error = jest.spyOn(toast, "error").mockReturnValue("toast-id");
+  try {
+    const { rerender } = renderHook(
+      (chip: { key: string | null; unavailable: boolean }) =>
+        useAgentLinkNotice(chip),
+      { initialProps: { key: "new:99", unavailable: false } }
+    );
+    expect(error).not.toHaveBeenCalled();
+
+    rerender({ key: "new:99", unavailable: true });
+    rerender({ key: "new:99", unavailable: true });
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(
+      "This agent is not available to you, or it was removed."
+    );
+  } finally {
+    error.mockRestore();
   }
 });
 

@@ -11820,9 +11820,6 @@
       "newChatButton": {
         "label": "Start a new chat"
       },
-      "agentUnavailable": {
-        "toast": "The agent in this link is not available to you. {agent} answers here instead."
-      },
       "noPreviousMessage": {
         "toast": "No previously-submitted user message found."
       },
@@ -17813,7 +17810,7 @@
       "description": "Description",
       "noDescription": "No description.",
       "notFound": "Not available",
-      "notFoundMessage": "This {kind, select, skill {skill} plugin {plugin} integration {integration} other {item}} is not available to you, or it was removed.",
+      "notFoundMessage": "This {kind, select, skill {skill} plugin {plugin} integration {integration} agent {agent} other {item}} is not available to you, or it was removed.",
       "source": {
         "label": "Source",
         "status": "Status"

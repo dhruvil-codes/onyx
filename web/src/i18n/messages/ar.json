@@ -11820,9 +11820,6 @@
       "newChatButton": {
         "label": "بدء محادثة جديدة"
       },
-      "agentUnavailable": {
-        "toast": "الوكيل في هذا الرابط غير متاح لك. سيجيب {agent} هنا بدلاً منه."
-      },
       "noPreviousMessage": {
         "toast": "لم يتم العثور على رسالة مستخدم مرسلة سابقًا."
       },
@@ -17813,7 +17810,7 @@
       "description": "الوصف",
       "noDescription": "لا يوجد وصف.",
       "notFound": "غير متاح",
-      "notFoundMessage": "{kind, select, skill {هذه المهارة غير متاحة} plugin {هذه الإضافة غير متاحة} integration {هذا التكامل غير متاح} other {هذا العنصر غير متاح}} لك، أو تمت إزالته.",
+      "notFoundMessage": "{kind, select, skill {هذه المهارة غير متاحة} plugin {هذه الإضافة غير متاحة} integration {هذا التكامل غير متاح} agent {هذا الوكيل غير متاح} other {هذا العنصر غير متاح}} لك، أو تمت إزالته.",
       "source": {
         "label": "المصدر",
         "status": "الحالة"

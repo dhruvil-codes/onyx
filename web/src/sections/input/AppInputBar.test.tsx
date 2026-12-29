@@ -335,14 +335,16 @@ test.each([
 });
 
 test.each([
-  ["an empty new chat", null, "", true],
-  ["a new chat with text", null, "draft", false],
-  ["a chat with messages", "chat-a", "", false],
+  ["an empty new chat", null, "", false, true],
+  ["a new chat with text", null, "draft", false, false],
+  ["a new chat with a file", null, "", true, false],
+  ["a chat with messages", "chat-a", "", false, false],
 ])(
   "Backspace in %s stops the picked agent only when nothing else is typed",
-  async (_name, chatId, text, stops) => {
+  async (_name, chatId, text, withFile, stops) => {
     mockChatId = chatId;
     mockChipAgent = { ...agent, id: 5, name: "Budget" };
+    if (withFile) mockProjectsContext.currentMessageFiles = [projectFile("a")];
     const user = setupUser();
     render(<Composer />);
     await user.click(screen.getByRole("textbox"));
@@ -350,8 +352,14 @@ test.each([
     jest.mocked(setAgentChip).mockClear();
 
     await user.keyboard("{Backspace}");
+    // An IME composition's Backspace edits the composition.
+    fireEvent.keyDown(screen.getByRole("textbox"), {
+      key: "Backspace",
+      isComposing: true,
+    });
 
     if (stops) {
+      expect(setAgentChip).toHaveBeenCalledTimes(1);
       expect(setAgentChip).toHaveBeenCalledWith("new:null", null);
     } else {
       expect(setAgentChip).not.toHaveBeenCalled();
