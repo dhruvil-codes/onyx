@@ -752,6 +752,13 @@ def _current_channel_config(
     return channel, _channel_config(client, name)
 
 
+def _is_untagged_bot_post(event: dict[str, Any], bot_user_id: str | None) -> bool:
+    is_bot_post = bool(
+        event.get("bot_profile") or event.get("subtype") == "bot_message"
+    )
+    return is_bot_post and (not bot_user_id or bot_user_id not in event["text"])
+
+
 def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -> bool:
     """True to keep going, False to ignore this Slack request"""
 
@@ -867,12 +874,10 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
                 # Let the tag flow handle this case, don't reply twice
                 return False
 
-        is_bot_message = bool(
-            event.get("bot_profile") or event.get("subtype") == "bot_message"
-        )
-        if is_bot_message and (not bot_token_user_id or bot_token_user_id not in msg):
+        if _is_untagged_bot_post(event, bot_token_user_id):
+            # `process_message` checks an old name again before an answer.
             config = _recalled_channel_config(client, channel)
-            if config is None or config.channel_config.get("respond_to_bots"):
+            if config is None:
                 _, config = _current_channel_config(client, channel)
             if not config.channel_config.get("respond_to_bots"):
                 channel_specific_logger.info(
@@ -1162,6 +1167,12 @@ def process_message(
     event = req.payload.get("event", {})
     is_tagged = req.type == "slash_commands" or event.get("type") == "app_mention"
     is_bot_dm = event.get("channel_type") == "im"
+    is_untagged_bot_post = False
+    if event:
+        bot_user_id, _ = get_onyx_bot_auth_ids(
+            tenant_id, client.slack_bot_id, client.web_client
+        )
+        is_untagged_bot_post = _is_untagged_bot_post(event, bot_user_id)
 
     # Most channel messages are not for the bot. Slack allows about 50
     # `conversations.info` calls per minute, so drop them without a call.
@@ -1175,6 +1186,10 @@ def process_message(
     channel_info, slack_channel_config = _current_channel_config(client, channel)
     if is_ignored_by_channel_config(
         slack_channel_config.channel_config, is_tagged, is_bot_dm
+    ):
+        return
+    if is_untagged_bot_post and not slack_channel_config.channel_config.get(
+        "respond_to_bots"
     ):
         return
 

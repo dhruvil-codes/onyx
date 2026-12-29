@@ -191,7 +191,19 @@ def test_ignored_message_asks_slack_only_for_an_unknown_channel(
     for _ in range(5):
         bot.send(event)
         assert bot.lookups == (0, 0)
-    assert set(bot.cache.expiries) == set(bot.cache.store)
+    assert bot.cache.expiries == dict.fromkeys(bot.cache.store, 5 * 60)
+
+
+def test_bot_posts_in_a_channel_that_answers_bots(bot: _Bot) -> None:
+    bot.channel["name"] = "bots-tag-only"
+    bot.send(_BOT)
+    assert not bot.send(_BOT)
+    assert bot.lookups == (0, 0)
+
+    bot.channel["name"] = "bots"
+    bot.send(_MENTION)
+    assert bot.send(_BOT)
+    assert bot.lookups == (1, 1)
 
 
 def test_each_bot_has_its_own_channel_names(bot: _Bot) -> None:
@@ -221,9 +233,7 @@ def test_renamed_channel_never_answers_under_its_old_config(
     assert not bot.send(event)
 
 
-def test_rename_reaches_tags_at_once_and_other_messages_after_expiry(
-    bot: _Bot,
-) -> None:
+def test_rename_reaches_tags_at_once_and_a_tag_refreshes_the_name(bot: _Bot) -> None:
     bot.channel["name"] = "off"
     assert not bot.send(_ORDINARY)
 
