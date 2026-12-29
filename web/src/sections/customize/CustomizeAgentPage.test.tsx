@@ -15,6 +15,8 @@ import {
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
 import CustomizeAgentPage from "@/sections/customize/CustomizeAgentPage";
+import useSWR from "swr";
+import { errorHandlingFetcher } from "@/lib/fetcher";
 import messages from "@/i18n/messages/en.json";
 
 const copy = messages.agents.page;
@@ -202,6 +204,37 @@ test("a newer icon pick saves after an earlier save ends, so the newer icon stay
   ]);
 });
 
+test("an avatar save reloads the paged admin agent list too", async () => {
+  let pageLoads = 0;
+  mockFetch({
+    "/api/persona/7": { ...agent, permissions: { edit: true } },
+    "/api/integrations": linear,
+    "PATCH /api/persona/7/avatar": null,
+    "/api/admin/agents?page_num=0": () => {
+      pageLoads += 1;
+      return { items: [], total_items: 0 };
+    },
+  });
+  function AdminPage() {
+    useSWR("/api/admin/agents?page_num=0", errorHandlingFetcher);
+    return null;
+  }
+  render(
+    <>
+      <CustomizeAgentPage agentId={7} />
+      <AdminPage />
+    </>
+  );
+  await waitFor(() => expect(pageLoads).toBe(1));
+
+  await userEvent.click(
+    await screen.findByRole("button", { name: copy.avatar.change })
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Info" }));
+
+  await waitFor(() => expect(pageLoads).toBe(2));
+});
+
 test("a failed load says so and is not a missing agent", async () => {
   mockFetch({
     "/api/persona/7": new Response(JSON.stringify({ detail: "boom" }), {
@@ -299,12 +332,20 @@ const skillsCopy = messages.skills;
 test.each([
   [
     "an organization agent",
-    { is_public: true, sharing_status: "PUBLIC", installation_policy: "AVAILABLE" },
+    {
+      is_public: true,
+      sharing_status: "PUBLIC",
+      installation_policy: "AVAILABLE",
+    },
     skillsCopy.installationPolicy.AVAILABLE.label,
   ],
   [
     "an organization agent that is on by default",
-    { is_public: true, sharing_status: "PUBLIC", installation_policy: "DEFAULT" },
+    {
+      is_public: true,
+      sharing_status: "PUBLIC",
+      installation_policy: "DEFAULT",
+    },
     skillsCopy.installationPolicy.DEFAULT.label,
   ],
   [

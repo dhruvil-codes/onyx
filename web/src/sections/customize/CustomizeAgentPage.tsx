@@ -28,7 +28,7 @@ import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { useUser } from "@/providers/UserProvider";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
-import { SWR_KEYS } from "@/lib/swr-keys";
+import { isAgentListKey, SWR_KEYS } from "@/lib/swr-keys";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { useAgentActions } from "@/sections/agents/AgentActions";
 import AgentAvatarPicker from "@/sections/agents/AgentAvatarPicker";
@@ -77,12 +77,7 @@ function HeaderAvatar({
         return false;
       }
       // The agent and every list that shows its avatar.
-      await mutate(
-        (key) =>
-          typeof key === "string" &&
-          (key.startsWith(SWR_KEYS.agents) ||
-            key.startsWith(SWR_KEYS.adminPersona))
-      );
+      await mutate((key) => typeof key === "string" && isAgentListKey(key));
       return true;
     });
     saves.current = run.catch(() => false);
