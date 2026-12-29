@@ -24,15 +24,8 @@ import { integrationLogo } from "@/sections/integrations/integrationLogo";
 /** The agent's integrations, each with its logo where the viewer can see
  * the integration. */
 function IntegrationList({ agent }: { agent: FullAgent }) {
-  const t = useTranslations("agents.page");
   const links = agent.integrations ?? [];
   const { data: member } = useMemberIntegrations(links.length > 0);
-  if (links.length === 0)
-    return (
-      <Text as="p" font="main-ui-body" color="text-03">
-        {t("none")}
-      </Text>
-    );
   return (
     <Section
       flexDirection="row"
@@ -66,26 +59,21 @@ function IntegrationList({ agent }: { agent: FullAgent }) {
   );
 }
 
-/** The Overview facts: where the agent comes from, who gets it, its
- * integrations and its conversation starters, as a skill's facts read. */
+/** The Overview facts: who gets the agent, its integrations and its
+ * conversation starters, as a skill's facts read. The page header already
+ * names who the agent is by. */
 export function useAgentOverviewFacts() {
   const t = useTranslations("agents");
   const skills = useTranslations("skills");
-  const sourceCopy = useTranslations("customize.detail.source");
   const policyCopy = useInstallationPolicyCopy();
   const format = useFormatter();
   const navigation = useNavigation();
 
   /** `unusable`: the agent's integrations that the viewer cannot use; a
    * chat with the agent runs without them. */
-  return function facts(
-    agent: FullAgent,
-    source: string,
-    unusable: string[]
-  ): DetailFact[] {
+  return function facts(agent: FullAgent, unusable: string[]): DetailFact[] {
     const starters = agent.starter_messages ?? [];
     const result: DetailFact[] = [
-      { label: sourceCopy("label"), value: source },
       {
         label: skills("adminTable.columns.audience"),
         // The sharing status also counts an owner group.
@@ -112,10 +100,11 @@ export function useAgentOverviewFacts() {
           )
         ),
       });
-    result.push({
-      label: t("modals.viewer.actions.title"),
-      value: richNodes(<IntegrationList agent={agent} />),
-    });
+    if ((agent.integrations ?? []).length > 0)
+      result.push({
+        label: t("editor.integrations.title"),
+        value: richNodes(<IntegrationList agent={agent} />),
+      });
     if (unusable.length > 0)
       result.push({
         label: t("page.unusable.label"),
@@ -146,8 +135,6 @@ export function useAgentOverviewFacts() {
           </Section>
         ),
       });
-    const chatHref = `/app?${SEARCH_PARAM_NAMES.AGENT_ID}=${agent.id}`;
-    const origin = typeof window === "undefined" ? "" : window.location.origin;
     result.push({
       label: t("page.agentId"),
       value: String(agent.id),
@@ -157,54 +144,59 @@ export function useAgentOverviewFacts() {
         label: t("modals.viewer.links.copyAgentId"),
       },
     });
-    result.push({
-      label: t("page.link"),
-      value: chatHref,
-      mono: true,
-      oneLine: true,
-      copy: {
-        text: `${origin}${chatHref}`,
-        label: t("modals.viewer.links.copyLink"),
-      },
-    });
     return result;
   };
 }
 
 function TextFact({ text }: { text: string }) {
-  const t = useTranslations("agents.page");
   return (
     <Text
       as="p"
       font="main-ui-body"
-      color={text ? "text-04" : "text-03"}
+      color="text-04"
       // Instructions and reminders keep the paragraphs and lists they were
       // written with.
       wordWrap="whitespace-pre-wrap"
     >
-      {text || t("none")}
+      {text}
     </Text>
   );
+}
+
+/** A tab's facts: only what is set, so no row says None or Off. A tab with
+ * nothing set says so in one line. */
+function TabFacts({
+  facts,
+}: {
+  facts: (DetailFact | false | null | undefined)[];
+}) {
+  const t = useTranslations("agents.page");
+  const shown = facts.filter((fact): fact is DetailFact => Boolean(fact));
+  if (shown.length === 0)
+    return (
+      <Text as="p" font="main-ui-body" color="text-03">
+        {t("nothingSet")}
+      </Text>
+    );
+  return <DetailOverview facts={shown} />;
 }
 
 export function InstructionsView({ agent }: { agent: FullAgent }) {
   const t = useTranslations("agents");
   return (
-    <DetailOverview
+    <TabFacts
       facts={[
-        {
+        !!agent.system_prompt && {
           label: t("editor.prompts.instructions.title"),
-          value: richNodes(<TextFact text={agent.system_prompt ?? ""} />),
+          value: richNodes(<TextFact text={agent.system_prompt} />),
         },
-        {
+        !!agent.task_prompt && {
           label: t("editor.advanced.reminders.title"),
-          value: richNodes(<TextFact text={agent.task_prompt ?? ""} />),
+          value: richNodes(<TextFact text={agent.task_prompt} />),
         },
-        {
+        agent.replace_base_system_prompt && {
           label: t("editor.advanced.overwritePrompt.title"),
-          value: agent.replace_base_system_prompt
-            ? t("page.on")
-            : t("page.off"),
+          value: t("page.on"),
         },
       ]}
     />
@@ -229,35 +221,32 @@ export function KnowledgeView({
   tools: BuiltInTools;
 }) {
   const t = useTranslations("agents");
+  const knowledge = useTranslations("knowledge.pane");
   const values = agentFormValues(agent, tools);
-  const list = (names: string[]) =>
-    names.length ? names.join(", ") : t("page.none");
+  const list = (label: string, names: string[]) =>
+    names.length > 0 && { label, value: names.join(", ") };
   return (
-    <DetailOverview
+    <TabFacts
       facts={[
-        {
-          label: t("page.knowledge.search"),
-          value: values.enable_knowledge ? t("page.on") : t("page.off"),
+        values.enable_knowledge && {
+          label: knowledge("useKnowledge.title"),
+          value: t("page.on"),
         },
-        {
-          label: t("page.knowledge.documentSets"),
-          value: list(agent.document_sets.map((set) => set.name)),
-        },
-        {
-          label: t("page.knowledge.sources"),
-          value: list(
-            (agent.hierarchy_nodes ?? []).map((node) => node.display_name)
-          ),
-        },
-        {
-          label: t("page.knowledge.documents"),
-          value: list((agent.attached_documents ?? []).map((doc) => doc.title)),
-        },
-        {
+        list(
+          t("page.knowledge.documentSets"),
+          agent.document_sets.map((set) => set.name)
+        ),
+        list(
+          t("page.knowledge.sources"),
+          (agent.hierarchy_nodes ?? []).map((node) => node.display_name)
+        ),
+        list(
+          t("page.knowledge.documents"),
+          (agent.attached_documents ?? []).map((doc) => doc.title)
+        ),
+        agent.user_file_ids.length > 0 && {
           label: t("page.knowledge.files"),
-          value: agent.user_file_ids.length
-            ? t("page.files", { count: agent.user_file_ids.length })
-            : t("page.none"),
+          value: t("page.files", { count: agent.user_file_ids.length }),
         },
       ]}
     />
@@ -284,24 +273,16 @@ export function ToolsView({
 }) {
   const t = useTranslations("agents");
   const values = agentFormValues(agent, tools);
-  const onOff = (on: boolean) => (on ? t("page.on") : t("page.off"));
+  const on = (shown: boolean, label: string) =>
+    shown && { label, value: t("page.on") };
   return (
-    <DetailOverview
+    <TabFacts
       facts={[
-        {
-          label: t("editor.actions.imageGeneration.title"),
-          value: onOff(values.image_generation),
-        },
-        {
-          label: t("editor.actions.webSearch.title"),
-          value: onOff(values.web_search),
-        },
-        {
-          label: t("editor.actions.openUrl.title"),
-          value: onOff(values.open_url),
-        },
-        {
-          label: t("modals.viewer.actions.title"),
+        on(values.image_generation, t("editor.actions.imageGeneration.title")),
+        on(values.web_search, t("editor.actions.webSearch.title")),
+        on(values.open_url, t("editor.actions.openUrl.title")),
+        (agent.integrations ?? []).length > 0 && {
+          label: t("editor.integrations.title"),
           value: richNodes(<IntegrationList agent={agent} />),
         },
       ]}
@@ -333,7 +314,7 @@ export function SettingsView({ agent }: { agent: FullAgent }) {
   // The agent carries its labels' names, so the row needs no catalog.
   const labelNames = (agent.labels ?? []).map((label) => label.name);
   return (
-    <DetailOverview
+    <TabFacts
       facts={[
         {
           label: t("modals.viewer.defaultModel.title"),
@@ -349,27 +330,23 @@ export function SettingsView({ agent }: { agent: FullAgent }) {
                     ? t("page.settings.modelLoading")
                     : t("page.settings.modelUnavailable"),
         },
-        {
+        !!agent.search_start_date && {
           label: t("modals.viewer.knowledgeCutoff.title"),
-          value: agent.search_start_date
-            ? format.dateTime(new Date(agent.search_start_date), {
-                dateStyle: "medium",
-              })
-            : t("page.none"),
+          value: format.dateTime(new Date(agent.search_start_date), {
+            dateStyle: "medium",
+          }),
         },
-        {
+        agent.allow_delegation && {
           label: t("editor.advanced.allowDelegation.title", { appName }),
-          value: agent.allow_delegation ? t("page.on") : t("page.off"),
+          value: t("page.on"),
         },
-        {
+        labelNames.length > 0 && {
           label: t("page.settings.labels"),
-          value: labelNames.length ? labelNames.join(", ") : t("page.none"),
+          value: labelNames.join(", "),
         },
-        {
+        overrides > 0 && {
           label: t("editor.argumentOverrides.title"),
-          value: overrides
-            ? t("page.settings.overrides", { count: overrides })
-            : t("page.none"),
+          value: t("page.settings.overrides", { count: overrides }),
         },
       ]}
     />

@@ -112,13 +112,19 @@ and per-agent usage stats.
   agent's page (`web/src/sections/customize/CustomizeAgentPage.tsx`, a
   `CustomizePanel`, one page for both panels) reads as a skill's page: the
   avatar, the name (renamed in place, `onTitleSave`), "by <owner>", then the
-  gear, trash, Share, Enable or Disable, and "…" (Try in chat, Pin; the admin
-  page has no Pin and no Enable). An editor clicks the avatar to pick
+  gear, trash, Share, Enable or Disable, and "…" (Pin, and Chat for an editor;
+  the admin page has no Pin and no Enable). For a reader, Chat is the page's
+  main button (`tryInChat.shown` in `CustomizePanel`), and Enable or Disable
+  beside it is a plain secondary. Chat has one label on the page, the card
+  and the menus. An editor clicks the avatar to pick
   a new one (`web/src/sections/agents/AgentAvatarPicker.tsx`), which saves at
   once through its own route `PATCH /persona/{id}/avatar`.
 - **One edit mode.** Overview, Instructions, Knowledge, Tools and Settings
-  each show facts (`web/src/sections/agents/AgentTabViews.tsx`); the Overview
-  stacks the description and facts cards (`DetailOverview stacked`). The
+  each show facts (`web/src/sections/agents/AgentTabViews.tsx`). The Overview
+  has the skill page's layout, the description with the facts card beside
+  it, and no Source fact, as the header names the owner. The tabs show only
+  what is set: no row reads None or Off, and a tab with nothing set says so
+  in one line (`TabFacts`). The
   header's gear opens edit mode on the shown tab (`?tab=<tab>&edit=1`, also
   on Activity, which stays read-only): one Formik for the whole page
   (`sections/agents/editor/AgentEditor.tsx`), every tab's fields

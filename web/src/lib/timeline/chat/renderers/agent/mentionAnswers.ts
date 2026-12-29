@@ -130,6 +130,27 @@ export function namesOtherAgents(
   );
 }
 
+interface LabelledMessage {
+  type: string;
+  mentions?: readonly MessageMention[];
+  agent?: { id: number } | null;
+}
+
+/** Whether the chat's answers name their agent: only when a question names
+ * another agent, or an answer comes from an agent other than the chat's. A
+ * chat that only its own agent answers names it in the title already. */
+export function chatNeedsAgentLabels(
+  messages: readonly LabelledMessage[],
+  chatAgentId: number
+): boolean {
+  return messages.some((message) =>
+    message.type === "user"
+      ? namesOtherAgents(message.mentions, chatAgentId)
+      : // A live answer has no saved agent yet: the chat's agent writes it.
+        (message.agent?.id ?? chatAgentId) !== chatAgentId
+  );
+}
+
 function textOf(packets: readonly Packet[]): string {
   return removeThinkingTokens(getTextContent([...packets])).trim();
 }

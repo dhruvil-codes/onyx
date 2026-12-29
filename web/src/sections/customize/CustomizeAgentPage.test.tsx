@@ -511,11 +511,55 @@ test("the admin page has no overflow menu of its own", async () => {
 
   expect(
     await screen.findByRole("button", {
-      name: messages.customize.detail.header.tryInChat,
+      name: messages.agents.modals.viewer.links.chat,
     })
   ).toBeVisible();
   expect(
     screen.queryByRole("button", { name: `More actions for ${agent.name}` })
+  ).not.toBeInTheDocument();
+});
+
+test("a tab shows only what is set: no row says None or Off", async () => {
+  mockSearch = "tab=instructions";
+  mockFetch({ "/api/persona/7": agent, "/api/integrations": linear });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  expect(
+    await screen.findByText(messages.agents.page.nothingSet)
+  ).toBeVisible();
+  expect(screen.queryByText("None")).not.toBeInTheDocument();
+  expect(screen.queryByText("Off")).not.toBeInTheDocument();
+});
+
+test("for a reader, Chat is the page's main button", async () => {
+  mockAgentAndStats({});
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const chat = await screen.findByRole("button", {
+    name: messages.agents.modals.viewer.links.chat,
+  });
+  expect(chat).toBeVisible();
+  expect(chat).toHaveAttribute("data-interactive-prominence", "primary");
+});
+
+test("for an editor, Chat is an item of More", async () => {
+  mockAgentAndStats({ permissions: { edit: true } });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  await userEvent.click(
+    await screen.findByRole("button", {
+      name: `More actions for ${agent.name}`,
+    })
+  );
+  expect(
+    await screen.findByRole("menuitem", {
+      name: messages.agents.modals.viewer.links.chat,
+    })
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", {
+      name: messages.agents.modals.viewer.links.chat,
+    })
   ).not.toBeInTheDocument();
 });
 

@@ -10628,12 +10628,18 @@
         },
         "openUrl": {
           "description": "从网络 URL 获取并读取内容。",
-          "title": "打开 URL"
+          "title": "打开 URL",
+          "unavailable": {
+            "tooltip": "管理员已为你的组织关闭此工具。"
+          }
         },
         "title": "操作",
         "webSearch": {
           "description": "在网络上搜索实时信息和最新结果。",
-          "title": "网络搜索"
+          "title": "网络搜索",
+          "unavailable": {
+            "tooltip": "网页搜索需要已连接的搜索引擎。如果你有权限，请在“管理面板 > 网页搜索”中连接一个，或联系管理员。"
+          }
         }
       },
       "advanced": {
@@ -10982,9 +10988,6 @@
         }
       },
       "viewer": {
-        "actions": {
-          "title": "操作与工具"
-        },
         "conversationStarters": {
           "title": "对话开场白"
         },
@@ -11008,7 +11011,6 @@
         },
         "links": {
           "chat": "聊天",
-          "copyLink": "复制链接",
           "copyAgentId": "复制智能体 ID"
         }
       }
@@ -11026,14 +11028,12 @@
     "page": {
       "loadFailed": "无法加载此智能体。",
       "owner": "所有者",
-      "none": "无",
       "files": "{count, plural, other {# 个已上传文件}}",
       "unusable": {
         "label": "你无法使用",
         "value": "{names}。与此智能体的对话将在没有它们的情况下运行。"
       },
       "agentId": "智能体 ID",
-      "link": "聊天链接",
       "avatar": {
         "change": "更改头像",
         "saveFailed": "无法保存头像。请重试。"
@@ -11059,9 +11059,7 @@
         "invalid": "请修正标记的字段，然后保存。"
       },
       "on": "开启",
-      "off": "关闭",
       "knowledge": {
-        "search": "知识搜索",
         "documentSets": "文档集",
         "sources": "文件夹和空间",
         "documents": "文档",
@@ -11079,7 +11077,8 @@
         "description": "为智能体设置名称和指令。之后在它的页面上设置知识、工具和设置。",
         "overridesLeftOut": "草稿中的部分工具参数覆盖无效，因此创建的代理不包含这些覆盖。请在“设置”标签页中重新设置：",
         "retryShare": "重新共享"
-      }
+      },
+      "nothingSet": "此标签页中没有任何设置。"
     }
   },
   "auth": {
@@ -11905,7 +11904,8 @@
           "queuedPlaceholder": "按上箭头键编辑排队的消息",
           "searchPlaceholder": "搜索已连接的来源",
           "speakingPlaceholder": "{appName} 正在朗读...",
-          "readOnlyPlaceholder": "只读"
+          "readOnlyPlaceholder": "只读",
+          "agentPlaceholder": "有问题尽管问，或用 @ 选择智能体"
         },
         "sendButton": {
           "processingFilesTooltip": "正在等待附件处理完成",

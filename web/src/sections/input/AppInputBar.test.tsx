@@ -75,6 +75,11 @@ const storedMcpTool = memberTool({
   mcp_server_id: 7,
 });
 
+const mockAgentStates = {
+  isLoading: false,
+  error: undefined,
+  stateOf: () => ({ active: false }),
+};
 jest.mock("@/lib/hooks", () => ({
   useLlmManager: () => ({ isLoadingProviders: true }),
 }));
@@ -179,7 +184,8 @@ let mockAgents: MinimalAgent[] = [];
 jest.mock("@/lib/agents/hooks", () => ({
   useActiveAgent: () => undefined,
   useSessionAgent: () => undefined,
-  useAgentStates: () => ({ isLoading: false, error: undefined }),
+  // Every agent is one the user can add; the real `stateOf` is stable.
+  useAgentStates: () => mockAgentStates,
   // Only a new chat has a chip, the agent that it starts with; `@` names
   // agents as tiles in every chat.
   useAgentChip: () => ({

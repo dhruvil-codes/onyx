@@ -8,6 +8,7 @@ import {
   type PlacedMention,
 } from "@/lib/chat/types";
 import type { PickerSections } from "@/lib/skills/picker";
+import type { MinimalAgent } from "@/lib/agents/types";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 
 /** Opens the chat's `/` menu; a picked mention shows as `/name` in the text. */
@@ -32,6 +33,38 @@ function triggersOf(mention: MessageMention): readonly string[] {
 /** The text that a mention's tile holds in the message: `/name` or `@name`. */
 export function mentionText(mention: Mention): string {
   return `${triggersOf(mention)[0]}${mention.name}`;
+}
+
+interface MentionAgentsContext {
+  /** The user's pins, in order. */
+  pinnedIds: readonly number[];
+  /** Whether the user can add the agent: it owns it, or a share, its group
+   * or the organization gives it to the user. `undefined` while the user's
+   * agent states load or fail, so the menu keeps every agent. */
+  canAdd: ((agentId: number) => boolean) | undefined;
+  /** Whether the user added or owns the agent. */
+  addedOrOwn: (agent: MinimalAgent) => boolean;
+}
+
+/** The agents of the `@` menu, in its order: pinned, then added or own, then
+ * the rest, each by name. It leaves out the agents that an admin reaches
+ * only through the admin's rights, such as another user's private agent;
+ * Admin → Agents still lists them. Access does not change: this is the
+ * menu's list only. */
+export function mentionAgents<T extends MinimalAgent>(
+  agents: readonly T[],
+  { pinnedIds, canAdd, addedOrOwn }: MentionAgentsContext
+): T[] {
+  const pinned = new Set(pinnedIds);
+  const rank = (agent: T) =>
+    pinned.has(agent.id) ? 0 : addedOrOwn(agent) ? 1 : 2;
+  return agents
+    .filter((agent) => !canAdd || canAdd(agent.id))
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+    );
 }
 
 const WORD_OPENERS = `([{"'“‘`;

@@ -175,6 +175,37 @@ describe("usePinnedAgents", () => {
     expect(result.current.pinnedAgents).toEqual([]);
   });
 
+  it("leaves the new account's cached user alone after a write that ran through a switch", async () => {
+    signedIn("resolved", [1]);
+    const first = deferred<number[]>();
+    jest.mocked(pinAgents).mockReturnValueOnce(first.promise);
+    const { result, rerender } = renderHook(() => usePinnedAgents());
+
+    let write: Promise<void> = Promise.resolve();
+    act(() => {
+      write = result.current.togglePinnedAgent(agents[1]!, true);
+    });
+    await act(async () => {});
+    expect(pinAgents).toHaveBeenCalledTimes(1);
+    // The write is on the wire when the user signs in as another account.
+    const refreshSecondUser = jest.fn();
+    jest.mocked(useUser).mockReturnValue({
+      user: { id: "user-2", preferences: { pinned_assistants: [] } },
+      userResolution: "resolved",
+      refreshUser: refreshSecondUser,
+    } as unknown as ReturnType<typeof useUser>);
+    rerender();
+    await act(async () => {
+      first.resolve([1, 2]);
+      await write;
+    });
+
+    expect(mockSwrMutate.mock.calls.some(([key]) => key === "/api/me")).toBe(
+      false
+    );
+    expect(refreshSecondUser).not.toHaveBeenCalled();
+  });
+
   it("shows the saved pins after every write fails", async () => {
     signedIn("resolved", [1]);
     jest.mocked(pinAgents).mockRejectedValue(new Error("failed"));

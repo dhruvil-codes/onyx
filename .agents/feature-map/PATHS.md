@@ -401,6 +401,7 @@ the admin routes and check that each has a row above, run
 | `web/src/lib/types.ts` | Shared API types for many components. Look up the component that owns the type the diff touches. |
 | `terraform-provider-onyx/CHANGELOG.md` | Release notes of every provider resource. Read the component of the resource that the entry is about. |
 | `web/src/lib/constants.ts` | Shared URLs and environment-derived constants for many components. Look up the component that reads the constant the diff touches. |
+| `web/src/lib/dateUtils.ts` | Date and time formatting helpers for many components. Look up the component that calls the helper the diff touches. |
 | `web/src/lib/hooks.ts` | Shared hooks for many components (`useLlmManager` belongs to llm-providers). Look up the component that owns the hook the diff touches. |
 | `documentation/` | Customer docs (Mintlify). `documentation/AGENTS.md` sets their rules, and `documentation/audit/` maps each page to the components it describes. A code change updates the page that covers it. |
 | `backend/onyx/db/seeding/`, `backend/onyx/seeding/`, `backend/ee/onyx/server/seeding.py` | Seed data for rows that several components own. The default agent and the built-in tool rows come from migrations. |

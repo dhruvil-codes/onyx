@@ -173,15 +173,12 @@ interface DetailColumnsProps {
   main: ReactNode;
   /** The facts card beside them. */
   facts: ReactNode;
-  /** The facts go under the main cards at each width, for facts with long
-   * values. */
-  stacked?: boolean;
 }
 
-/** The two columns of an Overview. Below the lg breakpoint, or when
- * `stacked`, the facts go under the main cards. */
-export function DetailColumns({ main, facts, stacked }: DetailColumnsProps) {
-  const basis = stacked ? "basis-full" : "basis-full lg:basis-0";
+/** The two columns of an Overview. Below the lg breakpoint the facts go
+ * under the main cards. */
+export function DetailColumns({ main, facts }: DetailColumnsProps) {
+  const basis = "basis-full lg:basis-0";
   return (
     <Section flexDirection="row" alignItems="start" gap={4} height="auto" wrap>
       <Section

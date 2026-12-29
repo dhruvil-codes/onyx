@@ -10628,12 +10628,18 @@
         },
         "openUrl": {
           "description": "Obtén y lee contenido de URLs web.",
-          "title": "Abrir URL"
+          "title": "Abrir URL",
+          "unavailable": {
+            "tooltip": "Un administrador desactivó esta herramienta para su organización."
+          }
         },
         "title": "Acciones",
         "webSearch": {
           "description": "Busca en la web información en tiempo real y resultados actualizados.",
-          "title": "Búsqueda web"
+          "title": "Búsqueda web",
+          "unavailable": {
+            "tooltip": "La búsqueda web necesita un motor de búsqueda conectado. Si tiene acceso, conecte uno en Panel de administración > Búsqueda web, o pídalo a un administrador."
+          }
         }
       },
       "advanced": {
@@ -10982,9 +10988,6 @@
         }
       },
       "viewer": {
-        "actions": {
-          "title": "Acciones y herramientas"
-        },
         "conversationStarters": {
           "title": "Iniciadores de conversación"
         },
@@ -11008,7 +11011,6 @@
         },
         "links": {
           "chat": "Chat",
-          "copyLink": "Copiar enlace",
           "copyAgentId": "Copiar ID del agente"
         }
       }
@@ -11026,14 +11028,12 @@
     "page": {
       "loadFailed": "No se pudo cargar este agente.",
       "owner": "Propietario",
-      "none": "Ninguno",
       "files": "{count, plural, one {# archivo subido} other {# archivos subidos}}",
       "unusable": {
         "label": "No disponible para ti",
         "value": "{names}. Un chat con este agente funciona sin ellas."
       },
       "agentId": "ID del agente",
-      "link": "Enlace de chat",
       "avatar": {
         "change": "Cambiar avatar",
         "saveFailed": "No se pudo guardar el avatar. Inténtalo de nuevo."
@@ -11059,9 +11059,7 @@
         "invalid": "Corrija los campos marcados y luego guarde."
       },
       "on": "Activado",
-      "off": "Desactivado",
       "knowledge": {
-        "search": "Búsqueda de conocimiento",
         "documentSets": "Conjuntos de documentos",
         "sources": "Carpetas y espacios",
         "documents": "Documentos",
@@ -11079,7 +11077,8 @@
         "description": "Dale al agente un nombre e instrucciones. Después, su página define su conocimiento, herramientas y configuración.",
         "overridesLeftOut": "Algunas anulaciones de argumentos de herramientas del borrador no eran válidas, por lo que el agente se creó sin ellas. Vuelva a configurarlas en la pestaña Configuración:",
         "retryShare": "Compartir de nuevo"
-      }
+      },
+      "nothingSet": "No hay nada configurado en esta pestaña."
     }
   },
   "auth": {
@@ -11905,7 +11904,8 @@
           "queuedPlaceholder": "Pulsa la flecha arriba para editar los mensajes en cola",
           "searchPlaceholder": "Buscar en las fuentes conectadas",
           "speakingPlaceholder": "{appName} está hablando...",
-          "readOnlyPlaceholder": "Solo lectura"
+          "readOnlyPlaceholder": "Solo lectura",
+          "agentPlaceholder": "Pregunta lo que quieras, o usa @ para elegir un agente"
         },
         "sendButton": {
           "processingFilesTooltip": "Esperando a que terminen de procesarse los archivos adjuntos",

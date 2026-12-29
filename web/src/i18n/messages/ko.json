@@ -10628,12 +10628,18 @@
         },
         "openUrl": {
           "description": "웹 URL에서 콘텐츠를 가져와 읽습니다.",
-          "title": "URL 열기"
+          "title": "URL 열기",
+          "unavailable": {
+            "tooltip": "관리자가 조직에서 이 도구를 꺼 두었습니다."
+          }
         },
         "title": "액션",
         "webSearch": {
           "description": "웹에서 실시간 정보와 최신 결과를 검색합니다.",
-          "title": "웹 검색"
+          "title": "웹 검색",
+          "unavailable": {
+            "tooltip": "웹 검색에는 연결된 검색 엔진이 필요합니다. 권한이 있다면 관리자 패널 > 웹 검색에서 연결하거나 관리자에게 요청하세요."
+          }
         }
       },
       "advanced": {
@@ -10982,9 +10988,6 @@
         }
       },
       "viewer": {
-        "actions": {
-          "title": "액션 및 도구"
-        },
         "conversationStarters": {
           "title": "대화 시작 문구"
         },
@@ -11008,7 +11011,6 @@
         },
         "links": {
           "chat": "채팅",
-          "copyLink": "링크 복사",
           "copyAgentId": "에이전트 ID 복사"
         }
       }
@@ -11026,14 +11028,12 @@
     "page": {
       "loadFailed": "이 에이전트를 불러올 수 없습니다.",
       "owner": "소유자",
-      "none": "없음",
       "files": "{count, plural, other {업로드한 파일 #개}}",
       "unusable": {
         "label": "사용할 수 없음",
         "value": "{names}. 이 에이전트와의 채팅은 이 통합 없이 실행됩니다."
       },
       "agentId": "에이전트 ID",
-      "link": "채팅 링크",
       "avatar": {
         "change": "아바타 변경",
         "saveFailed": "아바타를 저장할 수 없습니다. 다시 시도하세요."
@@ -11059,9 +11059,7 @@
         "invalid": "표시된 필드를 수정한 다음 저장하세요."
       },
       "on": "켜짐",
-      "off": "꺼짐",
       "knowledge": {
-        "search": "지식 검색",
         "documentSets": "문서 세트",
         "sources": "폴더 및 스페이스",
         "documents": "문서",
@@ -11079,7 +11077,8 @@
         "description": "에이전트의 이름과 지침을 입력하세요. 지식, 도구, 설정은 그다음 에이전트 페이지에서 정합니다.",
         "overridesLeftOut": "초안의 일부 도구 인수 재정의가 올바르지 않아 이를 제외하고 에이전트를 만들었습니다. 설정 탭에서 다시 설정하세요:",
         "retryShare": "다시 공유"
-      }
+      },
+      "nothingSet": "이 탭에 설정된 항목이 없습니다."
     }
   },
   "auth": {
@@ -11905,7 +11904,8 @@
           "queuedPlaceholder": "위쪽 방향키를 눌러 대기 중인 메시지를 편집하세요",
           "searchPlaceholder": "연결된 소스 검색",
           "speakingPlaceholder": "{appName}가 말하는 중...",
-          "readOnlyPlaceholder": "읽기 전용"
+          "readOnlyPlaceholder": "읽기 전용",
+          "agentPlaceholder": "무엇이든 물어보세요. @로 에이전트를 선택할 수 있습니다"
         },
         "sendButton": {
           "processingFilesTooltip": "첨부 파일 처리가 끝나기를 기다리는 중",

@@ -1,5 +1,6 @@
 "use client";
 
+import { useHighlightedPinnedAgentId } from "@/lib/agents/hooks";
 import {
   CurrentUrl,
   KeptPage,
@@ -459,6 +460,7 @@ export default function AppSidebar() {
     shownWindow
   );
   const activeSidebarTab = useAppPosition();
+  const highlightedAgentId = useHighlightedPinnedAgentId();
   const createProjectModal = useCreateModal();
 
   const newProjectButton = (
@@ -542,7 +544,12 @@ export default function AppSidebar() {
                 <SidebarTab
                   icon={SvgEditBig}
                   {...homes.chat}
-                  selected={activeSidebarTab.isNewSession()}
+                  // One row is highlighted: a pinned agent's row, when the
+                  // new chat's agent is pinned, stands for the new chat.
+                  selected={
+                    activeSidebarTab.isNewSession() &&
+                    highlightedAgentId === null
+                  }
                 >
                   {t("appSidebar.newSession.label")}
                 </SidebarTab>

@@ -10628,12 +10628,18 @@
         },
         "openUrl": {
           "description": "Récupérez et lisez le contenu d'URL Web.",
-          "title": "Ouvrir une URL"
+          "title": "Ouvrir une URL",
+          "unavailable": {
+            "tooltip": "Un administrateur a désactivé cet outil pour votre organisation."
+          }
         },
         "title": "Actions",
         "webSearch": {
           "description": "Recherchez sur le Web des informations en temps réel et des résultats à jour.",
-          "title": "Recherche Web"
+          "title": "Recherche Web",
+          "unavailable": {
+            "tooltip": "La recherche web nécessite un moteur de recherche connecté. Si vous y avez accès, connectez-en un dans Panneau d’administration > Recherche web, ou demandez à un administrateur."
+          }
         }
       },
       "advanced": {
@@ -10982,9 +10988,6 @@
         }
       },
       "viewer": {
-        "actions": {
-          "title": "Actions et outils"
-        },
         "conversationStarters": {
           "title": "Amorces de conversation"
         },
@@ -11008,7 +11011,6 @@
         },
         "links": {
           "chat": "Chat",
-          "copyLink": "Copier le lien",
           "copyAgentId": "Copier l'ID de l'agent"
         }
       }
@@ -11026,14 +11028,12 @@
     "page": {
       "loadFailed": "Impossible de charger cet agent.",
       "owner": "Propriétaire",
-      "none": "Aucun",
       "files": "{count, plural, one {# fichier importé} other {# fichiers importés}}",
       "unusable": {
         "label": "Non disponible pour vous",
         "value": "{names}. Un chat avec cet agent fonctionne sans elles."
       },
       "agentId": "ID de l’agent",
-      "link": "Lien de chat",
       "avatar": {
         "change": "Changer l'avatar",
         "saveFailed": "Impossible d'enregistrer l'avatar. Réessayez."
@@ -11059,9 +11059,7 @@
         "invalid": "Corrigez les champs signalés, puis enregistrez."
       },
       "on": "Activé",
-      "off": "Désactivé",
       "knowledge": {
-        "search": "Recherche dans les connaissances",
         "documentSets": "Ensembles de documents",
         "sources": "Dossiers et espaces",
         "documents": "Documents",
@@ -11079,7 +11077,8 @@
         "description": "Donnez un nom et des instructions à l'agent. Sa page définit ensuite ses connaissances, ses outils et ses paramètres.",
         "overridesLeftOut": "Certains remplacements d'arguments d'outils du brouillon n'étaient pas valides : l'agent a été créé sans eux. Définissez-les à nouveau dans l'onglet Paramètres :",
         "retryShare": "Partager à nouveau"
-      }
+      },
+      "nothingSet": "Rien n’est défini dans cet onglet."
     }
   },
   "auth": {
@@ -11905,7 +11904,8 @@
           "queuedPlaceholder": "Appuyez sur la flèche haut pour modifier les messages en attente",
           "searchPlaceholder": "Rechercher dans les sources connectées",
           "speakingPlaceholder": "{appName} parle...",
-          "readOnlyPlaceholder": "Lecture seule"
+          "readOnlyPlaceholder": "Lecture seule",
+          "agentPlaceholder": "Posez votre question, ou choisissez un agent avec @"
         },
         "sendButton": {
           "processingFilesTooltip": "En attente de la fin du traitement des fichiers joints",

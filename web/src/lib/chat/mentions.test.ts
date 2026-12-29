@@ -3,10 +3,12 @@ import {
   agentMentionFits,
   agentRejection,
   filterMentionEntries,
+  mentionAgents,
   placeMentions,
   requestMentions,
   trimComposedMessage,
 } from "@/lib/chat/mentions";
+import type { MinimalAgent } from "@/lib/agents/types";
 import {
   MAX_AGENT_MENTIONS,
   MAX_MENTIONS_PER_MESSAGE,
@@ -358,5 +360,48 @@ describe("agent mentions", () => {
     expect(agentRejection("TOO_MANY_AGENT_MENTIONS")).toBe("tooManyAgents");
     expect(agentRejection("MULTIPLE_AGENT_MENTIONS")).toBeNull();
     expect(agentRejection("VALIDATION_ERROR")).toBeNull();
+  });
+});
+
+describe("mentionAgents", () => {
+  const named = (id: number, name: string) =>
+    ({ id, name }) as unknown as MinimalAgent;
+  const zed = named(1, "Zed");
+  const mineAgent = named(2, "beta");
+  const added = named(3, "Alpha");
+  const pinned = named(4, "Yak");
+  const other = named(5, "Moss");
+  const adminOnly = named(6, "Aardvark");
+  const all = [zed, mineAgent, added, pinned, other, adminOnly];
+
+  it("orders pinned, then added or own, then the rest, each by name", () => {
+    expect(
+      mentionAgents(all, {
+        pinnedIds: [pinned.id],
+        canAdd: undefined,
+        addedOrOwn: (agent) =>
+          agent.id === added.id || agent.id === mineAgent.id,
+      }).map((agent) => agent.name)
+    ).toEqual(["Yak", "Alpha", "beta", "Aardvark", "Moss", "Zed"]);
+  });
+
+  it("leaves out an agent that the user cannot add, such as one an admin reaches only as admin", () => {
+    expect(
+      mentionAgents(all, {
+        pinnedIds: [],
+        canAdd: (id) => id !== adminOnly.id,
+        addedOrOwn: () => false,
+      }).map((agent) => agent.name)
+    ).not.toContain("Aardvark");
+  });
+
+  it("keeps every agent while the user's agent states are unknown", () => {
+    expect(
+      mentionAgents(all, {
+        pinnedIds: [],
+        canAdd: undefined,
+        addedOrOwn: () => false,
+      })
+    ).toHaveLength(all.length);
   });
 });

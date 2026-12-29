@@ -68,7 +68,6 @@ import CustomizePanel, {
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
-import { useSourceText } from "@/sections/customize/PlacementRow";
 import {
   customizeListPath,
   useListCrumb,
@@ -180,7 +179,6 @@ function AgentPanel({
   const { stateOf, guest } = useAgentStates();
   const refreshAgents = useRefreshAgentLists();
   const { mutate } = useSWRConfig();
-  const sourceText = useSourceText();
   const overviewFacts = useAgentOverviewFacts();
   const { tools, isLoading: toolsLoading } = useBuiltInTools();
   const mine = checkUserOwnsAgent(user, agent);
@@ -302,13 +300,8 @@ function AgentPanel({
         "overview",
         tabCopy("overview"),
         <DetailOverview
-          stacked
           description={{ text: agent.description }}
-          facts={overviewFacts(
-            agent,
-            placement ? sourceText(placement.source) : owner,
-            unusable
-          )}
+          facts={overviewFacts(agent, unusable)}
         />,
         <OverviewFields />
       ),
@@ -384,10 +377,16 @@ function AgentPanel({
           : actions.turnOff
             ? { on: true, onClick: actions.turnOff, pending: actions.pending }
             : undefined,
-    tryInChat: { onClick: actions.startChat },
+    // Chat is the main action for a reader; an editor reaches it in More.
+    tryInChat: {
+      onClick: actions.startChat,
+      label: t("modals.viewer.links.chat"),
+      shown: !canEdit,
+    },
     overflow: {
       label: catalogCopy("state.menuLabel", { name: agent.name }),
       items: [admin ? null : actions.pin].filter((item) => item !== null),
+      width: 60,
     },
   };
 

@@ -10628,12 +10628,18 @@
         },
         "openUrl": {
           "description": "Rufen Sie Inhalte von Web-URLs ab und lesen Sie sie.",
-          "title": "URL öffnen"
+          "title": "URL öffnen",
+          "unavailable": {
+            "tooltip": "Ein Administrator hat dieses Tool für Ihre Organisation ausgeschaltet."
+          }
         },
         "title": "Aktionen",
         "webSearch": {
           "description": "Durchsuchen Sie das Web nach Echtzeitinformationen und aktuellen Ergebnissen.",
-          "title": "Websuche"
+          "title": "Websuche",
+          "unavailable": {
+            "tooltip": "Die Websuche benötigt eine verbundene Suchmaschine. Wenn Sie Zugriff haben, verbinden Sie eine unter Admin-Bereich > Websuche, oder fragen Sie einen Administrator."
+          }
         }
       },
       "advanced": {
@@ -10982,9 +10988,6 @@
         }
       },
       "viewer": {
-        "actions": {
-          "title": "Aktionen & Tools"
-        },
         "conversationStarters": {
           "title": "Gesprächseinstiege"
         },
@@ -11008,7 +11011,6 @@
         },
         "links": {
           "chat": "Chat",
-          "copyLink": "Link kopieren",
           "copyAgentId": "Agenten-ID kopieren"
         }
       }
@@ -11026,14 +11028,12 @@
     "page": {
       "loadFailed": "Dieser Agent konnte nicht geladen werden.",
       "owner": "Eigentümer",
-      "none": "Keine",
       "files": "{count, plural, one {# hochgeladene Datei} other {# hochgeladene Dateien}}",
       "unusable": {
         "label": "Für Sie nicht verfügbar",
         "value": "{names}. Ein Chat mit diesem Agenten läuft ohne sie."
       },
       "agentId": "Agenten-ID",
-      "link": "Chat-Link",
       "avatar": {
         "change": "Avatar ändern",
         "saveFailed": "Der Avatar konnte nicht gespeichert werden. Versuche es erneut."
@@ -11059,9 +11059,7 @@
         "invalid": "Korrigieren Sie die markierten Felder und speichern Sie dann."
       },
       "on": "An",
-      "off": "Aus",
       "knowledge": {
-        "search": "Wissenssuche",
         "documentSets": "Dokumentensätze",
         "sources": "Ordner und Bereiche",
         "documents": "Dokumente",
@@ -11079,7 +11077,8 @@
         "description": "Geben Sie dem Agenten einen Namen und Anweisungen. Wissen, Tools und Einstellungen legen Sie danach auf seiner Seite fest.",
         "overridesLeftOut": "Einige Tool-Argument-Überschreibungen des Entwurfs waren ungültig, daher wurde der Agent ohne sie erstellt. Legen Sie sie auf der Registerkarte „Einstellungen“ erneut fest:",
         "retryShare": "Erneut teilen"
-      }
+      },
+      "nothingSet": "Auf diesem Tab ist nichts festgelegt."
     }
   },
   "auth": {
@@ -11905,7 +11904,8 @@
           "queuedPlaceholder": "Pfeil nach oben drücken, um Nachrichten in der Warteschlange zu bearbeiten",
           "searchPlaceholder": "Verbundene Quellen durchsuchen",
           "speakingPlaceholder": "{appName} spricht...",
-          "readOnlyPlaceholder": "Schreibgeschützt"
+          "readOnlyPlaceholder": "Schreibgeschützt",
+          "agentPlaceholder": "Fragen Sie etwas, oder wählen Sie mit @ einen Agenten"
         },
         "sendButton": {
           "processingFilesTooltip": "Warten, bis die angehängten Dateien verarbeitet sind",

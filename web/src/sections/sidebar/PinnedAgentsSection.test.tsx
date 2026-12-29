@@ -12,7 +12,6 @@ import type { MinimalAgent } from "@/lib/agents/types";
 import { agents } from "@/lib/dev/catalogExamples";
 import PinnedAgentsSection, {
   inOrder,
-  needsTurningOn,
   pinsAfterDrag,
 } from "@/sections/sidebar/PinnedAgentsSection";
 
@@ -33,33 +32,19 @@ const [assistant, first, second, current] = [
 ];
 
 let mockPinned: MinimalAgent[] = [];
-let mockActive: MinimalAgent | undefined;
+let mockHighlighted: number | null = null;
 const mockUpdatePins = jest.fn();
 const mockTogglePin = jest.fn();
 const mockLinkClick = jest.fn();
-const mockOff = new Set<number>();
-
-const mockSetEnabled = jest.fn(
-  async (_id: number, _enabled: boolean) => undefined
-);
 
 jest.mock("@opal/layouts", () => ({
   ...jest.requireActual("@opal/layouts"),
   toast: { error: jest.fn() },
 }));
 
-jest.mock("@/lib/agents/svc", () => ({
-  setAgentEnabled: (id: number, enabled: boolean) =>
-    mockSetEnabled(id, enabled),
-}));
-
 jest.mock("@/lib/agents/hooks", () => ({
   resetNewChatChip: jest.fn(),
-  useActiveAgent: () => mockActive,
-  useAgentStates: () => ({
-    stateOf: (id: number) => ({ persona_id: id, active: !mockOff.has(id) }),
-    refresh: jest.fn(async () => undefined),
-  }),
+  useHighlightedPinnedAgentId: () => mockHighlighted,
   usePinnedAgents: () => ({
     pinnedAgents: mockPinned,
     updatePinnedAgents: mockUpdatePins,
@@ -82,9 +67,9 @@ jest.mock("@/lib/navigation/hooks", () => ({
   }),
 }));
 
-function rowNames(pinned: MinimalAgent[], active?: MinimalAgent) {
+function rowNames(pinned: MinimalAgent[], highlighted: number | null = null) {
   mockPinned = pinned;
-  mockActive = active;
+  mockHighlighted = highlighted;
   render(
     <SidebarStateProvider>
       <PinnedAgentsSection sensors={[]} />
@@ -96,27 +81,12 @@ function rowNames(pinned: MinimalAgent[], active?: MinimalAgent) {
 }
 
 test.each([
-  [
-    "hides the Assistant",
-    [assistant, first, second],
-    undefined,
-    ["First", "Second"],
-  ],
-  [
-    "adds an unpinned current agent last",
-    [second, first],
-    current,
-    ["Second", "First", "Current"],
-  ],
-  [
-    "keeps a pinned current agent in place",
-    [first, second],
-    first,
-    ["First", "Second"],
-  ],
-  ["shows nothing with no pins", [], assistant, []],
-])("%s", (_, pinned, active, names) => {
-  expect(rowNames(pinned, active)).toEqual(
+  ["hides the Assistant", [assistant, first, second], ["First", "Second"]],
+  // The chat's title names an agent in use that is not pinned.
+  ["shows only pins, in their order", [second, first], ["Second", "First"]],
+  ["shows nothing with no pins", [], []],
+])("%s", (_, pinned, names) => {
+  expect(rowNames(pinned)).toEqual(
     names.map((name) => expect.stringContaining(name))
   );
   expect(screen.queryByTestId("AppSidebar/pinned-agents") !== null).toBe(
@@ -161,39 +131,22 @@ test("a failed unpin shows an error", async () => {
   expect(mockTogglePin).toHaveBeenCalledWith(first, false);
 });
 
-test("a click on the current agent's row opens it and does not pin it", () => {
-  mockOff.clear();
-  mockOff.add(current.id);
-  mockSetEnabled.mockClear();
-  mockTogglePin.mockReset().mockResolvedValue(undefined);
-  rowNames([first], current);
-
-  fireEvent.click(screen.getByRole("link", { name: "Current" }));
-
-  expect(mockLinkClick).toHaveBeenCalled();
-  expect(mockTogglePin).not.toHaveBeenCalled();
-  expect(mockSetEnabled).not.toHaveBeenCalled();
-  mockOff.clear();
+test("only the highlighted agent's row is selected", () => {
+  rowNames([first, second], second.id);
+  const selected = screen
+    .getAllByRole("link")
+    .filter((link) => link.getAttribute("aria-current") === "true")
+    .map((link) => link.closest('[data-testid="PinnedAgentRow"]')?.textContent);
+  expect(selected).toEqual([expect.stringContaining("Second")]);
 });
 
-test("a pinned current agent can be unpinned; its temporary row cannot", () => {
-  const unpinButtons = () =>
+test("every row is a pin, with its unpin button", () => {
+  rowNames([first, second], first.id);
+  expect(
     screen
       .queryAllByRole("button")
-      .filter((element) => element.tagName === "BUTTON");
-  rowNames([first], first);
-  expect(unpinButtons()).toHaveLength(1);
-
-  cleanup();
-  rowNames([first], current);
-  // Only First's row is a pin.
-  expect(unpinButtons()).toHaveLength(1);
-});
-
-test("a pin turns its agent on unless the agent is known to be on", () => {
-  expect(needsTurningOn(undefined)).toBe(true);
-  expect(needsTurningOn({ active: false })).toBe(true);
-  expect(needsTurningOn({ active: true })).toBe(false);
+      .filter((element) => element.tagName === "BUTTON")
+  ).toHaveLength(2);
 });
 
 test("drag writes run in the order the drags were made", async () => {

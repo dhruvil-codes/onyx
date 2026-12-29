@@ -336,6 +336,11 @@ export function ToolsFields({ tools }: { tools: BuiltInTools }) {
         title={t("editor.actions.webSearch.title")}
         description={t("editor.actions.webSearch.description")}
         disabled={!tools.webSearch}
+        disabledTooltip={
+          tools.webSearch
+            ? undefined
+            : t("editor.actions.webSearch.unavailable.tooltip")
+        }
       >
         <InputSwitchField name="web_search" />
       </InputHorizontal>
@@ -344,6 +349,11 @@ export function ToolsFields({ tools }: { tools: BuiltInTools }) {
         title={t("editor.actions.openUrl.title")}
         description={t("editor.actions.openUrl.description")}
         disabled={!tools.openUrl}
+        disabledTooltip={
+          tools.openUrl
+            ? undefined
+            : t("editor.actions.openUrl.unavailable.tooltip")
+        }
       >
         <InputSwitchField name="open_url" />
       </InputHorizontal>

@@ -41,7 +41,7 @@ function compareAgentOrder(a: Agent, b: Agent): number {
  * a filtered subset, and untouched agents may have stale or null priorities,
  * so the whole list is renumbered.
  */
-export function buildDisplayPriorityMap(
+function buildDisplayPriorityMap(
   allAgents: readonly Agent[],
   reorderedVisibleIds: string[]
 ): Record<string, number> {

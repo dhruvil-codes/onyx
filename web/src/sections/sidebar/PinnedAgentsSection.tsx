@@ -23,11 +23,9 @@ import { SidebarLoader } from "@opal/loaders";
 import useOnMount from "@/hooks/useOnMount";
 import {
   resetNewChatChip,
-  useActiveAgent,
-  useAgentStates,
+  useHighlightedPinnedAgentId,
   usePinnedAgents,
 } from "@/lib/agents/hooks";
-import { setAgentEnabled } from "@/lib/agents/svc";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useAppPosition } from "@/lib/navigation/hooks";
@@ -36,9 +34,6 @@ import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 
 interface PinnedAgentRowProps {
   agent: MinimalAgent;
-  /** False for the current agent's row, which shows while its chat is open
-   * and is not a pin. */
-  pinned: boolean;
   selected: boolean;
   canWritePins: boolean;
   unpin: (agent: MinimalAgent) => void;
@@ -46,7 +41,6 @@ interface PinnedAgentRowProps {
 
 function PinnedAgentRow({
   agent,
-  pinned,
   selected,
   canWritePins,
   unpin,
@@ -80,19 +74,16 @@ function PinnedAgentRow({
           }}
           selected={selected}
           rightChildren={
-            // Only Pin or a drag pins; the current agent's row is not a pin.
-            pinned && (
-              <Hoverable.Item group="PinnedAgentRow/unpin">
-                <Button
-                  icon={SvgX}
-                  prominence="internal"
-                  size="sm"
-                  disabled={!canWritePins || isFixtureId(agent.id)}
-                  onClick={noProp(() => unpin(agent))}
-                  tooltip={t("agentButton.unpin.tooltip")}
-                />
-              </Hoverable.Item>
-            )
+            <Hoverable.Item group="PinnedAgentRow/unpin">
+              <Button
+                icon={SvgX}
+                prominence="internal"
+                size="sm"
+                disabled={!canWritePins || isFixtureId(agent.id)}
+                onClick={noProp(() => unpin(agent))}
+                tooltip={t("agentButton.unpin.tooltip")}
+              />
+            </Hoverable.Item>
           }
         >
           {agent.name}
@@ -104,14 +95,6 @@ function PinnedAgentRow({
 
 interface PinnedAgentsSectionProps {
   sensors: SensorDescriptor<SensorOptions>[];
-}
-
-/** Whether a pin must turn the agent on first: when it is off, and while
- * its state loads or after that load failed, as it may be off. */
-export function needsTurningOn(
-  state: { active: boolean } | undefined
-): boolean {
-  return state?.active !== true;
 }
 
 /** Runs `task` after the tasks queued on `queue` before it, so the tasks
@@ -126,8 +109,8 @@ export function inOrder(
 }
 
 /** The pins of a drag, in its order, from the pins as they are now: a pin
- * removed while the drag's agent was being turned on stays removed, and one
- * added meanwhile stays, last. */
+ * removed while an earlier drag wrote stays removed, and one added
+ * meanwhile stays, last. */
 export function pinsAfterDrag(
   dragged: readonly MinimalAgent[],
   current: readonly MinimalAgent[],
@@ -141,14 +124,14 @@ export function pinsAfterDrag(
   return [...kept, ...current.filter((agent) => !keptIds.has(agent.id))];
 }
 
-/** The pinned agents, then the current agent when it is not pinned. The
- * Assistant (id 0) never shows. */
+/** The pinned agents. An agent in use that is not pinned has no row: the
+ * chat's title names it, and only Pin pins. The Assistant (id 0) never
+ * shows. */
 export default function PinnedAgentsSection({
   sensors,
 }: PinnedAgentsSectionProps) {
   const t = useTranslations();
-  const activeAgent = useActiveAgent();
-  const appPosition = useAppPosition();
+  const highlighted = useHighlightedPinnedAgentId();
   const {
     pinnedAgents,
     togglePinnedAgent,
@@ -166,54 +149,26 @@ export default function PinnedAgentsSection({
   }, [pinnedAgents]);
   const pinFailed = () => toast.error(t("agents.card.pinFailed.message"));
 
-  const { stateOf, refresh: refreshStates } = useAgentStates();
-  // The pin list does not turn on an agent the user disabled, so a pin made
-  // here adds it first, as the agent's own Pin does. A reorder of agents that
-  // are pinned already never turns one on.
-  async function addIfOff(agent: MinimalAgent) {
-    if (!needsTurningOn(stateOf(agent.id))) return;
-    await setAgentEnabled(agent.id, true);
-    await refreshStates();
-  }
-
   // The hook queues the writes of every caller in order.
   function unpin(agent: MinimalAgent) {
     togglePinnedAgent(agent, false).catch(pinFailed);
   }
 
-  const isPinned = (id: number) => pinnedAgents.some((a) => a.id === id);
-  const unpinnedCurrent =
-    activeAgent && !isPinned(activeAgent.id) ? activeAgent : undefined;
-  const visibleAgents = [
-    ...pinnedAgents,
-    ...(unpinnedCurrent ? [unpinnedCurrent] : []),
-  ].filter((agent) => agent.id !== 0);
+  const visibleAgents = pinnedAgents.filter((agent) => agent.id !== 0);
   const ids = visibleAgents.map((agent) => agent.id);
-
-  const highlightable =
-    appPosition.isAgent() ||
-    appPosition.isNewSession() ||
-    appPosition.isChat() ||
-    appPosition.isSharedChat();
 
   function handleDragEnd({ active, over }: DragEndEvent) {
     const from = ids.indexOf(Number(active.id));
     const to = over ? ids.indexOf(Number(over.id)) : -1;
     if (from === -1 || to === -1 || from === to) return;
-    // Dragging the unpinned current agent pins it; other drags only reorder.
-    const newPins = arrayMove(visibleAgents, from, to).filter(
-      (agent) => agent !== unpinnedCurrent || agent.id === active.id
-    );
-    const pinsCurrent =
-      unpinnedCurrent !== undefined && unpinnedCurrent.id === active.id;
-    // Drags write one at a time, in order, so a drag that waits to turn its
-    // agent on cannot write after a newer reorder.
-    void inOrder(drags, async () => {
-      if (pinsCurrent) await addIfOff(unpinnedCurrent);
-      await updatePinnedAgents(
+    const newPins = arrayMove(visibleAgents, from, to);
+    // Drags write one at a time, in order, so an older reorder cannot write
+    // after a newer one.
+    void inOrder(drags, () =>
+      updatePinnedAgents(
         pinsAfterDrag(newPins, latestPins.current, Number(active.id))
-      );
-    }).catch(pinFailed);
+      )
+    ).catch(pinFailed);
   }
 
   if (!isLoading && visibleAgents.length === 0) return null;
@@ -254,8 +209,7 @@ export default function PinnedAgentsSection({
                 <PinnedAgentRow
                   key={agent.id}
                   agent={agent}
-                  pinned={agent !== unpinnedCurrent}
-                  selected={highlightable && activeAgent?.id === agent.id}
+                  selected={highlighted === agent.id}
                   canWritePins={canWritePins}
                   unpin={unpin}
                 />

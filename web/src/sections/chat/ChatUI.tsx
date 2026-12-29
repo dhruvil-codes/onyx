@@ -21,7 +21,10 @@ import type { MinimalAgent } from "@/lib/agents/types";
 import AnswerAgentLabel, {
   withLoadableImage,
 } from "@/sections/chat/AnswerAgentLabel";
-import { namesOtherAgents } from "@/lib/timeline/chat/renderers/agent/mentionAnswers";
+import {
+  chatNeedsAgentLabels,
+  namesOtherAgents,
+} from "@/lib/timeline/chat/renderers/agent/mentionAnswers";
 import { LlmManager } from "@/lib/hooks";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import MultiModelResponseView from "@/lib/timeline/chat/message/MultiModelResponseView";
@@ -341,6 +344,7 @@ const ChatUI = React.memo(function ChatUI({
   // The latest answer shows its actions without hover: the last row, or
   // every response of a multi-model turn after the last question.
   const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
+  const agentLabels = chatNeedsAgentLabels(messages, activeAgent.id);
 
   const renderRow = (
     message: Message,
@@ -405,7 +409,7 @@ const ChatUI = React.memo(function ChatUI({
             />
           </div>
 
-          {multiModelResponses && (
+          {multiModelResponses && agentLabels && (
             <div className={cn("w-full self-center -mbe-6", msgWidth)}>
               <AnswerAgentLabel agent={answeringAgent} />
             </div>
@@ -505,9 +509,10 @@ const ChatUI = React.memo(function ChatUI({
         <React.Fragment key={replaying ? replay.run : messageReactComponentKey}>
           {/* An answer that opens with named agents' answers labels each
               part itself. */}
-          {!namesOtherAgents(parentMessage?.mentions, answeringAgent.id) && (
-            <AnswerAgentLabel agent={answeringAgent} />
-          )}
+          {agentLabels &&
+            !namesOtherAgents(parentMessage?.mentions, answeringAgent.id) && (
+              <AnswerAgentLabel agent={answeringAgent} />
+            )}
           {(message.type !== "error" || message.packets.length > 0) && (
             <AgentMessage
               activeWait={isLatest ? (activeWait ?? undefined) : undefined}

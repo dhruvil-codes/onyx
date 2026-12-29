@@ -160,8 +160,9 @@ test("the sidebar, the greeting and the chip show one current agent", () => {
 
   act(() => mockGo(`/app?agentId=${unpinned.id}`));
   expect(shown()).toEqual({
-    // The current agent shows as an unpinned row.
-    highlighted: [unpinned.name],
+    // An agent that is not pinned has no row: New Session stands for the
+    // new chat, and the greeting names the agent.
+    highlighted: [],
     greeting: unpinned.name,
     chip: unpinned.name,
   });

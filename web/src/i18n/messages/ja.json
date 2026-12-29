@@ -10628,12 +10628,18 @@
         },
         "openUrl": {
           "description": "ウェブURLからコンテンツを取得して読み取ります。",
-          "title": "URLを開く"
+          "title": "URLを開く",
+          "unavailable": {
+            "tooltip": "管理者がこの組織でこのツールをオフにしています。"
+          }
         },
         "title": "アクション",
         "webSearch": {
           "description": "リアルタイムの情報と最新の結果をウェブで検索します。",
-          "title": "ウェブ検索"
+          "title": "ウェブ検索",
+          "unavailable": {
+            "tooltip": "Web 検索には接続済みの検索エンジンが必要です。権限がある場合は、管理パネル > Web 検索 で接続するか、管理者に依頼してください。"
+          }
         }
       },
       "advanced": {
@@ -10982,9 +10988,6 @@
         }
       },
       "viewer": {
-        "actions": {
-          "title": "アクションとツール"
-        },
         "conversationStarters": {
           "title": "会話のきっかけ"
         },
@@ -11008,7 +11011,6 @@
         },
         "links": {
           "chat": "チャット",
-          "copyLink": "リンクをコピー",
           "copyAgentId": "エージェント ID をコピー"
         }
       }
@@ -11026,14 +11028,12 @@
     "page": {
       "loadFailed": "このエージェントを読み込めませんでした。",
       "owner": "所有者",
-      "none": "なし",
       "files": "{count, plural, other {アップロードしたファイル # 件}}",
       "unusable": {
         "label": "利用できません",
         "value": "{names}。このエージェントとのチャットはこれらなしで動作します。"
       },
       "agentId": "エージェント ID",
-      "link": "チャットリンク",
       "avatar": {
         "change": "アバターを変更",
         "saveFailed": "アバターを保存できませんでした。もう一度お試しください。"
@@ -11059,9 +11059,7 @@
         "invalid": "マークされたフィールドを修正してから保存してください。"
       },
       "on": "オン",
-      "off": "オフ",
       "knowledge": {
-        "search": "ナレッジ検索",
         "documentSets": "ドキュメントセット",
         "sources": "フォルダーとスペース",
         "documents": "ドキュメント",
@@ -11079,7 +11077,8 @@
         "description": "エージェントに名前と指示を付けます。ナレッジ、ツール、設定はその後エージェントのページで設定します。",
         "overridesLeftOut": "下書きの一部のツール引数の上書きが無効だったため、それらを除いてエージェントを作成しました。設定タブで再度設定してください:",
         "retryShare": "もう一度共有"
-      }
+      },
+      "nothingSet": "このタブには設定がありません。"
     }
   },
   "auth": {
@@ -11905,7 +11904,8 @@
           "queuedPlaceholder": "上キーを押すとキュー内のメッセージを編集できます",
           "searchPlaceholder": "接続済みのソースを検索",
           "speakingPlaceholder": "{appName} が話しています...",
-          "readOnlyPlaceholder": "読み取り専用"
+          "readOnlyPlaceholder": "読み取り専用",
+          "agentPlaceholder": "何でも質問できます。@ でエージェントを選べます"
         },
         "sendButton": {
           "processingFilesTooltip": "添付ファイルの処理が完了するのを待っています",

@@ -161,7 +161,8 @@ function EntryPickerPopover({
       <Popover.Content
         side="top"
         align="start"
-        width={70}
+        // Wide enough for an agent's or skill's whole name on one line.
+        width={90}
         onOpenAutoFocus={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => e.preventDefault()}
         data-testid="skill-picker-popover"
@@ -338,7 +339,6 @@ function EntryRow({
         presentational
         icon={icon}
         title={title}
-        titleMaxLines={1}
         state={selected ? "selected" : "empty"}
         selectVariant="select-heavy"
         description={description ?? undefined}

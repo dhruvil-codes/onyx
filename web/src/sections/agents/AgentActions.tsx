@@ -188,6 +188,8 @@ export function AgentRowControl({
           <MoreMenu
             label={catalogCopy("state.menuLabel", { name: agent.name })}
             items={items}
+            // Each item on one line, also in longer languages.
+            width={60}
           />
         }
       />

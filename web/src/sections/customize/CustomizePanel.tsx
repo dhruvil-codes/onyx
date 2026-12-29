@@ -111,9 +111,16 @@ export interface DetailHeader {
   /** The rightmost button: the toggle of a detail page, or the action of a
    * list page. */
   primary?: HeaderPrimaryAction;
-  /** Try in chat: opens a chat with the item picked. Alone it is a labeled
-   * button; beside any other button it goes in More. */
-  tryInChat?: { onClick: () => void };
+  /** Try in chat: opens a chat with the item picked. Alone, or with
+   * `shown`, it is a labeled button; otherwise it goes in More. */
+  tryInChat?: {
+    onClick: () => void;
+    /** @default "Try in chat" */
+    label?: string;
+    /** The main action of the page: the rightmost button, beside the
+     * others, and the toggle before it is a plain secondary. */
+    shown?: boolean;
+  };
 }
 
 type CustomizePanelProps<T extends string> = (
@@ -214,14 +221,18 @@ export default function CustomizePanel<T extends string = string>({
   const primary = header?.primary;
   const tryInChat = header?.tryInChat;
   const overflowItems = header?.overflow?.items ?? [];
-  // Try in chat is a button of its own only when nothing else is one.
+  const tryInChatLabel = tryInChat?.label ?? headerCopy("tryInChat");
+  // Try in chat is a button of its own when it is the main action, or when
+  // nothing else is one.
+  const tryInChatShown = !!tryInChat?.shown;
   const tryInChatAlone =
     !!tryInChat &&
-    !header?.edit &&
-    !header?.remove &&
-    !header?.secondary &&
-    !primary &&
-    overflowItems.length === 0;
+    (tryInChatShown ||
+      (!header?.edit &&
+        !header?.remove &&
+        !header?.secondary &&
+        !primary &&
+        overflowItems.length === 0));
   const moreItems: DropdownMenuItem[] =
     tryInChat && !tryInChatAlone
       ? [
@@ -230,7 +241,7 @@ export default function CustomizePanel<T extends string = string>({
             kind: "action",
             id: "try-in-chat",
             icon: SvgBubbleText,
-            title: headerCopy("tryInChat"),
+            title: tryInChatLabel,
             onSelect: tryInChat.onClick,
           },
         ]
@@ -272,14 +283,20 @@ export default function CustomizePanel<T extends string = string>({
         {header.secondary.label}
       </Button>
     ),
-    primary && <HeaderPrimaryButton key="primary" action={primary} />,
+    primary && (
+      <HeaderPrimaryButton
+        key="primary"
+        action={primary}
+        secondary={tryInChatShown}
+      />
+    ),
     tryInChatAlone && (
       <Button
         key="tryInChat"
-        prominence="secondary"
+        prominence={tryInChatShown ? "primary" : "secondary"}
         onClick={tryInChat.onClick}
       >
-        {headerCopy("tryInChat")}
+        {tryInChatLabel}
       </Button>
     ),
     moreItems.length > 0 && (

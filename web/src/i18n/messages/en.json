@@ -10601,7 +10601,7 @@
   "agents": {
     "card": {
       "edit": {
-        "tooltip": "Edit Agent"
+        "tooltip": "Edit agent"
       },
       "pin": {
         "tooltip": "Pin to Sidebar"
@@ -10628,12 +10628,18 @@
         },
         "openUrl": {
           "description": "Fetch and read content from web URLs.",
-          "title": "Open URL"
+          "title": "Open URL",
+          "unavailable": {
+            "tooltip": "An admin turned this tool off for your organization."
+          }
         },
         "title": "Actions",
         "webSearch": {
           "description": "Search the web for real-time information and up-to-date results.",
-          "title": "Web Search"
+          "title": "Web Search",
+          "unavailable": {
+            "tooltip": "Web search requires a connected search engine. If you have access, connect one under Admin Panel > Web Search, or ask an admin."
+          }
         }
       },
       "advanced": {
@@ -10733,7 +10739,7 @@
         "create": {
           "label": "Create"
         },
-        "createTitle": "Create Agent",
+        "createTitle": "Create agent",
         "editTitle": "Edit Agent",
         "save": {
           "label": "Save"
@@ -10982,9 +10988,6 @@
         }
       },
       "viewer": {
-        "actions": {
-          "title": "Actions & Tools"
-        },
         "conversationStarters": {
           "title": "Conversation Starters"
         },
@@ -11008,7 +11011,6 @@
         },
         "links": {
           "chat": "Chat",
-          "copyLink": "Copy link",
           "copyAgentId": "Copy agent ID"
         }
       }
@@ -11026,14 +11028,12 @@
     "page": {
       "loadFailed": "Could not load this agent.",
       "owner": "Owner",
-      "none": "None",
       "files": "{count, plural, one {# uploaded file} other {# uploaded files}}",
       "unusable": {
         "label": "Not Available to You",
         "value": "{names}. A chat with this agent runs without them."
       },
       "agentId": "Agent ID",
-      "link": "Chat link",
       "avatar": {
         "change": "Change avatar",
         "saveFailed": "Couldn't save the avatar. Try again."
@@ -11059,9 +11059,7 @@
         "invalid": "Fix the marked fields, then save."
       },
       "on": "On",
-      "off": "Off",
       "knowledge": {
-        "search": "Knowledge Search",
         "documentSets": "Document Sets",
         "sources": "Folders and Spaces",
         "documents": "Documents",
@@ -11079,7 +11077,8 @@
         "description": "Give the agent a name and instructions. Its page then sets its knowledge, tools and settings.",
         "overridesLeftOut": "Some tool argument overrides of the draft were not valid, so the agent was created without them. Set them again on the Settings tab:",
         "retryShare": "Share again"
-      }
+      },
+      "nothingSet": "Nothing is set on this tab."
     }
   },
   "auth": {
@@ -11905,7 +11904,8 @@
           "queuedPlaceholder": "Press up to edit queued messages",
           "searchPlaceholder": "Search connected sources",
           "speakingPlaceholder": "{appName} is speaking...",
-          "readOnlyPlaceholder": "Read-only"
+          "readOnlyPlaceholder": "Read-only",
+          "agentPlaceholder": "Ask anything, or @ an agent"
         },
         "sendButton": {
           "processingFilesTooltip": "Waiting for attached file(s) to finish processing",

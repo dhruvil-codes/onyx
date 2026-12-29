@@ -63,10 +63,12 @@ import {
   agentMentionFits,
   filterMentionEntries,
   MENTION_TRIGGER,
+  mentionAgents,
   mentionKey,
   placeMentions,
   trimComposedMessage,
 } from "@/lib/chat/mentions";
+import { checkUserOwnsAgent } from "@/lib/agents/utils";
 import { useActiveProject } from "@/lib/projects/hooks";
 import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -526,6 +528,21 @@ const AppInputBar = React.memo(function AppInputBar({
   const containerRef = useRef<HTMLDivElement>(null);
   // At the agent limit, the `@` menu offers no agent and stays closed. It
   // leaves out the chat's own agent and each agent the text names already.
+  const { stateOf, isLoading: statesLoading, error: statesError } = agentStates;
+  const pinnedIds = user?.preferences?.pinned_assistants;
+  const menuAgents = useMemo(
+    () =>
+      mentionAgents(agents, {
+        pinnedIds: pinnedIds ?? [],
+        canAdd:
+          statesLoading || statesError
+            ? undefined
+            : (agentId) => stateOf(agentId) !== undefined,
+        addedOrOwn: (agent) =>
+          !!stateOf(agent.id)?.active || checkUserOwnsAgent(user, agent),
+      }),
+    [agents, pinnedIds, statesLoading, statesError, stateOf, user]
+  );
   const agentEntries = useMemo((): PickerSections => {
     const named = new Set(
       mentions.flatMap((mention) =>
@@ -536,7 +553,7 @@ const AppInputBar = React.memo(function AppInputBar({
     const chatAgentId = shownChipAgent?.id ?? sessionAgent?.id;
     const offered =
       agentTilesOffered && agentMentionFits(mentions)
-        ? agents.filter(
+        ? menuAgents.filter(
             (agent) =>
               agent.id !== DEFAULT_AGENT_ID &&
               agent.id !== chatAgentId &&
@@ -551,7 +568,7 @@ const AppInputBar = React.memo(function AppInputBar({
   }, [
     agentTilesOffered,
     mentions,
-    agents,
+    menuAgents,
     shownChipAgent?.id,
     sessionAgent?.id,
   ]);
@@ -611,7 +628,10 @@ const AppInputBar = React.memo(function AppInputBar({
             })
           : isSearchMode
             ? t("appInputBar.input.searchPlaceholder")
-            : t("appInputBar.input.placeholder");
+            : // New members learn of `@` where it offers an agent.
+              (agentEntries.agents?.length ?? 0) > 0
+              ? t("appInputBar.input.agentPlaceholder")
+              : t("appInputBar.input.placeholder");
 
   const chatSessionId = appPosition.chat();
   const projectIdForDraft = appPosition.project();

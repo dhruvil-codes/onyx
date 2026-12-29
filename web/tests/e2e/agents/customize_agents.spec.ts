@@ -40,9 +40,6 @@ test("Customize → Agents creates, lists, edits and shares an agent", async ({
     const chat = new ChatPage(page);
     await customize.copyAgentFact("Copy agent ID", agentId);
     await chat.expectClipboardText(String(agentId));
-    await customize.copyAgentFact("Copy link", agentId);
-    const origin = new URL(page.url()).origin;
-    await chat.expectClipboardText(`${origin}/app?agentId=${agentId}`);
     // The page has no API tab; an editor changes the avatar in its header.
     await customize.expectNoApiTab();
     const saved = page.waitForResponse(

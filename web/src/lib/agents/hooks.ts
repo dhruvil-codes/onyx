@@ -365,17 +365,24 @@ export function usePinnedAgents() {
         // The server drops pins the user cannot make; cache what it kept, so
         // a failed refresh shows neither the old pins nor a rejected one.
         const ids = await write;
-        if (ids === null) return;
+        // The account changed while the write ran: its pins are not the
+        // cached user's.
+        if (ids === null || pinWriterId !== writer) return;
         // Writing data clears a failed read of the user, such as an ended
         // session, and that hides the session-ended dialog.
         if (cache.get(SWR_KEYS.me)?.error === undefined) {
           await mutate<User | null>(
             SWR_KEYS.me,
             (current) =>
-              current && {
-                ...current,
-                preferences: { ...current.preferences, pinned_assistants: ids },
-              },
+              current && current.id === writer
+                ? {
+                    ...current,
+                    preferences: {
+                      ...current.preferences,
+                      pinned_assistants: ids,
+                    },
+                  }
+                : current,
             { revalidate: false }
           );
         }
@@ -654,6 +661,28 @@ export function useAgentLinkNotice(chip: {
 /** The current agent: a new chat's chip, else the session's. It answers the
  * next message. The new chat's greeting, the chat title, the starter prompts,
  * model, tools, `/` menu and the sidebar's highlight follow it. */
+/** The pinned agent whose row is the sidebar's one highlighted row: the
+ * agent of a new chat, of an agent's link or of a shared chat, when it is
+ * pinned. A chat highlights its own row in Recents instead, and a new chat
+ * with an agent that is not pinned highlights New Session. */
+export function useHighlightedPinnedAgentId(): number | null {
+  const activeAgent = useActiveAgent();
+  const appPosition = useAppPosition();
+  const { user } = useUser();
+  const queued = usePinWriteQueue((state) => state.queued);
+  const outsideChat =
+    appPosition.isAgent() ||
+    appPosition.isNewSession() ||
+    appPosition.isSharedChat();
+  if (!outsideChat || !activeAgent || activeAgent.id === DEFAULT_AGENT_ID)
+    return null;
+  const pinnedIds =
+    queued?.map((agent) => agent.id) ??
+    user?.preferences?.pinned_assistants ??
+    [];
+  return pinnedIds.includes(activeAgent.id) ? activeAgent.id : null;
+}
+
 export function useActiveAgent(): MinimalAgent | undefined {
   const sessionAgent = useSessionAgent();
   return useAgentChip().agent ?? sessionAgent;

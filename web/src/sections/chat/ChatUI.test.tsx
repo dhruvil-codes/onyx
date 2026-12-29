@@ -1525,6 +1525,29 @@ test("live DevChatTools still hides the latest footer while queued follow-up wor
   });
 });
 
+test("an answer by the chat's own agent has no label: the title names the agent", async () => {
+  const budget = { id: 9, name: "Budget Agent" };
+  useChatSessionStore.getState().updateSessionData("session", {
+    messageTree: new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2], latestChildNodeId: 2 }],
+      [
+        2,
+        {
+          ...savedAnswer(2, "Budget answer", "Test model", false),
+          agent: budget,
+        },
+      ],
+    ]),
+  });
+  render(
+    <ChatUI {...props} activeAgent={{ ...props.activeAgent, ...budget }} />
+  );
+  await act(async () => {});
+
+  expect(screen.getByText("Budget answer")).toBeVisible();
+  expect(screen.queryByTestId("answer-agent")).not.toBeInTheDocument();
+});
+
 test.each([false, true])(
   "an answer shows its saved agent when the viewer cannot load it (multi-model: %s)",
   async (multiModel) => {

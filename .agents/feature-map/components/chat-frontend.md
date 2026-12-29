@@ -62,10 +62,16 @@
   and for anonymous users.
 - **`@` names subagents, in a new chat and in an existing one.**
   A second `useEntryPicker` in `sections/input/AppInputBar.tsx`
-  (`AGENT_TRIGGER`) opens the agent list. A pick never changes the chat's
-  agent, greeting, starter prompts, model, title or sidebar highlight. A new
-  chat's agent comes only from an explicit choice: a pinned row, Chat on the
-  agent page or card, a starter, or `/app?agentId=N`. That choice is the new
+  (`AGENT_TRIGGER`) opens the agent list (`mentionAgents` in
+  `lib/chat/mentions.ts`): pinned agents, then added or own ones, then the
+  rest, each by name. It lists only agents the user can add, so an admin does
+  not see another user's private agent there (Admin → Agents still lists it);
+  access does not change. Where `@` offers an agent, the composer's
+  placeholder says so ("Ask anything, or @ an agent"). A pick never changes
+  the chat's agent, greeting, starter prompts, model, title or sidebar
+  highlight. A new chat's agent comes only from an explicit choice: a pinned
+  row, Chat on the agent page or card, a starter, or `/app?agentId=N`. That
+  choice is the new
   chat's agent chip (`useAgentChip`, key `new:<agentId>`); the composer shows
   no chip. The chip's agent, else the session's, is the one current agent
   (`useActiveAgent`): the new chat's greeting, starter prompts and model
@@ -109,10 +115,13 @@
   with the agent. Under the greeting,
   `app/app/components/AgentDescription.tsx` shows the agent's description and
   its integrations as logo tags, from the composer's
-  `useAgentChatIntegrations` list. An answer of a custom chat agent shows its
-  name and avatar (`sections/chat/AnswerAgentLabel.tsx`); Onyx answers show no
-  label, except before the chat agent's own output after named agents'
-  answers, also after input that the user sent below them.
+  `useAgentChatIntegrations` list. An answer shows its agent's name and
+  avatar (`sections/chat/AnswerAgentLabel.tsx`) only in a chat that needs it:
+  a question names another agent, or an answer comes from another agent
+  (`chatNeedsAgentLabels` in `lib/timeline/chat/renderers/agent/mentionAnswers.ts`).
+  A chat that only its own agent answers names it in the title only. Onyx
+  answers show no label, except before the chat agent's own output after named
+  agents' answers, also after input that the user sent below them.
   A message that names agents, sent during a response, waits in the queue for
   its own turn. Pages outside chat (the extension's new tab) offer no agents.
   Refusals map by error code (`lib/chat/mentions.ts:agentRejection`).
@@ -1851,15 +1860,17 @@ sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
 and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
 
 The Chat sidebar starts with Pinned Agents
-(`web/src/sections/sidebar/PinnedAgentsSection.tsx`): the user's pins, then the
-current agent when it is not pinned (never the Assistant, id 0), a temporary
-row while its chat is open. A row links to `/app?agentId=…` and starts its new
-chat again (no `@` choice stays); it does not pin. Only Pin and a drag pin,
-and each pinned row has an unpin control. The highlighted row is the current
-agent (`useActiveAgent`), the agent of the greeting and the chip; dragging
-reorders the pins through `usePinnedAgents().updatePinnedAgents` in its own
-`DndContext` (dragging the temporary row pins it), and a refused write shows a
-toast. With no pins and no current agent the section is hidden.
+(`web/src/sections/sidebar/PinnedAgentsSection.tsx`): the user's pins only
+(never the Assistant, id 0). An agent in use that is not pinned has no row;
+the chat's title or the greeting names it. A row links to `/app?agentId=…`
+and starts its new chat again (no `@` choice stays); it does not pin. Only
+Pin pins, and each row has an unpin control. One sidebar row is highlighted
+(`useHighlightedPinnedAgentId` in `lib/agents/hooks.ts`): in a new chat, on an
+agent's link or in a shared chat, the current agent's row when it is pinned,
+else New Session; in a chat, the chat's row in Recents. Dragging reorders
+the pins through `usePinnedAgents().updatePinnedAgents` in its own
+`DndContext`, and a refused write shows a toast. With no pins the section is
+hidden.
 
 Each section (pinned agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;

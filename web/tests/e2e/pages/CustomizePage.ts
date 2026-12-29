@@ -299,19 +299,17 @@ export class CustomizePage {
       .click();
   }
 
-  /** Try in chat, in the "…" menu of the agent's page. */
+  /** Chat, in the "…" menu of an editor's agent page. */
   async chatWithAgent(): Promise<void> {
     await this.page.getByRole("button", { name: /^More actions for / }).click();
-    await this.page.getByRole("menuitem", { name: "Try in chat" }).click();
+    await this.page
+      .getByRole("menuitem", { name: "Chat", exact: true })
+      .click();
   }
 
   /** A fact's copy button shows while the pointer is on the fact's value. */
-  async copyAgentFact(
-    action: "Copy link" | "Copy agent ID",
-    agentId: number
-  ): Promise<void> {
-    const value =
-      action === "Copy link" ? `/app?agentId=${agentId}` : String(agentId);
+  async copyAgentFact(action: "Copy agent ID", agentId: number): Promise<void> {
+    const value = String(agentId);
     await this.page.getByText(value, { exact: true }).hover();
     await this.page.getByRole("button", { name: action, exact: true }).click();
   }
