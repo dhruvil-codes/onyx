@@ -503,7 +503,12 @@ termination grace period is much shorter, so it ends running turns first
     step metadata says so (`ChatMessageMetadata.ends_quietly`), and a step
     that then ends with no answer sends `QuietEnd`
     (`chat/renderer.py:MessageRenderer.complete`, also on replay): the web
-    shows nothing of the root. Later history turns each answer back into an answer of its agent
+    shows nothing of the root. In the turn, the root's copy of the question
+    reads each `@` name of an agent that answered as a note that the agent
+    got the message (`MENTION_ANSWERED_MARK`, name capped and with no
+    bracket), and `send_message` to that agent answers that it already
+    answered. On old small models (GPT-4o mini) the chat's agent can still
+    repeat a named agent's answer. Later history turns each answer back into an answer of its agent
     (`chat/agent_mentions.py:expand_mention_answers`), so every agent reads it
     once. The saved response text holds the answers under the agents' names
     before the root's own text (`with_mention_answers`): search, exports,

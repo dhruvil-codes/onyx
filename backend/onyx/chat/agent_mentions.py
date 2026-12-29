@@ -7,6 +7,7 @@ from collections.abc import Callable, Mapping, Sequence
 from sqlalchemy.orm import Session
 
 from onyx.chat.citation_processor import remove_citation_markers
+from onyx.chat.delegation import MAX_DELEGATED_NAME_CHARS, capped_text
 from onyx.chat.mention_models import (
     MAX_AGENT_MENTIONS,
     AgentMention,
@@ -197,6 +198,15 @@ def expand_mention_answers(
     return answers, rest
 
 
+def _marked_name(name: str) -> str:
+    """An agent's name, which its creator wrote, inside the root's note:
+    on one line and capped as the delegated agents' names are, and with no
+    bracket that could end the note early."""
+    return (
+        capped_text(name, MAX_DELEGATED_NAME_CHARS).replace("[", "(").replace("]", ")")
+    )
+
+
 def mention_results_as_input(
     messages: Sequence[Message], *, token_counter: Callable[[str], int]
 ) -> list[Message]:
@@ -250,7 +260,7 @@ def mention_results_as_input(
             # A longer name first, so a shorter one cannot take part of it.
             for name in sorted(answered, key=len, reverse=True):
                 content = content.replace(
-                    f"@{name}", MENTION_ANSWERED_MARK.format(name=name)
+                    f"@{name}", MENTION_ANSWERED_MARK.format(name=_marked_name(name))
                 )
             if content != question.content:
                 assembled[question_index] = question.model_copy(
