@@ -94,3 +94,20 @@ def test_an_agents_counts_take_each_answers_own_agent(
 
     assert _counts(db_session, chat_agent) == chat_counts
     assert _counts(db_session, picked_agent) == picked_counts
+
+
+def test_a_start_with_no_offset_reads_as_utc(db_session: Session) -> None:
+    """The analytics routes take `start` with no offset; it reads as UTC."""
+    owner = create_test_user(db_session, "analytics_counts_owner")
+    asker = _asker(db_session, "naive_asker")
+    agent = create_test_persona(db_session, owner)
+    chat = create_chat_session(db_session, "chat", asker.id, agent.id)
+    _answer(db_session, chat.id, None)
+    db_session.commit()
+
+    now = datetime.datetime.now(tz=datetime.timezone.utc).replace(tzinfo=None)
+    naive_start = now - datetime.timedelta(days=1)
+    naive_end = now + datetime.timedelta(minutes=1)
+    assert fetch_assistant_message_analytics(
+        db_session, agent.id, naive_start, naive_end
+    ) == [(1, now.date())]

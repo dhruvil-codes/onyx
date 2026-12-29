@@ -194,8 +194,11 @@ def _agent_answers(
     agent than the chat's (older answers have none: the chat's agent).
     chat_message has no index on its agent or send time, so an ID bound keeps
     the read to the range."""
+    # The API takes a date with no offset as UTC, as PostgreSQL compares it;
+    # the ID bound compares in Python, which needs an offset.
+    aware_start = start if start.tzinfo else start.replace(tzinfo=datetime.timezone.utc)
     return (
-        ChatMessage.id >= message_id_at(db_session, start),
+        ChatMessage.id >= message_id_at(db_session, aware_start),
         func.coalesce(ChatMessage.persona_id, ChatSession.persona_id) == agent_id,
         ChatMessage.time_sent >= start,
         ChatMessage.time_sent <= end,
