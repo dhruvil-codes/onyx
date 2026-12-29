@@ -853,9 +853,9 @@ class GateAddon:
         except ValueError:
             session, command, secret = None, None, ""
 
-        # Only a chat's tag names a command; the agent of a registered
-        # command picks the integrations. Any other tag matches as a request
-        # of no chat, which `_resolve_gated_session` then refuses.
+        # The agent of a registered command picks the integrations. A tag that
+        # does not verify matches each integration on the host, and
+        # `_resolve_gated_session` then refuses the request.
         def chat_command() -> tuple[UUID, int] | None:
             if session is None or command is None:
                 return None
@@ -868,7 +868,10 @@ class GateAddon:
             return None if agent_id is None else (session, agent_id)
 
         return self._request_evaluator.evaluate(
-            flow.request, sandbox.tenant_id, sandbox.user_id, chat_command
+            flow.request,
+            sandbox.tenant_id,
+            sandbox.user_id,
+            chat_command if tag is not None else None,
         )
 
     def _resolve_request_policies(

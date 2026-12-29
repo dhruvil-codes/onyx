@@ -58,9 +58,10 @@ class RequestEvaluator(Protocol):
         user_id: UUID,
         chat_command: ChatCommandLookup | None = None,
     ) -> AllMatchedActions | McpProtocolRequest | None:
-        """`chat_command` gives the chat session and the agent of a chat VM
-        command, or None for a request of no chat; that agent's integrations
-        are the usable ones. It runs only when an integration may match."""
+        """`chat_command` is None for a request with no tag. For a tagged
+        request it gives the chat session and the agent of the chat VM
+        command, whose integrations are the usable ones, or None when the tag
+        does not verify. It runs only when an integration may match."""
 
 
 def _proxied_request(request: http.Request) -> ProxiedRequest:
@@ -145,10 +146,18 @@ class IntegrationRequestEvaluator(RequestEvaluator):
         ]
         if not candidates:
             return None
-        usable = self._usable_ids(
-            tenant_id, user_id, chat_command() if chat_command is not None else None
-        )
-        candidates = [c for c in candidates if c.integration_id in usable]
+        if chat_command is None:
+            usable: Collection[int] | None = self._usable_ids(tenant_id, user_id, None)
+        else:
+            found = chat_command()
+            # A chat tag that does not verify matches each integration on the
+            # host, so the session check refuses the request.
+            usable = (
+                None if found is None else self._usable_ids(tenant_id, user_id, found)
+            )
+        candidates = [
+            c for c in candidates if usable is None or c.integration_id in usable
+        ]
         if not candidates:
             return None
         with get_session_with_tenant(tenant_id=tenant_id) as db:

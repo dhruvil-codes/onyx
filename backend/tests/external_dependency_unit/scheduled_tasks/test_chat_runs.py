@@ -838,7 +838,10 @@ def test_a_run_chat_keeps_the_task_integrations_after_the_run_ends(
         }
 
     def proxy_used() -> dict[int, ActionSettings]:
-        held = chat_session_integrations(db_session, owner.id, chat_session_id)
+        # As the proxy reads a command that the run's agent started.
+        held = chat_session_integrations(
+            db_session, owner.id, chat_session_id, agent_id=DEFAULT_PERSONA_ID
+        )
         assert held is not None
         return {
             integration_id: agent_integration.settings
@@ -930,6 +933,7 @@ def test_a_task_ask_ignores_the_owners_always_allow(
             action_ids=[send_report],
             user_id=owner.id,
             chat_session_id=chat_session_id,
+            agent_id=DEFAULT_PERSONA_ID,
         )[send_report]
 
     assert policy() is EffectivePolicy.ASK
@@ -987,6 +991,7 @@ def test_a_run_lets_the_auto_approve_model_decide_a_task_ask(
             action_ids=[send_report],
             user_id=owner.id,
             chat_session_id=chat_session_id,
+            agent_id=DEFAULT_PERSONA_ID,
         )[send_report]
         is EffectivePolicy.AUTO
     )

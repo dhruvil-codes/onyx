@@ -58,7 +58,7 @@ from onyx.db.integration_policy import (
     list_persona_link_settings,
 )
 from onyx.db.models import Integration, IntegrationAction
-from onyx.db.persona import get_delegated_personas_for_user, user_can_access_persona
+from onyx.db.persona import user_can_access_persona
 from onyx.integrations.models import (
     ALWAYS_ASK_BUILTIN_ACTIONS,
     OTHER_REQUEST_ACTION_KEY,
@@ -527,22 +527,23 @@ def chat_session_integrations(
     response_id: int | None = None,
     agent_id: int | None = None,
 ) -> dict[int, AgentIntegration] | None:
-    """``chat_integrations`` of agent `agent_id` (a request from a command in
-    the chat's VM, which that agent started), else of the agent that wrote
-    the chat's response `response_id`, or its latest response when None.
+    """``chat_integrations`` of one agent: agent `agent_id` (a request from a
+    command in the chat's VM, which that agent started), else the agent that
+    wrote response `response_id` of the chat or of one of its subagents. The
+    response is saved, so a decision after a restart or on another server
+    finds the same agent. Each agent has only its own integrations.
     When that agent is the chat's own agent, the chat's saved tool
     options narrow them as they narrow its tools, or `tool_options` for a turn
     that saves none (usage-only incognito).
     The saved integration choices are the chat agent's, so another agent
     keeps all of its integrations (`prepare_chat_turn` does the same); the
     chat's approval mode applies to every agent. None when the chat is not a
-    chat of the user that is not deleted. Empty when the user can no longer
-    use that custom agent."""
+    chat of the user that is not deleted. Empty, so each action is Blocked,
+    when no agent is found or the user can no longer use that custom agent."""
     chat_session = get_chat_session_for_user(db_session, chat_session_id, user_id)
     if chat_session is None:
         return None
-    command_agent = agent_id is not None
-    if agent_id is None:
+    if agent_id is None and response_id is not None:
         agent_id = get_responding_agent_id(db_session, chat_session, response_id)
     if agent_id is None:
         return {}
@@ -565,73 +566,7 @@ def chat_session_integrations(
         else None,
         keep_required=True,
     )
-    chat_auto = options.chat_auto() if options is not None else False
-    if command_agent:
-        # A VM command carries its agent, which alone sets its policies.
-        return with_chat_auto(held, chat_auto)
-    # The child of an agent that Onyx called uses that agent's integrations,
-    # which the chat's saved choices do not narrow. For an integration that
-    # both hold, the responding agent's settings apply, and an integration
-    # that two called agents hold takes the stricter setting of each action.
-    delegated: dict[int, AgentIntegration] = {}
-    for persona in get_delegated_personas_for_user(
-        db_session, chat_session.user, called_in_chat=chat_session_id
-    ):
-        for integration_id, agent_integration in chat_integrations(
-            db_session,
-            user_id,
-            persona.id,
-            list_persona_link_settings(db_session, persona.id),
-            chat_session_id,
-        ).items():
-            other = delegated.get(integration_id)
-            delegated[integration_id] = (
-                agent_integration
-                if other is None
-                else other.model_copy(
-                    update={
-                        "settings": stricter_settings(
-                            other.settings, agent_integration.settings
-                        )
-                    }
-                )
-            )
-    return with_chat_auto(delegated | held, chat_auto)
-
-
-# From the least strict link value to the strictest. Inherit takes the
-# admin's or the user's value, which Allow can loosen and Ask can tighten.
-_LINK_STRICTNESS = (
-    LinkValue.ALLOW,
-    LinkValue.INHERIT,
-    LinkValue.ASK,
-    LinkValue.BLOCKED,
-)
-
-
-def _stricter_value(a: LinkValue, b: LinkValue) -> LinkValue:
-    return max(a, b, key=_LINK_STRICTNESS.index)
-
-
-def stricter_settings(a: ActionSettings, b: ActionSettings) -> ActionSettings:
-    """The link settings that allow no action more than either of `a` and
-    `b` does: the stricter value of each action, and the argument overrides
-    of both (`a`'s where both set the same argument)."""
-    action_ids = set(a.actions) | set(b.actions)
-    return ActionSettings(
-        default=_stricter_value(a.default, b.default),
-        actions={
-            action_id: _stricter_value(a.value_for(action_id), b.value_for(action_id))
-            for action_id in action_ids
-        },
-        argument_overrides={
-            action_id: {
-                **b.argument_overrides.get(action_id, {}),
-                **a.argument_overrides.get(action_id, {}),
-            }
-            for action_id in set(a.argument_overrides) | set(b.argument_overrides)
-        },
-    )
+    return with_chat_auto(held, options.chat_auto() if options is not None else False)
 
 
 def resolve_chat_action_policies(

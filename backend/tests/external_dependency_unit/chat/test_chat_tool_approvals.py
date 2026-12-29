@@ -2573,6 +2573,7 @@ def test_a_deleted_action_is_blocked_and_its_call_opens_no_request(
         action_ids=[chat.action_id, deleted],
         user_id=chat.user.id,
         chat_session_id=chat.chat_session_id,
+        agent_id=DEFAULT_PERSONA_ID,
     )
     called = _ask_for_request_tool(
         chat,

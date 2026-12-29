@@ -26,7 +26,7 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     PluginInstallationPolicy,
 )
-from onyx.db.models import ChatSession
+from onyx.db.models import ChatSession, Integration
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.sandbox_proxy import approval_cache, destination_policy, server
 from onyx.sandbox_proxy.addons.gate import GateAddon
@@ -48,6 +48,7 @@ from tests.external_dependency_unit.integration_helpers import (
     link_persona,
     make_openapi_integration,
     set_policy,
+    turn_off_integrations,
 )
 from tests.external_dependency_unit.integrations.conftest import add_connection
 from tests.unit.sandbox_proxy.conftest import wait_for_proxy_listener
@@ -66,6 +67,8 @@ class _Proxy(NamedTuple):
     # Agent B holds the app; agent A does not.
     agent_a: int
     agent_b: int
+    user_id: UUID
+    app_id: int
 
 
 @pytest.fixture
@@ -184,6 +187,8 @@ def proxy(
             chat_b=chats[1].id,
             agent_a=agents[0].id,
             agent_b=agents[1].id,
+            user_id=user.id,
+            app_id=app.id,
         )
     finally:
         stop.set_result(None)
@@ -301,3 +306,24 @@ def test_a_command_with_no_agent_gets_no_app(proxy: _Proxy) -> None:
     assert response.startswith(b"HTTP/1.1 403"), response
     assert b"no_active_session" in response
     assert proxy.heads == []
+
+
+def test_a_chat_tag_that_does_not_verify_is_refused_on_an_app_host(
+    proxy: _Proxy, db_session: Session
+) -> None:
+    """A malformed or unregistered chat tag gets no app and no plain pass:
+    the request to an app host is refused, also for an app that only an
+    agent holds (the user turned it off)."""
+    app = db_session.get(Integration, proxy.app_id)
+    assert app is not None
+    turn_off_integrations(db_session, proxy.user_id, [app])
+    for tag in (
+        f"{proxy.chat_a}.{uuid4().hex}.{secrets.token_hex(16)}",
+        f"{proxy.chat_a}.not-a-command.x",
+        "garbage",
+    ):
+        response = _send(proxy, _APP, tag)
+        assert response.startswith(b"HTTP/1.1 403"), response
+        assert b"no_active_session" in response
+    assert proxy.heads == []
+    assert _send(proxy, _PUBLIC, "garbage").startswith(b"HTTP/1.1 200")

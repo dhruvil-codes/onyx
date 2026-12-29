@@ -853,6 +853,21 @@ def test_only_the_agent_that_started_a_command_writes_to_it(
 
 
 @pytest.mark.usefixtures("node")
+def test_a_command_with_no_agent_takes_input_from_any_agent(
+    sandbox: FirecrackerHarnessSandbox,
+    new_ref: NewRef,
+) -> None:
+    """A record of no agent (cached before records had one, during a
+    deploy) stays reachable: its agent cannot be known."""
+    ref = new_ref()
+    _, result = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250))
+    assert result.session_id is not None
+
+    _, polled = _run(sandbox.write_stdin(ref, result.session_id, "hi\n", agent_id=7))
+    assert "hi" in _output(polled)
+
+
+@pytest.mark.usefixtures("node")
 def test_an_exec_session_of_another_chat_session_or_unknown_id_is_not_found(
     sandbox: FirecrackerHarnessSandbox,
     new_ref: NewRef,

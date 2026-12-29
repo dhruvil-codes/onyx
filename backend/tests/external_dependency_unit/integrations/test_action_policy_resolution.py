@@ -297,6 +297,7 @@ def _recheck(
             action_ids=[action_id],
             user_id=user.id,
             chat_session_id=chat_session.id,
+            agent_id=persona_id,
         )[action_id]
     finally:
         db_session.delete(chat_session)
