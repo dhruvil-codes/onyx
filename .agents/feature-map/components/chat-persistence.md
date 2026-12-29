@@ -713,9 +713,12 @@ Community downgrade clears it ([[billing]]).
 17. `answer-agent` **An answer records its agent** in
     `chat_message.persona_id`; NULL (older rows) means the session's agent,
     which `ChatMessageDetail` fills in with the agent's name and avatar. A
-    handed-off question keeps a `RecordedAgentMention`. File access and
+    question that names agents with `@` keeps a `RecordedAgentMention` for
+    each; their answers are saved in subagent chats (`mention:<id>`) and in
+    the root answer's text under their names. File access and
     argument-override headers cover every agent that answered
-    (`get_chat_session_agent_ids`).
+    (`get_chat_session_agent_ids`) and the agents that the turn's question
+    names.
 
 ---
 

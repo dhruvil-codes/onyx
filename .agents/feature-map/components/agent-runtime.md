@@ -253,7 +253,10 @@ Agent (history, checkpoint, tools, feature, on_drained)
 | `AgentFeature` | `ChatFeature`. It builds its agent with `agent()`; `bind()` gives each run its `RunHooks`, and the run calls `RunHooks.capture_state` at each suspension. `chat/restoration.py:restore_chat_agent` rebuilds it for `ChatRunStore.resume`, and `Agent.resume` calls `restore_state` before the run starts. A checkpoint whose feature state is not `ChatFeatureState`, such as a parked run of the retired deep research agents, raises `CheckpointVersionError`. The resume then saves the response as failed with `RESUME_UPDATED_MESSAGE` (`chat/run_store.py:resume_failure`). |
 | `AgentTool` | `tools/interface.py:Tool.bind`. |
 
-**Live paths.** No product tool returns `ChildRunWait`, so no parent waits on a foreground child.
+**Live paths.** One product tool returns `ChildRunWait`: the root's
+`ask_mentioned_agent` (`tools/tool_implementations/subagents/mention_tools.py`)
+waits on a foreground child per agent that the question names
+([[core-chat-loop#mentioned-agents]]).
 Checkpoint transfer is live for chat tool approvals and the root's
 questions: the runtime gates each call that a run tool's
 `AgentTool.approval_tool` names (read per call, so a code mode function that
@@ -448,8 +451,8 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
   latency, peak memory, garbage collection time and what stays alive.
 - `new-feature` **Build a new feature on the runtime.** Start from
   [[#run-by-hand]], then settle these:
-  - For a foreground child inside chat, no product feature is an example. The
-    package README shows the tool.
+  - For a foreground child inside chat, `AskMentionedAgentTool`
+    (`tools/tool_implementations/subagents/mention_tools.py`) is the example.
     Return `ChildRunWait` and set `result_from_children`. The chat adapters then
     save and own the child for one run. Incognito chats have no children. To
     rerun it, add a `restoration_config` and a branch in
