@@ -23,7 +23,7 @@ import { SidebarLoader } from "@opal/loaders";
 import useOnMount from "@/hooks/useOnMount";
 import {
   resetNewChatChip,
-  useHighlightedPinnedAgentId,
+  useSidebarHighlight,
   usePinnedAgents,
 } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
@@ -131,7 +131,7 @@ export default function PinnedAgentsSection({
   sensors,
 }: PinnedAgentsSectionProps) {
   const t = useTranslations();
-  const highlighted = useHighlightedPinnedAgentId();
+  const highlighted = useSidebarHighlight().pinnedAgentId;
   const {
     pinnedAgents,
     togglePinnedAgent,

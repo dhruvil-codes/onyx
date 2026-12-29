@@ -117,38 +117,42 @@ function HeaderAvatar({
   }
 
   return (
-    <AgentAvatarPicker
-      name={agent.name}
-      iconName={agent.icon_name ?? null}
-      hasImage={!!agent.uploaded_image_id}
-      onUpload={async (file) => {
-        const pick = ++picks.current;
-        let fileId: string | null = null;
-        try {
-          fileId = await uploadFile(file);
-        } catch {
-          // A network failure reads as a failed upload.
-        }
-        if (pick !== picks.current) return false;
-        if (!fileId) {
-          toast.error(t("page.avatar.saveFailed"));
-          return false;
-        }
-        return save({ uploaded_image_id: fileId, icon_name: null }, pick);
-      }}
-      onPickIcon={(iconName) => {
-        const pick = ++picks.current;
-        void save({ uploaded_image_id: null, icon_name: iconName }, pick);
-      }}
-    >
-      <Button
-        prominence="tertiary"
-        size="lg"
-        aria-label={t("page.avatar.change")}
-        tooltip={t("page.avatar.change")}
-        icon={() => avatar}
-      />
-    </AgentAvatarPicker>
+    // The button's padding reaches past the avatar without moving it, so the
+    // header lines up as a reader's does.
+    <div className="-mx-2.5 -my-0.5">
+      <AgentAvatarPicker
+        name={agent.name}
+        iconName={agent.icon_name ?? null}
+        hasImage={!!agent.uploaded_image_id}
+        onUpload={async (file) => {
+          const pick = ++picks.current;
+          let fileId: string | null = null;
+          try {
+            fileId = await uploadFile(file);
+          } catch {
+            // A network failure reads as a failed upload.
+          }
+          if (pick !== picks.current) return false;
+          if (!fileId) {
+            toast.error(t("page.avatar.saveFailed"));
+            return false;
+          }
+          return save({ uploaded_image_id: fileId, icon_name: null }, pick);
+        }}
+        onPickIcon={(iconName) => {
+          const pick = ++picks.current;
+          void save({ uploaded_image_id: null, icon_name: iconName }, pick);
+        }}
+      >
+        <Button
+          prominence="tertiary"
+          size="lg"
+          aria-label={t("page.avatar.change")}
+          tooltip={t("page.avatar.change")}
+          icon={() => avatar}
+        />
+      </AgentAvatarPicker>
+    </div>
   );
 }
 
@@ -377,11 +381,11 @@ function AgentPanel({
           : actions.turnOff
             ? { on: true, onClick: actions.turnOff, pending: actions.pending }
             : undefined,
-    // Chat is the main action for a reader; an editor reaches it in More.
+    // Chat is the page's main action for everyone who can use the agent.
     tryInChat: {
       onClick: actions.startChat,
       label: t("modals.viewer.links.chat"),
-      shown: !canEdit,
+      shown: true,
     },
     overflow: {
       label: catalogCopy("state.menuLabel", { name: agent.name }),

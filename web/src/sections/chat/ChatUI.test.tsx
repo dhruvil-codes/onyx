@@ -1548,6 +1548,30 @@ test("an answer by the chat's own agent has no label: the title names the agent"
   expect(screen.queryByTestId("answer-agent")).not.toBeInTheDocument();
 });
 
+test("a shared chat names its own agent on its answers: its title does not", async () => {
+  const budget = { id: 9, name: "Budget Agent" };
+  useChatSessionStore.getState().updateSessionData("session", {
+    messageTree: new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2], latestChildNodeId: 2 }],
+      [
+        2,
+        {
+          ...savedAnswer(2, "Budget answer", "Test model", false),
+          agent: budget,
+        },
+      ],
+    ]),
+  });
+  render(
+    <SharedChatContext.Provider value={true}>
+      <ChatUI {...props} activeAgent={{ ...props.activeAgent, ...budget }} />
+    </SharedChatContext.Provider>
+  );
+  await act(async () => {});
+
+  expect(screen.getByTestId("answer-agent")).toHaveTextContent("Budget Agent");
+});
+
 test.each([false, true])(
   "an answer shows its saved agent when the viewer cannot load it (multi-model: %s)",
   async (multiModel) => {

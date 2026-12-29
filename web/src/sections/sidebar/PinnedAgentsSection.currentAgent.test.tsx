@@ -5,6 +5,7 @@ import {
   useActiveAgent,
   useAgentChip,
   useNewChatChipLifetime,
+  useSidebarHighlight,
 } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { agents as examples } from "@/lib/dev/catalogExamples";
@@ -88,9 +89,11 @@ function NewChatPage() {
   useNewChatChipLifetime(chip.key);
   const current = useActiveAgent();
   const position = useAppPosition();
+  const highlight = useSidebarHighlight();
   return (
     <SidebarStateProvider>
       <PinnedAgentsSection sensors={[]} />
+      <p data-testid="new-session">{highlight.newSession ? "selected" : ""}</p>
       <p data-testid="greeting">{current?.name}</p>
       <p data-testid="chip">{chip.agent?.name ?? ""}</p>
       <button type="button" onClick={() => stopAgentChip(chip.key)}>
@@ -109,6 +112,7 @@ function shown() {
     .map((link) => link.getAttribute("aria-label") ?? link.textContent);
   return {
     highlighted: selected,
+    newSession: screen.getByTestId("new-session").textContent === "selected",
     greeting: screen.getByTestId("greeting").textContent,
     chip: screen.getByTestId("chip").textContent,
   };
@@ -121,6 +125,7 @@ function clickPinned(target: MinimalAgent) {
 function current(target: MinimalAgent) {
   return {
     highlighted: [target.name],
+    newSession: false,
     greeting: target.name,
     chip: target.name,
   };
@@ -142,7 +147,12 @@ afterEach(() => act(() => stopAgentChip(null)));
 
 test("the sidebar, the greeting and the chip show one current agent", () => {
   render(<NewChatPage />);
-  const none = { highlighted: [], greeting: assistant.name, chip: "" };
+  const none = {
+    highlighted: [],
+    newSession: true,
+    greeting: assistant.name,
+    chip: "",
+  };
   expect(shown()).toEqual(none);
 
   clickPinned(alpha);
@@ -163,6 +173,7 @@ test("the sidebar, the greeting and the chip show one current agent", () => {
     // An agent that is not pinned has no row: New Session stands for the
     // new chat, and the greeting names the agent.
     highlighted: [],
+    newSession: true,
     greeting: unpinned.name,
     chip: unpinned.name,
   });

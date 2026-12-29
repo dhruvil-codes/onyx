@@ -658,31 +658,36 @@ export function useAgentLinkNotice(chip: {
   }, [chip.unavailable, chip.key, detailCopy]);
 }
 
-/** The current agent: a new chat's chip, else the session's. It answers the
- * next message. The new chat's greeting, the chat title, the starter prompts,
- * model, tools, `/` menu and the sidebar's highlight follow it. */
-/** The pinned agent whose row is the sidebar's one highlighted row: the
- * agent of a new chat, of an agent's link or of a shared chat, when it is
- * pinned. A chat highlights its own row in Recents instead, and a new chat
- * with an agent that is not pinned highlights New Session. */
-export function useHighlightedPinnedAgentId(): number | null {
+/** The sidebar's one highlighted row outside a chat. A new chat, from New
+ * Session or from an agent's link, highlights its agent's row when the agent
+ * is pinned, else New Session; a shared chat highlights its agent's row when
+ * it is pinned. A chat highlights its own row in Recents instead. */
+export function useSidebarHighlight(): {
+  pinnedAgentId: number | null;
+  newSession: boolean;
+} {
   const activeAgent = useActiveAgent();
   const appPosition = useAppPosition();
   const { user } = useUser();
   const queued = usePinWriteQueue((state) => state.queued);
-  const outsideChat =
-    appPosition.isAgent() ||
-    appPosition.isNewSession() ||
-    appPosition.isSharedChat();
-  if (!outsideChat || !activeAgent || activeAgent.id === DEFAULT_AGENT_ID)
-    return null;
+  const newChat = appPosition.isAgent() || appPosition.isNewSession();
   const pinnedIds =
     queued?.map((agent) => agent.id) ??
     user?.preferences?.pinned_assistants ??
     [];
-  return pinnedIds.includes(activeAgent.id) ? activeAgent.id : null;
+  const pinnedAgentId =
+    (newChat || appPosition.isSharedChat()) &&
+    activeAgent &&
+    activeAgent.id !== DEFAULT_AGENT_ID &&
+    pinnedIds.includes(activeAgent.id)
+      ? activeAgent.id
+      : null;
+  return { pinnedAgentId, newSession: newChat && pinnedAgentId === null };
 }
 
+/** The current agent: a new chat's chip, else the session's. It answers the
+ * next message. The new chat's greeting, the chat title, the starter prompts,
+ * model, tools, `/` menu and the sidebar's highlight follow it. */
 export function useActiveAgent(): MinimalAgent | undefined {
   const sessionAgent = useSessionAgent();
   return useAgentChip().agent ?? sessionAgent;

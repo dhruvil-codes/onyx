@@ -1865,9 +1865,10 @@ The Chat sidebar starts with Pinned Agents
 the chat's title or the greeting names it. A row links to `/app?agentId=…`
 and starts its new chat again (no `@` choice stays); it does not pin. Only
 Pin pins, and each row has an unpin control. One sidebar row is highlighted
-(`useHighlightedPinnedAgentId` in `lib/agents/hooks.ts`): in a new chat, on an
-agent's link or in a shared chat, the current agent's row when it is pinned,
-else New Session; in a chat, the chat's row in Recents. Dragging reorders
+(`useSidebarHighlight` in `lib/agents/hooks.ts`): in a new chat, from New
+Session or an agent's link, the agent's row when it is pinned, else New
+Session; in a shared chat, the agent's row when it is pinned; in a chat, the
+chat's row in Recents. Dragging reorders
 the pins through `usePinnedAgents().updatePinnedAgents` in its own
 `DndContext`, and a refused write shows a toast. With no pins the section is
 hidden.

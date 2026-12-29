@@ -11066,12 +11066,13 @@
         "files": "Dateien"
       },
       "settings": {
-        "globalDefault": "Das Standardmodell",
+        "globalDefault": "Globaler Standard",
         "labels": "Labels",
         "overrides": "{count, plural, one {# Argument} other {# Argumente}}",
         "modelLoading": "Wird geladen…",
         "modelUnavailable": "Ein Modell, das nicht verfügbar ist",
-        "modelLoadFailed": "Das Modell wurde nicht geladen"
+        "modelLoadFailed": "Das Modell wurde nicht geladen",
+        "globalDefaultModel": "Globaler Standard ({model})"
       },
       "create": {
         "description": "Geben Sie dem Agenten einen Namen und Anweisungen. Wissen, Tools und Einstellungen legen Sie danach auf seiner Seite fest.",

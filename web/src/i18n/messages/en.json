@@ -11066,12 +11066,13 @@
         "files": "Files"
       },
       "settings": {
-        "globalDefault": "The default model",
+        "globalDefault": "Global Default",
         "labels": "Labels",
         "overrides": "{count, plural, one {# argument} other {# arguments}}",
         "modelLoading": "Loading…",
         "modelUnavailable": "A model that is not available",
-        "modelLoadFailed": "The model did not load"
+        "modelLoadFailed": "The model did not load",
+        "globalDefaultModel": "Global Default ({model})"
       },
       "create": {
         "description": "Give the agent a name and instructions. Its page then sets its knowledge, tools and settings.",

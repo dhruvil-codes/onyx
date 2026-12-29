@@ -531,7 +531,7 @@ test("a tab shows only what is set: no row says None or Off", async () => {
   expect(screen.queryByText("Off")).not.toBeInTheDocument();
 });
 
-test("for a reader, Chat is the page's main button", async () => {
+test("Chat is the page's main button", async () => {
   mockAgentAndStats({});
   render(<CustomizeAgentPage agentId={7} />);
 
@@ -542,25 +542,17 @@ test("for a reader, Chat is the page's main button", async () => {
   expect(chat).toHaveAttribute("data-interactive-prominence", "primary");
 });
 
-test("for an editor, Chat is an item of More", async () => {
+test("for an editor too, Chat is the page's one filled button", async () => {
   mockAgentAndStats({ permissions: { edit: true } });
   render(<CustomizeAgentPage agentId={7} />);
 
-  await userEvent.click(
-    await screen.findByRole("button", {
-      name: `More actions for ${agent.name}`,
-    })
-  );
+  const chat = await screen.findByRole("button", {
+    name: messages.agents.modals.viewer.links.chat,
+  });
+  expect(chat).toHaveAttribute("data-interactive-prominence", "primary");
   expect(
-    await screen.findByRole("menuitem", {
-      name: messages.agents.modals.viewer.links.chat,
-    })
-  ).toBeVisible();
-  expect(
-    screen.queryByRole("button", {
-      name: messages.agents.modals.viewer.links.chat,
-    })
-  ).not.toBeInTheDocument();
+    document.querySelectorAll('[data-interactive-prominence="primary"]')
+  ).toHaveLength(1);
 });
 
 test("the admin page's gear opens edit mode in the admin panel", async () => {
@@ -873,6 +865,22 @@ test("a slow save from a closed edit session does not close a new one", async ()
   await waitFor(() => expect(success).toHaveBeenCalledWith(editCopy.saved));
   expect(screen.getByRole("button", { name: editCopy.save })).toBeVisible();
   expect(textarea).toHaveValue("Old instructions again");
+});
+
+test("the Settings tab names the default model as the editor does", async () => {
+  mockSearch = "tab=settings";
+  mockFetch({
+    "/api/persona/7": { ...agent, default_model_configuration_id: null },
+    "/api/integrations": linear,
+    "/api/persona/labels": [],
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  expect(
+    await screen.findByText(
+      new RegExp(`^${messages.common.modelSelectors.globalDefault.label}`)
+    )
+  ).toBeVisible();
 });
 
 test("the Settings tab says when the agent's model did not load", async () => {

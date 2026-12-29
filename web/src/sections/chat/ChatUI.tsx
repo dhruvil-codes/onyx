@@ -344,7 +344,8 @@ const ChatUI = React.memo(function ChatUI({
   // The latest answer shows its actions without hover: the last row, or
   // every response of a multi-model turn after the last question.
   const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
-  const agentLabels = chatNeedsAgentLabels(messages, activeAgent.id);
+  // A shared chat's title does not name its agent, so its answers do.
+  const agentLabels = shared || chatNeedsAgentLabels(messages, activeAgent.id);
 
   const renderRow = (
     message: Message,

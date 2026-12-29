@@ -37,8 +37,8 @@ export async function createAgent(page: Page, params: AgentParams) {
   await verifyAgentIsChosen(page, name);
 }
 
-/** Create opens the agent's page; Chat, in its "…" menu, opens a chat with
- * the agent. */
+/** Create opens the agent's page; its Chat button opens a chat with the
+ * agent. */
 export async function chatWithSavedAgent(page: Page): Promise<void> {
   await page.waitForURL(AGENT_PAGE_URL);
   await new CustomizePage(page).chatWithAgent();

@@ -75,9 +75,15 @@ const storedMcpTool = memberTool({
   mcp_server_id: 7,
 });
 
-const mockAgentStates = {
+const mockAgentStates: {
+  isLoading: boolean;
+  error: undefined;
+  guest: boolean;
+  stateOf: (id: number) => { active: boolean } | undefined;
+} = {
   isLoading: false,
   error: undefined,
+  guest: false,
   stateOf: () => ({ active: false }),
 };
 jest.mock("@/lib/hooks", () => ({
@@ -313,6 +319,8 @@ function Composer({
 }
 
 beforeEach(() => {
+  mockAgentStates.guest = false;
+  mockAgentStates.stateOf = () => ({ active: false });
   localStorage.clear();
   sessionStorage.clear();
   mockUser = { id: "test-user", preferences: {} };
@@ -428,6 +436,19 @@ async function withCaretRects(run: () => Promise<void>) {
     Range.prototype.getBoundingClientRect = rangeRect;
   }
 }
+
+test("a guest's @ menu offers the agents the server lists, without agent states", () =>
+  withCaretRects(async () => {
+    mockAgentStates.guest = true;
+    mockAgentStates.stateOf = () => undefined;
+    mockAgents = [{ ...agent, id: 7, name: "Data Analyst" }];
+    const user = setupUser();
+    render(<Composer />);
+    await user.click(screen.getByRole("textbox"));
+
+    await user.keyboard("@data");
+    expect(await screen.findByText("Data Analyst")).toBeVisible();
+  }));
 
 const analyst = { ...agent, id: 7, name: "Data Analyst" };
 

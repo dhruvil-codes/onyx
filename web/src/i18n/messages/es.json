@@ -11066,12 +11066,13 @@
         "files": "Archivos"
       },
       "settings": {
-        "globalDefault": "El modelo predeterminado",
+        "globalDefault": "Predeterminado global",
         "labels": "Etiquetas",
         "overrides": "{count, plural, one {# argumento} other {# argumentos}}",
         "modelLoading": "Cargando…",
         "modelUnavailable": "Un modelo que no está disponible",
-        "modelLoadFailed": "El modelo no se cargó"
+        "modelLoadFailed": "El modelo no se cargó",
+        "globalDefaultModel": "Predeterminado global ({model})"
       },
       "create": {
         "description": "Dale al agente un nombre e instrucciones. Después, su página define su conocimiento, herramientas y configuración.",

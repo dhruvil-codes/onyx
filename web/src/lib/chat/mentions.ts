@@ -39,8 +39,9 @@ interface MentionAgentsContext {
   /** The user's pins, in order. */
   pinnedIds: readonly number[];
   /** Whether the user can add the agent: it owns it, or a share, its group
-   * or the organization gives it to the user. `undefined` while the user's
-   * agent states load or fail, so the menu keeps every agent. */
+   * or the organization gives it to the user. `undefined` for a guest, and
+   * while the user's agent states load or fail, so the menu keeps every
+   * agent. */
   canAdd: ((agentId: number) => boolean) | undefined;
   /** Whether the user added or owns the agent. */
   addedOrOwn: (agent: MinimalAgent) => boolean;

@@ -11066,12 +11066,13 @@
         "files": "الملفات"
       },
       "settings": {
-        "globalDefault": "النموذج الافتراضي",
+        "globalDefault": "الافتراضي العام",
         "labels": "التصنيفات",
         "overrides": "{count, plural, zero {لا وسائط} one {وسيط واحد} two {وسيطان} few {# وسائط} many {# وسيطًا} other {# وسيط}}",
         "modelLoading": "جارٍ التحميل…",
         "modelUnavailable": "نموذج غير متاح",
-        "modelLoadFailed": "لم يُحمَّل النموذج"
+        "modelLoadFailed": "لم يُحمَّل النموذج",
+        "globalDefaultModel": "الافتراضي العام ({model})"
       },
       "create": {
         "description": "امنح الوكيل اسمًا وتعليمات. بعد ذلك تحدد صفحته المعرفة والأدوات والإعدادات.",

@@ -302,7 +302,9 @@ export default function CustomizeSkillPage({
           content: (
             <DetailOverview
               description={{ text: skill.description }}
-              facts={[...audience.facts(skill)]}
+              facts={[
+                ...audience.facts(skill, { ownerInHeader: meta !== undefined }),
+              ]}
             />
           ),
         },

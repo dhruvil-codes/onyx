@@ -528,20 +528,27 @@ const AppInputBar = React.memo(function AppInputBar({
   const containerRef = useRef<HTMLDivElement>(null);
   // At the agent limit, the `@` menu offers no agent and stays closed. It
   // leaves out the chat's own agent and each agent the text names already.
-  const { stateOf, isLoading: statesLoading, error: statesError } = agentStates;
+  const {
+    stateOf,
+    isLoading: statesLoading,
+    error: statesError,
+    guest,
+  } = agentStates;
   const pinnedIds = user?.preferences?.pinned_assistants;
   const menuAgents = useMemo(
     () =>
       mentionAgents(agents, {
         pinnedIds: pinnedIds ?? [],
+        // A guest has no agent states: the server lists only what it can
+        // use.
         canAdd:
-          statesLoading || statesError
+          guest || statesLoading || statesError
             ? undefined
             : (agentId) => stateOf(agentId) !== undefined,
         addedOrOwn: (agent) =>
           !!stateOf(agent.id)?.active || checkUserOwnsAgent(user, agent),
       }),
-    [agents, pinnedIds, statesLoading, statesError, stateOf, user]
+    [agents, pinnedIds, guest, statesLoading, statesError, stateOf, user]
   );
   const agentEntries = useMemo((): PickerSections => {
     const named = new Set(

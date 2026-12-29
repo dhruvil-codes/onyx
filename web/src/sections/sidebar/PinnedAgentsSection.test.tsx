@@ -44,7 +44,10 @@ jest.mock("@opal/layouts", () => ({
 
 jest.mock("@/lib/agents/hooks", () => ({
   resetNewChatChip: jest.fn(),
-  useHighlightedPinnedAgentId: () => mockHighlighted,
+  useSidebarHighlight: () => ({
+    pinnedAgentId: mockHighlighted,
+    newSession: mockHighlighted === null,
+  }),
   usePinnedAgents: () => ({
     pinnedAgents: mockPinned,
     updatePinnedAgents: mockUpdatePins,

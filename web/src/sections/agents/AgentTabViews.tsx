@@ -9,7 +9,11 @@ import { richNodes } from "@opal/utils";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import type { FullAgent } from "@/lib/agents/types";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
-import { useLanguageModelsForAgent } from "@/lib/languageModels/hooks";
+import {
+  useLanguageModels,
+  useLanguageModelsForAgent,
+} from "@/lib/languageModels/hooks";
+import { findDefaultModelDisplayName } from "@/lib/languageModels/options";
 import { modelTitle } from "@/lib/languageModels/names";
 import { useSettings } from "@/lib/settings/hooks";
 import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
@@ -297,6 +301,13 @@ export function SettingsView({ agent }: { agent: FullAgent }) {
   const { llmProviders, isLoading: modelsLoading } = useLanguageModelsForAgent(
     agent.id
   );
+  // The workspace default, named as the editor's Global Default row names
+  // it; only the unscoped list is sure to carry it.
+  const { llmProviders: globalProviders, defaultText } = useLanguageModels();
+  const globalDefaultName = findDefaultModelDisplayName(
+    globalProviders,
+    defaultText
+  );
   // The request ended without providers: it failed.
   const modelsFailed = !modelsLoading && llmProviders === undefined;
   const model = (llmProviders ?? [])
@@ -321,7 +332,11 @@ export function SettingsView({ agent }: { agent: FullAgent }) {
           value:
             agent.default_model_configuration_id === null ||
             agent.default_model_configuration_id === undefined
-              ? t("page.settings.globalDefault")
+              ? globalDefaultName
+                ? t("page.settings.globalDefaultModel", {
+                    model: globalDefaultName,
+                  })
+                : t("page.settings.globalDefault")
               : model
                 ? modelTitle(model)
                 : modelsFailed

@@ -299,12 +299,9 @@ export class CustomizePage {
       .click();
   }
 
-  /** Chat, in the "…" menu of an editor's agent page. */
+  /** Chat, the main button of the agent's page. */
   async chatWithAgent(): Promise<void> {
-    await this.page.getByRole("button", { name: /^More actions for / }).click();
-    await this.page
-      .getByRole("menuitem", { name: "Chat", exact: true })
-      .click();
+    await this.page.getByRole("button", { name: "Chat", exact: true }).click();
   }
 
   /** A fact's copy button shows while the pointer is on the fact's value. */

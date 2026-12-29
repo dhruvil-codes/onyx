@@ -112,11 +112,11 @@ and per-agent usage stats.
   agent's page (`web/src/sections/customize/CustomizeAgentPage.tsx`, a
   `CustomizePanel`, one page for both panels) reads as a skill's page: the
   avatar, the name (renamed in place, `onTitleSave`), "by <owner>", then the
-  gear, trash, Share, Enable or Disable, and "…" (Pin, and Chat for an editor;
-  the admin page has no Pin and no Enable). For a reader, Chat is the page's
-  main button (`tryInChat.shown` in `CustomizePanel`), and Enable or Disable
-  beside it is a plain secondary. Chat has one label on the page, the card
-  and the menus. An editor clicks the avatar to pick
+  gear, trash, Share, Enable or Disable, Chat and "…" (Pin; the admin page
+  has no Pin and no Enable). Chat is the page's one filled button for
+  everyone who can use the agent (`tryInChat.shown` in `CustomizePanel`), so
+  Enable or Disable beside it is a plain secondary. Chat has one label on the
+  page, the card and the menus. An editor clicks the avatar to pick
   a new one (`web/src/sections/agents/AgentAvatarPicker.tsx`), which saves at
   once through its own route `PATCH /persona/{id}/avatar`.
 - **One edit mode.** Overview, Instructions, Knowledge, Tools and Settings
@@ -171,8 +171,9 @@ and per-agent usage stats.
   it on and pins it (`mobile/src/api/chat/agents.ts:ensurePinned`), because
   mobile has no Pin control. Pins drive the Chat sidebar's Pinned Agents
   ([[chat-frontend]]), the mobile agent sidebar, and `useSessionAgent` when
-  the default assistant is off. `@` in the composer lists every agent the user
-  can read, on or off.
+  the default assistant is off. `@` in the composer lists the agents the user
+  can add, on or off ([[chat-frontend]]); an admin's other private agents
+  stay in Admin → Agents.
 - **Admin → Agents** (`web/src/views/AdminAgentsPage.tsx`,
   `web/src/sections/agents/AdminAgentsTable.tsx`) uses the shared
   `AdminTable` like Admin → Skills and Plugins: search, owner, group and
