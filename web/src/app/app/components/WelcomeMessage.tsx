@@ -93,14 +93,17 @@ export default function WelcomeMessage({
         flexDirection="row"
         alignItems="end"
         justifyContent="start"
-        width="fit"
+        width="full"
         gap={0.25}
       >
+        {/* A long name wraps before the control, which stays beside it. */}
         <Section
           data-testid="agent-name-display"
           dir="auto"
           alignItems="start"
           width="fit"
+          shrink
+          className="min-w-0"
         >
           <Content
             orientation="stacked"
