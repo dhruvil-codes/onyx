@@ -117,13 +117,16 @@ It turns a failure in setup or start into one `StreamingError` line.
 writes: `Packet`, `MessageResponseIDInfo`, `MultiModelMessageResponseIDInfo`,
 `CreateChatSessionID` and `StreamingError`. Only `Packet` has a placement.
 The two ID lines also carry `mentions`, what the saved question tagged with
-`/` as its turn recorded it ([[skills]]). Each mention has a `type`: `skill`,
-`integration` or `agent` (the answering agent's `persona_id` and `name`). A queued or interrupting turn sends them in the first line
+`/` or `@` as its turn recorded it ([[skills]]). Each mention has a `type`: `skill`,
+`integration` or `agent` (an agent that the question named, its `persona_id`
+and `name`). A queued or interrupting turn sends them in the first line
 of its own stream. Session history returns the
-same field on the question. A shared view empties `mentions` on question
-details and on replayed `user_message` packets, and a shared resume
-(`is_shared=True`) empties them on live `user_message` packets and ID lines
-(`server/query_and_chat/chat_backend.py:_redact_shared_lines`). Packets and ID lines carry
+same field on the question. A shared view keeps only the `agent` mentions on
+question details and on replayed `user_message` packets, so a viewer sees
+whose answer each named answer is, and a shared resume (`is_shared=True`)
+does the same on live `user_message` packets and ID lines
+(`server/query_and_chat/chat_backend.py:_shared_mentions`,
+`_redact_shared_lines`); skill and integration mentions are removed. Packets and ID lines carry
 only the record of a pick (type, name, version id and skill path), never its skill text. A
 per-model error puts `model_index` in `StreamingError.details`. The resume
 endpoint adds a sixth kind,
@@ -529,7 +532,7 @@ its background task end ([[#pure-asgi-middleware]]).
    here changes reloads too. An accepted human instruction gets a `user_message`
    packet in its own section before the next model step. The packet carries
    the `mentions` that the instruction's acceptance recorded, live and on
-   replay, empty in a shared view. Its placement orders
+   replay; a shared view keeps only its `agent` mentions. Its placement orders
    the user bubble relative to assistant and tool output, both live and on replay.
 8. `no-answer-end-packet` **The answer stream has no end packet, and errors are
    separate lines.** `AgentResponseDelta` ends at `OverallStop`. Each model's
