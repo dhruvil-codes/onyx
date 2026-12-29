@@ -265,3 +265,26 @@ test("Knowledge on after a save that removed an unavailable search tool adds not
 
   expect(second.add_tool_ids ?? []).not.toContain(1);
 });
+
+test("a save that turned delegation off lets a later save turn it on again", () => {
+  const on = {
+    ...stored,
+    description: "Answers billing",
+    allow_delegation: true,
+  };
+  const cleared = { ...on, description: "" };
+  const first = agentPatch(cleared, on, {}, true);
+  expect(first.allow_delegation).toBe(false);
+
+  // Edit mode stayed open, so the next save compares against this save.
+  const after = savedValues(cleared, on, first, {});
+  expect(after.allow_delegation).toBe(false);
+  const second = agentPatch(
+    { ...after, description: "Answers billing", allow_delegation: true },
+    after,
+    {},
+    true
+  );
+
+  expect(second.allow_delegation).toBe(true);
+});

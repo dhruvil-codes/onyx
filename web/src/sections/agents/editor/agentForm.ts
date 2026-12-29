@@ -326,8 +326,9 @@ function integrationLinks(
 }
 
 /** The values after a successful `patch` from `initial`: the sent values,
- * without the kept tools that the patch removed, and with the search tool
- * that the patch added or removed. */
+ * without the kept tools that the patch removed, with the delegation setting
+ * that the patch stored, and with the search tool that the patch added or
+ * removed. */
 export function savedValues(
   values: AgentFormValues,
   initial: AgentFormValues,
@@ -338,6 +339,8 @@ export function savedValues(
   const saved = {
     ...values,
     kept_tools: values.kept_tools.filter((tool) => !removed.has(tool.id)),
+    // An empty description turns delegation off whatever the switch holds.
+    allow_delegation: patch.allow_delegation ?? initial.allow_delegation,
   };
   const search = tools.search?.id;
   if (search === undefined) return saved;
