@@ -1882,7 +1882,11 @@ def upsert_persona(
             _mark_files_need_persona_sync(db_session, [uf.id for uf in user_files])
         persona = new_persona
     if persona.allow_delegation and not persona.description.strip():
-        raise ValueError("An agent that Onyx can call needs a description.")
+        if allow_delegation:
+            raise ValueError("An agent that Onyx can call needs a description.")
+        # A client that does not send the setting, such as Terraform, cleared
+        # the description: Onyx can no longer call the agent.
+        persona.allow_delegation = False
     # flush the session so that the persona has an ID
     db_session.flush()
     if integration_links is not None or tool_ids is not None:

@@ -43,7 +43,10 @@ and per-agent usage stats.
   `tool_ids` holds only built-in tools.
 - **Let Onyx call this agent** (Advanced Options, `allow_delegation`) lets
   Onyx start the agent as a subagent ([[agent-runtime]]). It needs a
-  description, which Onyx reads to pick the agent.
+  description, which Onyx reads to pick the agent. A save that turns it on
+  without one fails; a save that clears the description and does not send
+  the setting (Terraform) turns it off
+  (`backend/onyx/db/persona.py:upsert_persona`).
 - **Tool argument overrides** (Advanced Options,
   `web/src/sections/agents/ToolArgumentOverridesSection.tsx`) store
   `action_settings.argument_overrides: {action id: {argument: template}}`.
