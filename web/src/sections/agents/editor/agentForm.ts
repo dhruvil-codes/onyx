@@ -254,14 +254,31 @@ export function draftAfterSave(
   sent: AgentFormValues,
   current: AgentFormValues
 ): AgentFormValues {
-  const changed = Object.fromEntries(
-    Object.entries(current).filter(
-      ([key, value]) =>
-        JSON.stringify(value) !==
-        JSON.stringify(sent[key as keyof AgentFormValues])
-    )
-  );
-  return { ...stored, ...changed };
+  const draft = { ...stored };
+  for (const key of Object.keys(current)) {
+    if (
+      isValuesKey(current, key) &&
+      JSON.stringify(current[key]) !== JSON.stringify(sent[key])
+    ) {
+      copyField(draft, current, key);
+    }
+  }
+  return draft;
+}
+
+function isValuesKey(
+  values: AgentFormValues,
+  key: string
+): key is keyof AgentFormValues {
+  return key in values;
+}
+
+function copyField<K extends keyof AgentFormValues>(
+  to: AgentFormValues,
+  from: AgentFormValues,
+  key: K
+) {
+  to[key] = from[key];
 }
 
 /** The tab that shows each field that can have an error. */
