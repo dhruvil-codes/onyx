@@ -1540,7 +1540,11 @@ test("an answer by the chat's own agent has no label: the title names the agent"
     ]),
   });
   render(
-    <ChatUI {...props} activeAgent={{ ...props.activeAgent, ...budget }} />
+    <ChatUI
+      {...props}
+      activeAgent={{ ...props.activeAgent, ...budget }}
+      agentInTitle
+    />
   );
   await act(async () => {});
 
@@ -1548,7 +1552,7 @@ test("an answer by the chat's own agent has no label: the title names the agent"
   expect(screen.queryByTestId("answer-agent")).not.toBeInTheDocument();
 });
 
-test("a shared chat names its own agent on its answers: its title does not", async () => {
+test("a page with no agent title (a shared chat, the extension) labels its answers", async () => {
   const budget = { id: 9, name: "Budget Agent" };
   useChatSessionStore.getState().updateSessionData("session", {
     messageTree: new Map<number, Message>([

@@ -119,6 +119,10 @@ const NO_AGENTS: readonly MinimalAgent[] = [];
 export interface ChatUIProps {
   /** The chat session's agent: an answer with no known agent shows it. */
   activeAgent: MinimalAgent;
+  /** The page's title names the chat's agent, so answers that only that
+   * agent wrote need no label. Shared chats and the extension have no such
+   * title. */
+  agentInTitle?: boolean;
   /** The agents the viewer can load, whose images the labels show. */
   agents?: readonly MinimalAgent[];
   /** The chat to show. Without it, the open chat's store entry. */
@@ -183,6 +187,7 @@ function AnswerSwap({ swapKey, index, children }: AnswerSwapProps) {
 
 const ChatUI = React.memo(function ChatUI({
   activeAgent,
+  agentInTitle = false,
   agents = NO_AGENTS,
   source,
   llmManager,
@@ -344,8 +349,8 @@ const ChatUI = React.memo(function ChatUI({
   // The latest answer shows its actions without hover: the last row, or
   // every response of a multi-model turn after the last question.
   const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
-  // A shared chat's title does not name its agent, so its answers do.
-  const agentLabels = shared || chatNeedsAgentLabels(messages, activeAgent.id);
+  const agentLabels =
+    !agentInTitle || chatNeedsAgentLabels(messages, activeAgent.id);
 
   const renderRow = (
     message: Message,

@@ -119,9 +119,11 @@
   avatar (`sections/chat/AnswerAgentLabel.tsx`) only in a chat that needs it:
   a question names another agent, or an answer comes from another agent
   (`chatNeedsAgentLabels` in `lib/timeline/chat/renderers/agent/mentionAnswers.ts`).
-  A chat that only its own agent answers names it in the title only. Onyx
-  answers show no label, except before the chat agent's own output after named
-  agents' answers, also after input that the user sent below them.
+  A chat that only its own agent answers names it in the title only (`/app`
+  passes `agentInTitle`); a shared chat and the extension have no such title,
+  so their answers keep the label. Onyx answers show no label, except before
+  the chat agent's own output after named agents' answers, also after input
+  that the user sent below them.
   A message that names agents, sent during a response, waits in the queue for
   its own turn. Pages outside chat (the extension's new tab) offer no agents.
   Refusals map by error code (`lib/chat/mentions.ts:agentRejection`).

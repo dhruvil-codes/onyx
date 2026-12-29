@@ -1130,7 +1130,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                                   {...transcriptProps}
                                 />
                               ) : (
-                                <ChatUI {...transcriptProps} />
+                                <ChatUI {...transcriptProps} agentInTitle />
                               )}
                             </WidgetSendContext.Provider>
                           </ChatScrollContainer>

@@ -20,6 +20,7 @@ import {
 import { SvgBubbleText, SvgSettings, SvgTrash } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import HeaderPrimaryButton from "@/sections/customize/HeaderPrimaryButton";
+import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { useForgetGonePlace } from "@/lib/sidebar/hooks";
 
@@ -116,7 +117,7 @@ export interface DetailHeader {
   tryInChat?: {
     onClick: () => void;
     /** @default "Try in chat" */
-    label?: string;
+    label?: string | RichStr;
     /** The main action of the page: the rightmost button, beside the
      * others, and the toggle before it is a plain secondary. */
     shown?: boolean;
@@ -241,7 +242,8 @@ export default function CustomizePanel<T extends string = string>({
             kind: "action",
             id: "try-in-chat",
             icon: SvgBubbleText,
-            title: tryInChatLabel,
+            // A menu item's title is plain text.
+            title: toPlainString(tryInChatLabel),
             onSelect: tryInChat.onClick,
           },
         ]
