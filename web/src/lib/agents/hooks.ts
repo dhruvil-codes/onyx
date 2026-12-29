@@ -42,7 +42,7 @@ import { Permission } from "@/lib/types";
  * redundant round-trips across the app.
  */
 export function useAgents({ includeExamples = false } = {}) {
-  const { data, error, isLoading, mutate } = useSWR<MinimalAgent[]>(
+  const { data, error, isLoading, mutate } = useSWR<MinimalAgent[], Error>(
     SWR_KEYS.agents,
     errorHandlingFetcher,
     {
