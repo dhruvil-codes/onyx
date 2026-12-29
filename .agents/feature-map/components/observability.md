@@ -48,7 +48,9 @@ logging, the usage report, log export, query history and workspace analytics.
 - **An EE admin** sees workspace analytics: query, active-user, Slack bot and
   per-agent counts. A user with agent-analytics permission sees the stats of
   an agent. Per-agent counts take each answer's own agent, so an answer that
-  an `@` pick gets in another agent's chat counts for the picked agent
+  an `@` pick gets in another agent's chat counts for the picked agent, and
+  the answers of a delegated run (the subagent chat of `agent:<id>`) count for
+  that agent; other subagent chats do not count
   (`ee/onyx/db/analytics.py:_agent_answers`).
 
 When a call site opens no root trace, nothing fails for the user. The call

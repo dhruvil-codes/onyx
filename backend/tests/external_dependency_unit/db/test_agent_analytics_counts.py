@@ -17,7 +17,7 @@ from ee.onyx.db.analytics import (
 )
 from onyx.configs.constants import MessageType
 from onyx.db.chat import create_chat_session
-from onyx.db.models import ChatMessage, Persona, User
+from onyx.db.models import ChatMessage, ChatSession, Persona, User
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.external_dependency_unit.db.agent_sharing_helpers import create_test_persona
 
@@ -111,3 +111,48 @@ def test_a_start_with_no_offset_reads_as_utc(db_session: Session) -> None:
     assert fetch_assistant_message_analytics(
         db_session, agent.id, naive_start, naive_end
     ) == [(1, now.date())]
+
+
+def _child(
+    db_session: Session,
+    parent: UUID,
+    persona_id: int,
+    agent_type: str | None,
+) -> UUID:
+    """A subagent chat that the parent chat's first answer started."""
+    spawner = db_session.query(ChatMessage).filter_by(chat_session_id=parent).first()
+    assert spawner is not None
+    parent_session = db_session.get(ChatSession, parent)
+    assert parent_session is not None
+    child = ChatSession(
+        spawned_by_message_id=spawner.id,
+        user_id=parent_session.user_id,
+        persona_id=persona_id,
+        agent_type=agent_type,
+    )
+    db_session.add(child)
+    db_session.flush()
+    return child.id
+
+
+def test_a_delegated_run_counts_for_its_agent_and_a_subagent_chat_does_not(
+    db_session: Session,
+) -> None:
+    owner = create_test_user(db_session, "analytics_counts_owner")
+    asker = _asker(db_session, "delegating_asker")
+    chat_agent = create_test_persona(db_session, owner)
+    delegated_agent = create_test_persona(db_session, owner)
+    chat = create_chat_session(db_session, "chat", asker.id, chat_agent.id)
+    _answer(db_session, chat.id, None)
+    delegated = _child(
+        db_session, chat.id, delegated_agent.id, f"agent:{delegated_agent.id}"
+    )
+    _answer(db_session, delegated, None)
+    # A plain subagent of the chat's agent works for the chat's answer; it
+    # does not answer on its own.
+    helper = _child(db_session, chat.id, chat_agent.id, None)
+    _answer(db_session, helper, None)
+    db_session.commit()
+
+    assert _counts(db_session, chat_agent) == (1, 1, 1)
+    assert _counts(db_session, delegated_agent) == (1, 1, 1)
