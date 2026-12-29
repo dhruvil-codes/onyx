@@ -67,6 +67,8 @@ interface MentionAnswerBlockProps {
   llmManager: LlmManager | null;
   /** Shows the toolbar at rest, as on the latest answer. */
   alwaysShowFooter?: boolean;
+  /** No toolbar, as the turn's own footer hides it (a replay or a preview). */
+  hideFooter?: boolean;
   /** The turn's own controls, such as Regenerate, after the last named
    * answer's when the chat's agent wrote nothing: one row for the turn. */
   turnControls?: ReactNode;
@@ -89,6 +91,7 @@ export default function MentionAnswerBlock({
   stopReason,
   llmManager,
   alwaysShowFooter,
+  hideFooter = false,
   turnControls,
 }: MentionAnswerBlockProps) {
   const t = useTranslations("chat.messages.mentionAnswer");
@@ -203,7 +206,7 @@ export default function MentionAnswerBlock({
           </Text>
         )
       )}
-      {ended && (text || openWork || turnControls) && (
+      {ended && !hideFooter && (text || openWork || turnControls) && (
         <MessageFooter
           alwaysShow={alwaysShowFooter}
           // The answer's text is inset in the turn; its toolbar lines up

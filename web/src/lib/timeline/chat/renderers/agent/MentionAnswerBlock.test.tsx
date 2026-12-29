@@ -120,7 +120,11 @@ function question(mentions: Message["mentions"]): Message {
   };
 }
 
-async function renderAnswer(packets: Packet[], mentions: Message["mentions"]) {
+async function renderAnswer(
+  packets: Packet[],
+  mentions: Message["mentions"],
+  hideFooter = true
+) {
   render(
     <AgentMessage
       rawPackets={packets}
@@ -131,7 +135,7 @@ async function renderAnswer(packets: Packet[], mentions: Message["mentions"]) {
       messageId={12}
       parentMessage={question(mentions)}
       llmManager={null}
-      hideFooter
+      hideFooter={hideFooter}
       disableTTS
     />
   );
@@ -272,7 +276,8 @@ test("a chat agent that thinks and then answers shows its thought under its name
 test("a named agent's answer has the toolbar of an answer under its text", async () => {
   await renderAnswer(
     [...mentionCall(0, 7, "Spend at most 500 dollars."), STOP],
-    [BUDGET]
+    [BUDGET],
+    false
   );
   const [block] = blocks();
   const footer = within(block!).getByTestId("mention-answer-footer");
@@ -396,4 +401,12 @@ test("a chat agent's step stays when the turn does not end quietly", async () =>
     [BUDGET]
   );
   expect(labelNames()).toEqual(["Budget", "Planner"]);
+});
+
+test("a named answer shows no toolbar where the turn hides its footer", async () => {
+  await renderAnswer(
+    [...mentionCall(0, 7, "Spend at most 500 dollars."), STOP],
+    [BUDGET]
+  );
+  expect(screen.queryByTestId("mention-answer-footer")).not.toBeInTheDocument();
 });

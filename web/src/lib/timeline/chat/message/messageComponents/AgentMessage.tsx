@@ -13,6 +13,7 @@ import React, {
   useState,
 } from "react";
 import { cn } from "@opal/utils";
+import type { CitationMap } from "@/app/app/types";
 import {
   Packet,
   PacketType,
@@ -79,7 +80,9 @@ import { getTextContent } from "@/app/app/services/packetUtils";
 import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
 import { useTranslations } from "next-intl";
 import { GALLERY_ROOT_ATTR } from "@/app/app/components/files/images/gallery";
-import MentionAnswerBlock from "@/lib/timeline/chat/renderers/agent/MentionAnswerBlock";
+import MentionAnswerBlock, {
+  groupCitations,
+} from "@/lib/timeline/chat/renderers/agent/MentionAnswerBlock";
 import {
   mentionAnswerText,
   mentionedAgent,
@@ -648,11 +651,17 @@ const AgentMessage = React.memo(function AgentMessage({
       })),
     [sections, toolTurnGroups, isComplete, quietEnd]
   );
-  function getAnswerBlocks() {
+  /** The turn's answer texts in order; a named agent's answer carries its
+   * own citations, which its run numbered. */
+  function getAnswerParts(): { text: string; citations?: CitationMap }[] {
     return renderedSections.flatMap(({ segments }) =>
       segments.flatMap((segment) => {
         if (segment.kind === "text")
-          return [removeThinkingTokens(getTextContent(segment.group.packets))];
+          return [
+            {
+              text: removeThinkingTokens(getTextContent(segment.group.packets)),
+            },
+          ];
         if (segment.kind !== "mention") return [];
         // Each named agent's answer under its name, as the saved message
         // holds it.
@@ -661,9 +670,20 @@ const AgentMessage = React.memo(function AgentMessage({
         const name =
           mentionedAgent(answer.agentId, parentMessage?.mentions, [])?.name ||
           t("mentionAnswer.unknownAgent");
-        return text ? [`${name}:\n${text}`] : [];
+        return text
+          ? [
+              {
+                text: `${name}:\n${text}`,
+                citations: groupCitations(segment.group),
+              },
+            ]
+          : [];
       })
     );
+  }
+
+  function getAnswerBlocks() {
+    return getAnswerParts().map((part) => part.text);
   }
 
   // A step runs while its row still streams. Answer text that streams takes
@@ -771,7 +791,12 @@ const AgentMessage = React.memo(function AgentMessage({
             getCopyContent={() =>
               answerToClipboard(
                 getAnswerBlocks(),
-                createCitationResolver(mergedDocs, mergedCitations)
+                createCitationResolver(mergedDocs, mergedCitations),
+                getAnswerParts().map((part) =>
+                  part.citations
+                    ? createCitationResolver(mergedDocs, part.citations)
+                    : undefined
+                )
               )
             }
             getSpokenText={() => getAnswerBlocks().join("\n\n")}
@@ -920,6 +945,7 @@ const AgentMessage = React.memo(function AgentMessage({
                                     stopReason={stopReason}
                                     llmManager={llmManager}
                                     alwaysShowFooter={alwaysShowFooter}
+                                    hideFooter={hideFooter}
                                     turnControls={
                                       rootSilent &&
                                       isLastSection &&
