@@ -369,6 +369,16 @@ def _chat_file_dir(directory: str) -> bool:
     return directory in _CHAT_FILE_DIRS or _delegated_agent_dir(directory)
 
 
+def _mark_unchecked_agent_dirs(
+    unlisted: Iterable[str], not_dirs: dict[str, str]
+) -> None:
+    """Only the listing of attachments/agents/ shows that an agent's directory
+    is not a link, so a failed or skipped one leaves each of them unchecked."""
+    for directory in unlisted:
+        if directory == DELEGATED_AGENTS_FILES_DIR or _delegated_agent_dir(directory):
+            not_dirs.setdefault(directory, "could not be checked")
+
+
 def _list_chat_dirs(files: SessionFiles, sandbox_id: UUID) -> _Listing | None:
     """List the session directory, the directories of chat files and the
     directories of the called agents' files; None when the instance did not
@@ -419,6 +429,7 @@ def _list_chat_dirs(files: SessionFiles, sandbox_id: UUID) -> _Listing | None:
                 exc_info=True,
             )
             unchecked(directory, set())
+            _mark_unchecked_agent_dirs((directory, *queue), not_dirs)
             return _Listing(None, not_dirs)
         for entry in listing.entries:
             if entry.path in _LISTED_DIRS and entry.type is not FileType.DIRECTORY:

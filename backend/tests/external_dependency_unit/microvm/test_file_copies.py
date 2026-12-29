@@ -2001,3 +2001,42 @@ def test_a_link_in_place_of_an_agents_directory_is_left_alone(
     assert node.agent.write_paths == []
     line = _status(turn)
     assert line is not None and f"{path} ({reason})" in line, line
+
+
+@pytest.mark.parametrize("failed", ["attachments/agents", "attachments/agents/5"])
+def test_a_failed_listing_of_the_agents_directories_writes_nothing_in_them(
+    failed: str,
+    monkeypatch: pytest.MonkeyPatch,
+    sandbox: FirecrackerHarnessSandbox,
+    new_turn: NewTurn,
+    node: RunningFakeAgent,
+    store_file: StoreFile,
+    idle: Idle,
+) -> None:
+    """Only the listing of attachments/agents/ shows whether a called agent's
+    directory is a directory. When that listing, or the agent directory's
+    own, fails, the copy does not write there: the directory can be a link
+    that the model made."""
+    agent = store_file(b"agent")
+    path = "attachments/agents/5/a.txt"
+    turn, ref = new_turn([])
+    _wait_until(idle)
+    node.agent.links[_key(ref, "attachments/agents/5")] = "../work"
+
+    class _FailedListing(_Wrapped):
+        def list_files(
+            self, directory: str, *, max_entries: int, include_hidden: bool = False
+        ) -> FileListing:
+            if directory == failed:
+                raise RuntimeError("the listing failed")
+            return super().list_files(
+                directory, max_entries=max_entries, include_hidden=include_hidden
+            )
+
+    _wrap(monkeypatch, sandbox, _FailedListing)
+    turn.add_vm_chat_files([_file(agent, path)])
+    _wait_until(idle)
+    assert _key(ref, path) not in node.agent.files
+    assert node.agent.write_paths == []
+    line = _status(turn)
+    assert line is not None and f"{path} (" in line, line
