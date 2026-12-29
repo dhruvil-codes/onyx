@@ -99,7 +99,7 @@ import posixpath
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import Context, copy_context
 from datetime import datetime, timedelta, timezone
@@ -173,6 +173,9 @@ MAX_TURN_BYTES = _GIB
 COPY_CACHE_SECONDS = 5.0
 BUSY_MARK_SECONDS = 120.0
 MAX_LISTED = 100_000
+# The called agents' directories that one intake lists besides the ones that
+# it writes, for the cleanup: the model can make any number of them.
+MAX_OTHER_AGENT_DIRS = 50
 _CHAT_FILE_DIRS = (CHAT_FILES_DIR, PROJECT_FILES_DIR, AGENT_FILES_DIR, TOOL_FILES_DIR)
 _CLEANED_DIRS = (PROJECT_FILES_DIR, AGENT_FILES_DIR)
 _LISTED_DIRS = (*_CHAT_FILE_DIRS, DELEGATED_AGENTS_FILES_DIR)
@@ -379,12 +382,42 @@ def _mark_unchecked_agent_dirs(
             not_dirs.setdefault(directory, "could not be checked")
 
 
-def _list_chat_dirs(files: SessionFiles, sandbox_id: UUID) -> _Listing | None:
+def _agent_dirs_to_list(
+    listing: FileListing, write_dirs: Collection[str], not_dirs: dict[str, str]
+) -> list[str]:
+    """Mark the entries of attachments/agents/ that are not directories, and
+    the directories past the limit, and give the directories to list: the
+    ones in `write_dirs`, then at most MAX_OTHER_AGENT_DIRS others."""
+    written: list[str] = []
+    others: list[str] = []
+    for entry in listing.entries:
+        if not _delegated_agent_dir(entry.path):
+            continue
+        if entry.type is not FileType.DIRECTORY:
+            not_dirs[entry.path] = f"{entry.path} is not a directory"
+        elif entry.path in write_dirs:
+            written.append(entry.path)
+        else:
+            others.append(entry.path)
+    others.sort()
+    for directory in others[MAX_OTHER_AGENT_DIRS:]:
+        not_dirs[directory] = "could not be checked"
+    return written + others[:MAX_OTHER_AGENT_DIRS]
+
+
+def _list_chat_dirs(
+    files: SessionFiles,
+    sandbox_id: UUID,
+    write_dirs: Collection[str],
+    stopped: Callable[[], bool],
+) -> _Listing | None:
     """List the session directory, the directories of chat files and the
-    directories of the called agents' files; None when the instance did not
-    respond. A listing that fails or is truncated marks the chat directories
-    below it whose type it did not show; the copy neither lists nor writes in
-    them."""
+    directories of the called agents' files: the ones in `write_dirs`, and
+    at most MAX_OTHER_AGENT_DIRS others. None when the instance did not
+    respond or `stopped` turned true before a listing. A listing that fails
+    or is truncated, and an agent's directory past the limit, marks the
+    directories whose type it did not show; the copy neither lists nor writes
+    in them."""
     entries: dict[str, FileEntry] = {}
     not_dirs: dict[str, str] = {}
 
@@ -399,21 +432,10 @@ def _list_chat_dirs(files: SessionFiles, sandbox_id: UUID) -> _Listing | None:
             if child not in seen:
                 not_dirs[chat_dir] = "could not be checked"
 
-    def mark_agent_dirs(listing: FileListing) -> list[str]:
-        """Mark the entries of attachments/agents/ that are not directories,
-        and give the directories to list."""
-        agent_dirs: list[str] = []
-        for entry in listing.entries:
-            if not _delegated_agent_dir(entry.path):
-                continue
-            if entry.type is FileType.DIRECTORY:
-                agent_dirs.append(entry.path)
-            else:
-                not_dirs[entry.path] = f"{entry.path} is not a directory"
-        return agent_dirs
-
     queue = deque(("", *_LISTED_DIRS))
     while queue:
+        if stopped():
+            return None
         directory = queue.popleft()
         if directory in not_dirs:
             continue
@@ -444,7 +466,7 @@ def _list_chat_dirs(files: SessionFiles, sandbox_id: UUID) -> _Listing | None:
                 # a link.
                 not_dirs[directory] = "could not be checked"
             else:
-                queue.extend(mark_agent_dirs(listing))
+                queue.extend(_agent_dirs_to_list(listing, write_dirs, not_dirs))
         if listing.truncated:
             unchecked(directory, {entry.path for entry in listing.entries})
         if directory:
@@ -894,9 +916,18 @@ class TurnFileCopies:
             )
             self.status.settle(_NO_START.reason)
             return
-        listing = _list_chat_dirs(files, ref.sandbox_id)
+
+        def stopped() -> bool:
+            return self._superseded() or self._pool.stopped.is_set()
+
+        listing = _list_chat_dirs(
+            files,
+            ref.sandbox_id,
+            {posixpath.dirname(path) for path in batch},
+            stopped,
+        )
         if listing is None:
-            self.status.settle(NO_RESPONSE.reason)
+            self.status.settle(_SUPERSEDED.reason if stopped() else NO_RESPONSE.reason)
             return
 
         with get_session_with_current_tenant() as db_session:

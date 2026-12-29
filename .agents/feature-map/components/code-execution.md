@@ -1076,7 +1076,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         attachments/agents/<persona id>/; an
                                         intake after the first copies them, and
                                         the next turn's first intake deletes
-                                        them.
+                                        them. An intake lists the agent
+                                        directories that it writes and at most
+                                        MAX_OTHER_AGENT_DIRS others, and stops
+                                        when the turn is superseded.
                                         A name is the first 8 hex
                                         digits of the file store ID and the file's
                                         name (harness_base.chat_file_name: control

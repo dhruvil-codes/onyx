@@ -1941,6 +1941,48 @@ def test_a_called_agents_files_are_copied_in_the_turn_and_cleaned_up_next_turn(
             TurnFileCopies(ref, sandbox, [_file(agent, bad)], generation=0)
 
 
+def test_many_agent_directories_list_only_the_written_one_and_a_few_others(
+    monkeypatch: pytest.MonkeyPatch,
+    new_turn: NewTurn,
+    node: RunningFakeAgent,
+    sandbox: FirecrackerHarnessSandbox,
+    store_file: StoreFile,
+    idle: Idle,
+) -> None:
+    """The model can make any number of numbered directories in
+    attachments/agents/. The intake lists the one that it writes and at most
+    MAX_OTHER_AGENT_DIRS others, so the listing stays short."""
+    monkeypatch.setattr(file_copies, "MAX_OTHER_AGENT_DIRS", 2)
+    agent = store_file(b"agent")
+    path = "attachments/agents/9/a.txt"
+    turn, ref = new_turn([])
+    _wait_until(idle)
+    # The written directory sorts after the others.
+    for number in (1, 2, 3, 4, 5, 9):
+        node.agent.files[_key(ref, f"attachments/agents/{number}/x.txt")] = b"mine"
+    listed: list[str] = []
+
+    class _RecordsListings(_Wrapped):
+        def list_files(
+            self, directory: str, *, max_entries: int, include_hidden: bool = False
+        ) -> FileListing:
+            listed.append(directory)
+            return super().list_files(
+                directory, max_entries=max_entries, include_hidden=include_hidden
+            )
+
+    _wrap(monkeypatch, sandbox, _RecordsListings)
+    turn.add_vm_chat_files([_file(agent, path)])
+    _wait_until(idle)
+
+    assert node.agent.files[_key(ref, path)] == b"agent"
+    assert sorted(d for d in listed if d.startswith("attachments/agents/")) == [
+        "attachments/agents/1",
+        "attachments/agents/2",
+        "attachments/agents/9",
+    ]
+
+
 def test_a_file_added_during_the_first_cleanup_is_not_lost(
     monkeypatch: pytest.MonkeyPatch,
     new_turn: NewTurn,
