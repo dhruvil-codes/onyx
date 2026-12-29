@@ -393,7 +393,9 @@
   `tryInChat` places itself: a labeled button when it is the header's only
   button, else the last item of "…" (the skill page and a plugin's skill
   page, once on; `lib/chat/mentions.ts:skillChatHref` with the `/` menu's
-  name). Rows never have Try in chat.
+  name). With `shown`, it is the header's one filled button wherever the
+  other buttons are, and a toggle beside it is a plain secondary (the agent
+  page's Chat, with its own `label`). Rows never have Try in chat.
 - **Access at import.** Multiple-ZIP upload accepts one set
   of sharing settings for the selection. The single-skill editor accepts
   sharing before creation. These use the same sharing checks as later edits.
