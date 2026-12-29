@@ -1,6 +1,7 @@
 /** Page Object Model for creating and editing agents. */
 
 import { type Page, type Locator, expect } from "@playwright/test";
+import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 
 export type ActionSettingLabel =
@@ -62,7 +63,7 @@ export class AgentEditorPage {
   /** Navigate from the chat sidebar (the path a basic user takes). */
   async openFromSidebar(): Promise<void> {
     await new AppShellPage(this.page).openAgents();
-    await this.page.getByLabel("AgentsPage/new-agent-button").click();
+    await new CustomizePage(this.page).newAgentButton.click();
     await this.page.waitForURL("**/app/customize/agents/new");
     await expect(this.nameInput).toBeVisible();
   }

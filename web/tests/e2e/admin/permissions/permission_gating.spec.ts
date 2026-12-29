@@ -42,7 +42,7 @@ test.describe("Permission gating: ADD_AGENTS", () => {
     await customize.goto("Agents");
     await page.waitForLoadState("networkidle");
 
-    const newAgentButton = page.getByLabel("AgentsPage/new-agent-button");
+    const newAgentButton = customize.newAgentButton;
     // The list has loaded, so a missing button is not a page still loading.
     await expect(customize.searchInput).toBeVisible();
     await expect(newAgentButton).toHaveCount(0);

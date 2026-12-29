@@ -16,9 +16,12 @@ const SECTIONS = {
 export class CustomizePage {
   readonly page: Page;
   readonly searchInput: Locator;
+  /** The Agents tab's Add button; it shows only with the right to add. */
+  readonly newAgentButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
+    this.newAgentButton = page.getByLabel("AgentsPage/new-agent-button");
     // Each tab names its search: "Search skills", "Search plugins", ….
     this.searchInput = page.getByRole("searchbox", {
       name: /^Search (skills|plugins|integrations|agents)$/,

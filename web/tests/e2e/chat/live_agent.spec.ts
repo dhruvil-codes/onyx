@@ -11,6 +11,7 @@ import {
   verifyAgentIsChosen,
   verifyDefaultAgentIsChosen,
 } from "@tests/e2e/utils/chatActions";
+import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 
 test.describe("Live Agent Tests", () => {
@@ -36,7 +37,7 @@ test.describe("Live Agent Tests", () => {
     await verifyDefaultAgentIsChosen(page);
 
     await new AppShellPage(page).openAgents();
-    await page.getByLabel("AgentsPage/new-agent-button").click();
+    await new CustomizePage(page).newAgentButton.click();
     await page.locator('input[name="name"]').click();
     await page.locator('input[name="name"]').fill("Test Assistant");
     await page.locator('textarea[name="description"]').click();

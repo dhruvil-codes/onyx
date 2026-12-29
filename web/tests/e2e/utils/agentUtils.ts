@@ -23,7 +23,7 @@ export async function createAgent(page: Page, params: AgentParams) {
   }
 
   await new AppShellPage(page).openAgents();
-  await page.getByLabel("AgentsPage/new-agent-button").click();
+  await new CustomizePage(page).newAgentButton.click();
 
   await page.locator('input[name="name"]').fill(name);
   if (description) {
