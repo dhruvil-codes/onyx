@@ -255,15 +255,61 @@ export function draftAfterSave(
   current: AgentFormValues
 ): AgentFormValues {
   const draft = { ...stored };
+  const changed = (key: keyof AgentFormValues) =>
+    JSON.stringify(current[key]) !== JSON.stringify(sent[key]);
   for (const key of Object.keys(current)) {
-    if (
-      isValuesKey(current, key) &&
-      JSON.stringify(current[key]) !== JSON.stringify(sent[key])
-    ) {
+    if (!isValuesKey(current, key) || key === "integrations") continue;
+    // The Knowledge switch and its lists save together: a switch turned on
+    // again brings back the lists that the save turned off.
+    const knowledgeList = KNOWLEDGE_LISTS.some((list) => list === key);
+    if (changed(key) || (knowledgeList && changed("enable_knowledge"))) {
       copyField(draft, current, key);
     }
   }
+  draft.integrations = integrationsAfterSave(
+    stored.integrations,
+    sent.integrations,
+    current.integrations
+  );
   return draft;
+}
+
+const KNOWLEDGE_LISTS = [
+  "document_set_ids",
+  "document_ids",
+  "hierarchy_node_ids",
+  "user_file_ids",
+] as const;
+
+/** The stored links with the user's own link changes since the save was
+ * sent, by integration, so a link that another editor added stays. */
+function integrationsAfterSave(
+  stored: AgentIntegrationDraft[],
+  sent: AgentIntegrationDraft[],
+  current: AgentIntegrationDraft[]
+): AgentIntegrationDraft[] {
+  const sentById = new Map(sent.map((link) => [link.integration_id, link]));
+  const currentIds = new Set(current.map((link) => link.integration_id));
+  const storedIds = new Set(stored.map((link) => link.integration_id));
+  const edited = new Map(
+    current
+      .filter(
+        (link) =>
+          JSON.stringify(link) !==
+          JSON.stringify(sentById.get(link.integration_id))
+      )
+      .map((link) => [link.integration_id, link])
+  );
+  const removed = (link: AgentIntegrationDraft) =>
+    sentById.has(link.integration_id) && !currentIds.has(link.integration_id);
+  return [
+    ...stored
+      .filter((link) => !removed(link))
+      .map((link) => edited.get(link.integration_id) ?? link),
+    ...[...edited.values()].filter(
+      (link) => !storedIds.has(link.integration_id)
+    ),
+  ];
 }
 
 function isValuesKey(

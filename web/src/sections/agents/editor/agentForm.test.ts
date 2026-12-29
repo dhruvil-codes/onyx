@@ -4,7 +4,9 @@ import {
   invalidOverrides,
   agentPatch,
   changedTabs,
+  draftAfterSave,
 } from "@/sections/agents/editor/agentForm";
+import type { AgentIntegrationDraft } from "@/lib/agents/integrations";
 
 // The catalog lists no tool, so no switch shows: search is unavailable now,
 // and the code tool never has a switch. The agent keeps both.
@@ -286,4 +288,66 @@ test("a save that turned delegation off lets a later save turn it on again", () 
   );
 
   expect(second.allow_delegation).toBe(true);
+});
+
+const link = (
+  integration_id: number,
+  over: Partial<AgentIntegrationDraft> = {}
+): AgentIntegrationDraft => ({
+  integration_id,
+  integration_name: `Integration ${integration_id}`,
+  default: "inherit",
+  actions: {},
+  argument_overrides: [],
+  ...over,
+});
+
+test("after a save, a field the user left alone takes the stored value", () => {
+  const sent = { ...stored, instructions: "Sent", description: "Old" };
+  const after = { ...sent, instructions: "Stored by server" };
+  const current = { ...sent, description: "New" };
+
+  const draft = draftAfterSave(after, sent, current);
+
+  expect(draft.instructions).toBe("Stored by server");
+  expect(draft.description).toBe("New");
+});
+
+test("Knowledge turned on again while a save turned it off keeps its lists", () => {
+  const sent = {
+    ...stored,
+    enable_knowledge: false,
+    document_set_ids: [3],
+    user_file_ids: ["f1"],
+  };
+  // The save turned Knowledge off, so the server kept no lists.
+  const after = { ...sent, document_set_ids: [], user_file_ids: [] };
+  const current = { ...sent, enable_knowledge: true };
+
+  const draft = draftAfterSave(after, sent, current);
+
+  expect(draft.enable_knowledge).toBe(true);
+  expect(draft.document_set_ids).toEqual([3]);
+  expect(draft.user_file_ids).toEqual(["f1"]);
+});
+
+test("after a save, another editor's new link stays and the user's own link changes apply", () => {
+  const sent = { ...stored, integrations: [link(1), link(2)] };
+  // Another editor added link 3 while the save ran.
+  const after = { ...sent, integrations: [link(1), link(2), link(3)] };
+  // The user edited link 1, removed link 2 and added link 4.
+  const current = {
+    ...sent,
+    integrations: [link(1, { default: "ask" }), link(4)],
+  };
+
+  const draft = draftAfterSave(after, sent, current);
+
+  expect(draft.integrations).toEqual([
+    link(1, { default: "ask" }),
+    link(3),
+    link(4),
+  ]);
+  const next = agentPatch(draft, after, {}, true);
+  expect(next.remove_integration_ids).toEqual([2]);
 });
