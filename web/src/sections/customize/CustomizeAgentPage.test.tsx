@@ -886,6 +886,19 @@ test("the Settings tab says when the agent's model did not load", async () => {
   expect(await screen.findByText(copy.settings.modelLoadFailed)).toBeVisible();
 });
 
+test("the Settings tab names the agent's labels while the label list fails", async () => {
+  mockSearch = "tab=settings";
+  mockFetch({
+    "/api/persona/7": { ...agent, labels: [{ id: 1, name: "Finance" }] },
+    "/api/integrations": linear,
+    "/api/llm/persona/7/providers": { providers: [] },
+    "/api/persona/labels": new Response("down", { status: 500 }),
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  expect(await screen.findByText("Finance")).toBeVisible();
+});
+
 test("a value set back while a save runs is saved by the next save", async () => {
   mockSearch = "tab=instructions&edit=1";
   window.history.replaceState(

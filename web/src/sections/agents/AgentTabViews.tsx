@@ -8,7 +8,7 @@ import { Section, toast } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
 import { richNodes } from "@opal/utils";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { useAgentLabels, useRefreshAgentLists } from "@/lib/agents/hooks";
+import { useRefreshAgentLists } from "@/lib/agents/hooks";
 import { toggleAgentListed } from "@/lib/agents/svc";
 import type { FullAgent } from "@/lib/agents/types";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
@@ -377,7 +377,6 @@ export function SettingsView({
   );
   // The request ended without providers: it failed.
   const modelsFailed = !modelsLoading && llmProviders === undefined;
-  const { labels } = useAgentLabels();
   const model = (llmProviders ?? [])
     .flatMap((provider) => provider.model_configurations)
     .find((config) => config.id === agent.default_model_configuration_id);
@@ -390,9 +389,8 @@ export function SettingsView({
       ),
     0
   );
-  const labelNames = (labels ?? [])
-    .filter((label) => agent.labels?.some((own) => own.id === label.id))
-    .map((label) => label.name);
+  // The agent carries its labels' names, so the row needs no catalog.
+  const labelNames = (agent.labels ?? []).map((label) => label.name);
   return (
     <Section gap={2} alignItems="stretch" height="auto">
       <DetailOverview
