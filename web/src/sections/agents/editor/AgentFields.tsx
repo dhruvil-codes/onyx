@@ -8,7 +8,7 @@ import { InputSwitchField } from "@opal/form";
 import { SvgTag } from "@opal/icons";
 import { InputHorizontal, InputVertical, Section } from "@opal/layouts";
 import { useDocumentSets } from "@/app/admin/documents/sets/hooks";
-import { useAgentLabels } from "@/lib/agents/hooks";
+import { useAgentFileIds, useAgentLabels } from "@/lib/agents/hooks";
 import type { FullAgent } from "@/lib/agents/types";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
 import {
@@ -261,60 +261,15 @@ export function useFileStatus(fileIds: string[]) {
 export function KnowledgeFields({ agent }: { agent?: FullAgent }) {
   const { values, setFieldValue } = useFormikContext<AgentFormValues>();
   const { vectorDbEnabled } = useSettings();
-  const { allRecentFiles, beginUpload } = useProjectsContext();
+  const { allRecentFiles } = useProjectsContext();
   const { data: documentSets } = useDocumentSets();
   const { processing } = useFileStatus(values.user_file_ids);
-  // The latest file IDs, so an upload's callbacks change the current form
-  // state and not the state of when the upload began.
-  const userFileIdsRef = useRef<string[]>(values.user_file_ids);
-  useEffect(() => {
-    userFileIdsRef.current = values.user_file_ids;
-  }, [values.user_file_ids]);
-
-  async function handleUploadChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-    const currentFileIds = values.user_file_ids;
-    try {
-      // Seeded from the latest form state on the first callback, so a
-      // selection changed during the upload stays. onFailure and onSuccess
-      // run in the same resolution and share it.
-      let workingIds: string[] | null = null;
-      const seed = () => {
-        if (workingIds === null) workingIds = [...userFileIdsRef.current];
-        return workingIds;
-      };
-      const optimistic = await beginUpload(
-        Array.from(files),
-        null,
-        (result) => {
-          const uploadedFiles = result.user_files || [];
-          if (uploadedFiles.length === 0) return;
-          const tempToFinal = new Map(
-            uploadedFiles.flatMap((file) =>
-              file.temp_id ? [[file.temp_id, file.id] as const] : []
-            )
-          );
-          workingIds = seed().map((id) => tempToFinal.get(id) ?? id);
-          void setFieldValue("user_file_ids", workingIds);
-        },
-        (failedTempIds) => {
-          // A rejected file (size or token limit) leaves the list, so it
-          // does not keep Save disabled as "uploading".
-          const failed = new Set(failedTempIds);
-          workingIds = seed().filter((id) => !failed.has(id));
-          void setFieldValue("user_file_ids", workingIds);
-        }
-      );
-      if (optimistic)
-        void setFieldValue("user_file_ids", [
-          ...(currentFileIds || []),
-          ...optimistic.map((file) => file.id),
-        ]);
-    } catch (error) {
-      console.error("Upload error:", error);
-    }
-  }
+  // Each change and an upload's callbacks go through the latest IDs, so an
+  // upload that ends before the next render keeps its file.
+  const { syncFileIds, changeFileIds, uploadFiles } = useAgentFileIds();
+  syncFileIds(values.user_file_ids);
+  const setFileIds = (ids: string[]) =>
+    void setFieldValue("user_file_ids", ids);
 
   return (
     <AgentKnowledgePane
@@ -336,9 +291,19 @@ export function KnowledgeFields({ agent }: { agent?: FullAgent }) {
       selectedFolderIds={values.hierarchy_node_ids}
       onFolderIdsChange={(ids) => void setFieldValue("hierarchy_node_ids", ids)}
       selectedFileIds={values.user_file_ids}
-      onFileIdsChange={(ids) => void setFieldValue("user_file_ids", ids)}
+      onFileToggle={(fileId) =>
+        changeFileIds(
+          (ids) =>
+            ids.includes(fileId)
+              ? ids.filter((id) => id !== fileId)
+              : [...ids, fileId],
+          setFileIds
+        )
+      }
       allRecentFiles={allRecentFiles}
-      onUploadChange={(e) => void handleUploadChange(e)}
+      onUploadChange={(e) =>
+        void uploadFiles(Array.from(e.target.files ?? []), setFileIds)
+      }
       hasProcessingFiles={processing}
       initialAttachedDocuments={agent?.attached_documents}
       initialHierarchyNodes={agent?.hierarchy_nodes}
