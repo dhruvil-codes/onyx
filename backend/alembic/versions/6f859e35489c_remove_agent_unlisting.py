@@ -35,16 +35,15 @@ _UNLISTED = "SELECT id FROM persona WHERE is_listed IS FALSE"
 def upgrade() -> None:
     bind = op.get_bind()
 
-    # The agents that are unlisted now, read once and locked: an old pod can
-    # still unlist another agent while this runs, and that agent stays
-    # unlisted for alembic/pending/0c7e2f5b9a14. The sharing save locks the
-    # agent before its files, so locking the agents first cannot deadlock
-    # with it, and the bounded lock wait retries the whole conversion, so a
-    # long sharing save cannot hang the deploy.
-    def convert() -> None:
-        ids = list(
-            bind.execute(sa.text(f"{_UNLISTED} ORDER BY id FOR UPDATE")).scalars()
-        )
+    # One unit that the bounded lock wait retries whole: it takes the table
+    # lock that the new default needs first, so it holds no row lock while it
+    # waits, and a sharing save (which locks an agent, then its files) cannot
+    # hold a lock that it needs. A long save cannot hang the deploy. An old
+    # pod can unlist another agent after this commits; that agent stays
+    # unlisted for alembic/pending/0c7e2f5b9a14.
+    def convert_and_set_default() -> None:
+        bind.execute(sa.text("LOCK TABLE persona IN ACCESS EXCLUSIVE MODE"))
+        ids = list(bind.execute(sa.text(_UNLISTED)).scalars())
         if ids:
             for statement in (
                 "UPDATE user_file SET needs_persona_sync = true WHERE id IN "
@@ -58,12 +57,12 @@ def upgrade() -> None:
                 "UPDATE persona SET is_listed = true WHERE id = ANY(:ids)",
             ):
                 bind.execute(sa.text(statement), {"ids": ids})
+        op.alter_column("persona", "is_listed", server_default=sa.true())
 
-    with_bounded_lock_wait(bind, convert, "Converting unlisted agents")
     with_bounded_lock_wait(
-        op.get_bind(),
-        lambda: op.alter_column("persona", "is_listed", server_default=sa.true()),
-        "Adding a default to persona.is_listed",
+        bind,
+        convert_and_set_default,
+        "Converting unlisted agents and adding a default to persona.is_listed",
     )
 
 
