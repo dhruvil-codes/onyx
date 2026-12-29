@@ -996,7 +996,7 @@ test("a value set back while a save runs is saved by the next save", async () =>
   });
 });
 
-test("the next save compares against what the server stored, not what was sent", async () => {
+test("after a save, a field the user left alone keeps the value the server stored", async () => {
   mockSearch = "tab=instructions&edit=1";
   window.history.replaceState(
     null,
@@ -1038,8 +1038,9 @@ test("the next save compares against what the server stored, not what was sent",
 
   await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(2));
   const [, second] = saveCalls(fetchMock);
-  expect(JSON.parse(String(second?.[1]?.body))).toMatchObject({
-    system_prompt: "Old instructions more",
+  // Only the change made while the save ran: no old instructions over the
+  // stored ones.
+  expect(JSON.parse(String(second?.[1]?.body))).toEqual({
     description: "Answers billing questions",
   });
 });

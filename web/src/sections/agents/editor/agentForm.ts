@@ -245,6 +245,25 @@ export function changedTabs(
   );
 }
 
+/** The draft after a save that the user changed while it ran: the agent as
+ * the server stored it, with each field that the user changed since the save
+ * was sent. A field the user left alone takes the stored value, so the next
+ * save does not send an old value over it. */
+export function draftAfterSave(
+  stored: AgentFormValues,
+  sent: AgentFormValues,
+  current: AgentFormValues
+): AgentFormValues {
+  const changed = Object.fromEntries(
+    Object.entries(current).filter(
+      ([key, value]) =>
+        JSON.stringify(value) !==
+        JSON.stringify(sent[key as keyof AgentFormValues])
+    )
+  );
+  return { ...stored, ...changed };
+}
+
 /** The tab that shows each field that can have an error. */
 const ERROR_TABS: Partial<Record<keyof AgentFormValues, AgentEditableTab>> = {
   description: "overview",

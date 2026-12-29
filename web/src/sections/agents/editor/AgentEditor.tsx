@@ -12,6 +12,7 @@ import {
   agentFormValues,
   agentPatch,
   changedTabs,
+  draftAfterSave,
   firstError,
   useAgentFormSchema,
   type AgentFormValues,
@@ -208,12 +209,8 @@ function AgentDraftState({
     if (JSON.stringify(values) !== JSON.stringify(saved.sent)) {
       // The user changed a field while the save ran: edit mode stays, and
       // the saved values become what the next save compares against.
-      const later = {
-        ...values,
-        has_search_tool: saved.after.has_search_tool,
-      };
       resetForm({ values: saved.after });
-      void setValues(later, false);
+      void setValues(draftAfterSave(saved.after, saved.sent, values), false);
       return;
     }
     // Edit mode closes, so its unsaved state goes with it.
