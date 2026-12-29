@@ -119,7 +119,7 @@ function HeaderAvatar({
   return (
     // The button's padding reaches past the avatar without moving it, so the
     // header lines up as a reader's does.
-    <div className="-mx-2.5 -my-0.5">
+    <div className="-ms-2.5 -me-2.5 -my-0.5">
       <AgentAvatarPicker
         name={agent.name}
         iconName={agent.icon_name ?? null}
