@@ -239,7 +239,9 @@ The `<agent>` label (`OTHER_AGENT_ANSWER_LABEL`) is `is_input_context` of the
 question before it and `labels_next` of the answer after it
 (`agents/compaction.py:history_boundaries`), so no cut falls between the
 question and the label or between the label and its answer. It depends on the turn's agent, so a switch of
-agent misses the prompt cache. Incognito history gets no labels.
+agent misses the prompt cache. A usage-only incognito chat gets no labels:
+its temporary history (`chat/history_store.py:RedisChatHistoryStore`) keeps
+the stored messages. A full-history incognito chat is labeled like any chat.
 `backend/onyx/chat/README.md` has worked examples of the fixed
 preamble and growing history.
 
