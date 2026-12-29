@@ -636,17 +636,15 @@ test("edits on two tabs save together in one request, with no dialog between tab
   render(<CustomizeAgentPage agentId={7} />);
 
   const overview = await shownTab();
+  // Pasted, not typed key by key: each key renders every tab of the editor,
+  // which a slow test machine takes longer than the test's time limit for.
   await userEvent.clear(field(overview, "textarea[name='description']"));
-  await userEvent.type(
-    field(overview, "textarea[name='description']"),
-    "Answers billing questions"
-  );
+  await userEvent.paste("Answers billing questions");
   await userEvent.click(screen.getByRole("tab", { name: /^Instructions/ }));
   const instructions = await shownTab(/instructions$/);
-  await userEvent.type(
-    field(instructions, "textarea[name='instructions']"),
-    " more"
-  );
+  await userEvent.click(field(instructions, "textarea[name='instructions']"));
+  await userEvent.keyboard("{End}");
+  await userEvent.paste(" more");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   // The Overview tab has a dot for its unsaved change.
   expect(
