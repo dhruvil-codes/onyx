@@ -467,7 +467,8 @@ termination grace period is much shorter, so it ends running turns first
     `AGENT_IN_PROJECT_CHAT` (400); `mentioned_agent_id` refuses two with
     `MULTIPLE_AGENT_MENTIONS` (422). There is no "current agent": the client
     sends the mention on each message. Work that outlives the turn keeps its
-    agent: a subagent's `ChatSession.persona_id` is the root response's agent
+    agent: a subagent's `ChatSession.persona_id` is the root response's agent,
+    or the agent that Onyx delegated to for a delegated child
     (`db/chat_response.py`), approval re-checks read the agent of the waiting
     response (`db/chat.py:get_responding_agent_id`), and a parked run or an
     idle child's work starts only in a host of its agent

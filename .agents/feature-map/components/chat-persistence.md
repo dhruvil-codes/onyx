@@ -181,7 +181,9 @@ regenerations are versions (`web/src/lib/timeline/chat/message/multiModel.ts:get
 **Child sessions.** When a background subagent runs in a
 content-persisting chat, `reserve_child_response__no_commit` creates a
 `ChatSession` with `spawned_by_message_id` set to the parent response. It
-copies the root's user, agent, Slack flag and record mode. A child session has
+copies the root's user, Slack flag and record mode, and its agent: the
+delegated agent for a child that Onyx delegated to, else the agent of the
+root response. A child session has
 no `SYSTEM` root: its first question has no parent, and
 `invoking_tool_call_id` links it to the parent's `ToolCall`, which
 `ChatRunStore.reserve_run_id` saves first. A later call to the same sub-agent
