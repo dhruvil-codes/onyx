@@ -1801,6 +1801,22 @@ const AppInputBar = React.memo(function AppInputBar({
                   data-placeholder={activePlaceholder}
                   data-empty={!message ? "" : undefined}
                   onKeyDown={(event) => {
+                    // Backspace in an empty new chat stops the `@` pick, as
+                    // the greeting's stop control does. It runs before the
+                    // tile guard, which takes Backspace at the start. A new
+                    // chat has no queued messages to delete.
+                    if (
+                      event.key === "Backspace" &&
+                      !event.nativeEvent.isComposing &&
+                      !message &&
+                      !pickerOpen &&
+                      chipKey?.startsWith("new:") &&
+                      sentChipAgent
+                    ) {
+                      event.preventDefault();
+                      setAgentChip(chipKey, null);
+                      return;
+                    }
                     if (handleInputNavKeys(event, queueNav, handleTileKeyDown))
                       return;
                     if (

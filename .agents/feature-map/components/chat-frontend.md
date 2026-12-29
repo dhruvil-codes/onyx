@@ -67,7 +67,11 @@
   session's, is the one current agent (`useActiveAgent`): the new chat's
   greeting, the chat title, starter prompts and model follow it, after an `@`
   pick and after `/app?agentId=N`. The empty new chat names the agent only in
-  its greeting; New Session drops the pick. A chat with messages names the
+  its greeting, with a Stop Using control
+  (`app/app/components/WelcomeMessage.tsx`); Backspace in the empty composer
+  and New Session also drop the pick. A `/app?agentId=N` link to an agent
+  that the user cannot read sets no chip: the session's agent answers, and a
+  toast says so (`useAgentChip().unavailable`). A chat with messages names the
   agent in its title, `agent / chat`
   (`layouts/chromes/ChatTitle.tsx:AgentCrumb`). The agent crumb opens a menu:
   a new chat with the agent, and Stop Using, which clears the chip. The chat's

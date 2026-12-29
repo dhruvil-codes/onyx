@@ -433,10 +433,13 @@ export function useAgentChip(): {
   agent: MinimalAgent | undefined;
   /** The user or a send set the chip in this chat. */
   chosen: boolean;
+  /** The URL names an agent that the user cannot read, so the session's
+   * agent answers in its place. */
+  unavailable: boolean;
 } {
   const appPosition = useAppPosition();
   const activeProject = useActiveProject();
-  const { agents } = useAgents();
+  const { agents, isLoading: agentsLoading, error: agentsError } = useAgents();
   const path = usePathname();
   const seeds = useSeeds();
   const sessionAgent = useSessionAgent();
@@ -456,6 +459,7 @@ export function useAgentChip(): {
     ...agents,
     ...(path === "/app" ? (seeds.agents ?? []) : []),
   ].find((agent) => agent.id === agentId && agent.id !== DEFAULT_AGENT_ID);
+  const urlAgentId = appPosition.agent();
   return {
     key,
     agent:
@@ -463,6 +467,14 @@ export function useAgentChip(): {
         ? agent
         : undefined,
     chosen: stored.key === key,
+    unavailable:
+      key !== null &&
+      stored.key !== key &&
+      urlAgentId !== null &&
+      urlAgentId !== DEFAULT_AGENT_ID &&
+      !agentsLoading &&
+      !agentsError &&
+      agent === undefined,
   };
 }
 

@@ -19,6 +19,7 @@ import { useLlmManager } from "@/lib/hooks";
 import { useToolConfiguration } from "@/lib/tools/hooks";
 import { useChatSessionQueue } from "@/lib/chat/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
+import { setAgentChip } from "@/lib/agents/hooks";
 import { Button } from "@opal/components";
 import type { ToolSnapshot } from "@/lib/tools/types";
 import type { ChatState, Message } from "@/app/app/types";
@@ -332,6 +333,31 @@ test.each([
   expect(screen.getByRole("textbox")).toBeInTheDocument();
   expect(screen.queryByText("Budget")).not.toBeInTheDocument();
 });
+
+test.each([
+  ["an empty new chat", null, "", true],
+  ["a new chat with text", null, "draft", false],
+  ["a chat with messages", "chat-a", "", false],
+])(
+  "Backspace in %s stops the picked agent only when nothing else is typed",
+  async (_name, chatId, text, stops) => {
+    mockChatId = chatId;
+    mockChipAgent = { ...agent, id: 5, name: "Budget" };
+    const user = setupUser();
+    render(<Composer />);
+    await user.click(screen.getByRole("textbox"));
+    if (text) await user.keyboard(text);
+    jest.mocked(setAgentChip).mockClear();
+
+    await user.keyboard("{Backspace}");
+
+    if (stops) {
+      expect(setAgentChip).toHaveBeenCalledWith("new:null", null);
+    } else {
+      expect(setAgentChip).not.toHaveBeenCalled();
+    }
+  }
+);
 
 function projectFile(id: string): ProjectFile {
   return {

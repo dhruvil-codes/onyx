@@ -7,7 +7,8 @@ import { MinimalAgent } from "@/lib/agents/types";
 import { useState, useEffect } from "react";
 import { useSettings } from "@/lib/settings/hooks";
 import FrostedDiv from "@/refresh-components/FrostedDiv";
-import { SvgEyeClosed } from "@opal/icons";
+import { SvgEyeClosed, SvgX } from "@opal/icons";
+import { Button } from "@opal/components";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { useTranslations } from "next-intl";
 import type { IconProps } from "@opal/types";
@@ -21,13 +22,18 @@ function GreetingLogo(props: IconProps) {
 export interface WelcomeMessageProps {
   agent?: MinimalAgent;
   isDefaultAgent: boolean;
+  /** Stops the agent that the user picked with `@`, so the chat's own agent
+   * answers. Absent when nothing was picked. */
+  onStop?: () => void;
 }
 
 export default function WelcomeMessage({
   agent,
   isDefaultAgent,
+  onStop,
 }: WelcomeMessageProps) {
   const t = useTranslations("chat.welcome");
+  const tAgentMenu = useTranslations("chat.appChrome.agentMenu");
   const settings = useSettings();
 
   // Use a stable default for SSR, then randomize on client after hydration
@@ -84,18 +90,36 @@ export default function WelcomeMessage({
   } else if (agent) {
     content = (
       <Section
-        data-testid="agent-name-display"
-        dir="auto"
-        alignItems="start"
+        flexDirection="row"
+        alignItems="end"
+        justifyContent="start"
         width="fit"
+        gap={0.25}
       >
-        <Content
-          orientation="stacked"
-          font="heading-headline"
-          icon={(props) => <AgentAvatar agent={agent} {...props} size={36} />}
-          enlargedIcon
-          title={agent.name}
-        />
+        <Section
+          data-testid="agent-name-display"
+          dir="auto"
+          alignItems="start"
+          width="fit"
+        >
+          <Content
+            orientation="stacked"
+            font="heading-headline"
+            icon={(props) => <AgentAvatar agent={agent} {...props} size={36} />}
+            enlargedIcon
+            title={agent.name}
+          />
+        </Section>
+        {onStop && (
+          <Button
+            icon={SvgX}
+            prominence="tertiary"
+            size="sm"
+            tooltip={tAgentMenu("stop", { agent: agent.name })}
+            aria-label={tAgentMenu("stop", { agent: agent.name })}
+            onClick={onStop}
+          />
+        )}
       </Section>
     );
   }

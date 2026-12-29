@@ -11820,6 +11820,9 @@
       "newChatButton": {
         "label": "开始新聊天"
       },
+      "agentUnavailable": {
+        "toast": "你无法使用此链接中的代理。这里将由 {agent} 回答。"
+      },
       "noPreviousMessage": {
         "toast": "未找到先前提交的用户消息。"
       },

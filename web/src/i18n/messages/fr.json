@@ -11820,6 +11820,9 @@
       "newChatButton": {
         "label": "Démarrer une nouvelle discussion"
       },
+      "agentUnavailable": {
+        "toast": "L’agent de ce lien n’est pas disponible pour vous. {agent} répond ici à sa place."
+      },
       "noPreviousMessage": {
         "toast": "Aucun message envoyé précédemment n'a été trouvé."
       },

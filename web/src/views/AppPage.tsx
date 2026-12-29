@@ -62,6 +62,7 @@ import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
 import MultiModelSelector from "@/sections/model-selector/MultiModelSelector";
 import {
+  setAgentChip,
   useActiveAgent,
   useAgentChip,
   useChatChipSeed,
@@ -403,6 +404,15 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // A reopened chat's chip starts as the agent of its latest question.
   const chip = useAgentChip();
   useNewChatChipLifetime(chip.key);
+  // A link to an agent that the user cannot read says so once, so a message
+  // does not go to another agent unnoticed.
+  const warnedUnavailable = useRef<string | null>(null);
+  useEffect(() => {
+    if (!chip.unavailable || !sessionAgent || chip.key === null) return;
+    if (warnedUnavailable.current === chip.key) return;
+    warnedUnavailable.current = chip.key;
+    toast.error(t("agentUnavailable.toast", { agent: sessionAgent.name }));
+  }, [chip.unavailable, chip.key, sessionAgent, t]);
   const latestQuestion = messageHistory.findLast((m) => m.type === "user");
   useChatChipSeed(
     chip.key,
@@ -1247,6 +1257,11 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     <WelcomeMessage
                       agent={answeringAgent}
                       isDefaultAgent={isPlainChat}
+                      onStop={
+                        chip.agent && answeringAgent?.id === chip.agent.id
+                          ? () => setAgentChip(chip.key, null)
+                          : undefined
+                      }
                     />
                   </Fade>
                 }

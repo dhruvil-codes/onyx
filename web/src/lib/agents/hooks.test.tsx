@@ -413,6 +413,31 @@ it("New Session on the same URL drops a new chat's agent pick", () => {
   }
 });
 
+it("marks a link to an agent that the user cannot read, until the user picks one", () => {
+  signedIn("resolved", []);
+  const [session, a] = agents;
+  try {
+    mockAgentParam = "99";
+    const { result, rerender } = renderHook(() => ({
+      chip: useAgentChip(),
+      current: useActiveAgent(),
+    }));
+    expect(result.current.chip.unavailable).toBe(true);
+    expect(result.current.current).toBe(session);
+
+    act(() => setAgentChip(result.current.chip.key, a!.id));
+    expect(result.current.chip.unavailable).toBe(false);
+    act(() => setAgentChip(null, null));
+
+    mockAgentParam = String(a!.id);
+    rerender();
+    expect(result.current.chip.unavailable).toBe(false);
+  } finally {
+    mockAgentParam = String(examples[1]!.id);
+    act(() => setAgentChip(null, null));
+  }
+});
+
 describe("useChatChipSeed", () => {
   const choice = () =>
     agentChipChoice() as { key: string | null; agentId: number | null };

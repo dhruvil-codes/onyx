@@ -11820,6 +11820,9 @@
       "newChatButton": {
         "label": "Start a new chat"
       },
+      "agentUnavailable": {
+        "toast": "The agent in this link is not available to you. {agent} answers here instead."
+      },
       "noPreviousMessage": {
         "toast": "No previously-submitted user message found."
       },
