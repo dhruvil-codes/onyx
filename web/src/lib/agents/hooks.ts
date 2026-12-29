@@ -411,16 +411,17 @@ export function useChatChipSeed(
   latestQuestionAgentId: number | null | undefined
 ) {
   const stored = useAgentChipStore();
-  const seeded = useRef<{ key: string; agentId: number | null } | null>(null);
+  // The choice that this seed made. Each choice is a new object, so a user's
+  // pick of the same agent again is not the seed's.
+  const seeded = useRef<object | null>(null);
   useEffect(() => {
     if (key === null || !ready || latestQuestionAgentId === undefined) return;
     const chosen = stored.key === key;
-    const seededHere =
-      seeded.current?.key === key && seeded.current.agentId === stored.agentId;
+    const seededHere = seeded.current === stored;
     if (chosen && (!seededHere || stored.agentId === latestQuestionAgentId))
       return;
-    seeded.current = { key, agentId: latestQuestionAgentId };
     setAgentChip(key, latestQuestionAgentId);
+    seeded.current = agentChipChoice();
   }, [key, ready, latestQuestionAgentId, stored]);
 }
 

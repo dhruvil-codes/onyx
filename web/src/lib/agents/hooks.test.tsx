@@ -470,6 +470,19 @@ describe("useChatChipSeed", () => {
     expect(choice()).toEqual({ key: "chat", agentId: 9 });
   });
 
+  test("a user's pick of the seeded agent again stays when the history refreshes", () => {
+    const { rerender } = renderHook(
+      ({ agentId }: { agentId: number | null }) =>
+        useChatChipSeed("chat", true, agentId),
+      { initialProps: { agentId: 5 as number | null } }
+    );
+    act(() => setAgentChip("chat", 9));
+    act(() => setAgentChip("chat", 5));
+    // The refresh found the question sent to agent 9.
+    rerender({ agentId: 9 });
+    expect(choice()).toEqual({ key: "chat", agentId: 5 });
+  });
+
   test("nothing is seeded before the chat's first fetch ends", () => {
     renderHook(() => useChatChipSeed("other", false, 5));
     expect(choice()).toEqual({ key: null, agentId: null });
