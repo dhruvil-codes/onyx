@@ -1078,7 +1078,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         the next turn's first intake deletes
                                         them. An intake lists the agent
                                         directories that it writes and at most
-                                        MAX_OTHER_AGENT_DIRS others, and stops
+                                        MAX_OTHER_AGENT_DIRS others, chosen at
+                                        random each intake, and stops
                                         when the turn is superseded.
                                         A name is the first 8 hex
                                         digits of the file store ID and the file's

@@ -276,7 +276,9 @@ any branch, a project file, or a file of the chat's agent or of an agent that
 answered in the chat on any branch (`db/chat.py:get_chat_session_agent_ids`)
 while the chat's owner can use that agent
 (`backend/onyx/db/persona.py:user_can_access_persona`, also for a holder of
-the grant) (`chat/files.py:chat_session_stored_file_ids`), or a
+the grant), or a file of an agent that Onyx called in the chat and the owner
+can still call (`backend/onyx/db/persona.py:get_delegated_personas_for_user`)
+(`chat/files.py:chat_session_stored_file_ids`), or a
 tool output file stamped with exactly that chat or a file that the chat
 published (`db/access.py:is_chat_output_file_of_session`; not an unstamped
 file or one of another chat), also during the turn that made it. After that turn, the

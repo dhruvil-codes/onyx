@@ -96,6 +96,7 @@ The rules:
 
 import itertools
 import posixpath
+import random
 import threading
 import time
 from collections import deque
@@ -387,7 +388,8 @@ def _agent_dirs_to_list(
 ) -> list[str]:
     """Mark the entries of attachments/agents/ that are not directories, and
     the directories past the limit, and give the directories to list: the
-    ones in `write_dirs`, then at most MAX_OTHER_AGENT_DIRS others."""
+    ones in `write_dirs`, then at most MAX_OTHER_AGENT_DIRS others, chosen at
+    random."""
     written: list[str] = []
     others: list[str] = []
     for entry in listing.entries:
@@ -399,10 +401,12 @@ def _agent_dirs_to_list(
             written.append(entry.path)
         else:
             others.append(entry.path)
-    others.sort()
-    for directory in others[MAX_OTHER_AGENT_DIRS:]:
+    # A random choice each intake, so the cleanup reaches every directory
+    # over the turns, not the same ones each time.
+    listed = random.sample(others, min(len(others), MAX_OTHER_AGENT_DIRS))
+    for directory in set(others) - set(listed):
         not_dirs[directory] = "could not be checked"
-    return written + others[:MAX_OTHER_AGENT_DIRS]
+    return written + listed
 
 
 def _list_chat_dirs(

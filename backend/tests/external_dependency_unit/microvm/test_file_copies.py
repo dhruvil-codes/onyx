@@ -31,7 +31,7 @@ from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
 from onyx.microvm.daemon_client import SandboxDaemonErrorReason
-from onyx.microvm.models import FileListing
+from onyx.microvm.models import FileEntry, FileListing, FileType
 from onyx.server.features.sandbox import harness_factory
 from onyx.server.features.sandbox.file_copy_state import (
     COPY_STATE_SECONDS,
@@ -1976,11 +1976,37 @@ def test_many_agent_directories_list_only_the_written_one_and_a_few_others(
     _wait_until(idle)
 
     assert node.agent.files[_key(ref, path)] == b"agent"
-    assert sorted(d for d in listed if d.startswith("attachments/agents/")) == [
-        "attachments/agents/1",
-        "attachments/agents/2",
-        "attachments/agents/9",
-    ]
+    agent_dirs = [d for d in listed if d.startswith("attachments/agents/")]
+    assert agent_dirs[0] == "attachments/agents/9"
+    assert len(agent_dirs) == 3
+
+
+def test_the_agent_directories_past_the_limit_change_between_intakes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The other directories are a random choice, so over the turns the
+    cleanup lists each of them, not the same first ones every time."""
+    monkeypatch.setattr(file_copies, "MAX_OTHER_AGENT_DIRS", 2)
+    others = [f"attachments/agents/{number}" for number in range(1, 9)]
+    listing = FileListing(
+        entries=[
+            FileEntry(
+                path=path,
+                name=path.rsplit("/", 1)[-1],
+                type=FileType.DIRECTORY,
+                size=0,
+                mode=0o755,
+                modified_at=None,
+                link_target="",
+            )
+            for path in others
+        ],
+        truncated=False,
+    )
+    seen: set[str] = set()
+    for _ in range(60):
+        seen.update(file_copies._agent_dirs_to_list(listing, set(), {}))
+    assert seen == set(others)
 
 
 def test_a_file_added_during_the_first_cleanup_is_not_lost(
