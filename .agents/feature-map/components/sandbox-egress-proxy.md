@@ -102,7 +102,7 @@ sandbox process  --HTTP(S)_PROXY-->  sandbox-proxy (GateAddon, addons/gate.py)
                     None -> no gate; host-claiming resolvers may still inject
  6 session          verified `<chat>.<command>.<secret>` tag required for
                     any matched request; a matched Upgrade -> 403
- 7 policy           the agent policies of the chat; strictest action governs
+ 7 policy           the policies of the command's agent; strictest governs
                     DENY -> 403   ASK -> command grant, or approval wait
                     while a call waits on the command, else 403
  8 recheck          after an approval: same actions, live policy, same run
@@ -118,15 +118,16 @@ with no chat tag these are the integrations that are on for the user
 `sandbox_proxy/usable_integrations.py:UsableIntegrations`
 caches the integration ids of each user for 30 seconds, and the evaluator and
 the resolver share it. A request whose session tag is a chat of the owner
-reads, on each request and with no cache, the integrations of that chat
-(`integrations/policy.py:chat_session_integrations`): the links of the
-agent of the chat's latest response (`db/chat.py:get_responding_agent_id`,
-[[core-chat-loop#turn-agent]]), plus the links of the agents that Onyx called
-in the chat and the user can still call (the responding agent wins for an
-integration both hold; two called agents that hold one integration give each
-action the stricter setting, `integrations/policy.py:stricter_settings`), or,
-in the chat of a scheduled run, the task's current links, also after the run
-ends. When that agent is the chat's own agent, the chat's saved tool options
+reads, on each request and with no cache, the integrations of the agent that
+started the tag's command (`integrations/policy.py:chat_session_integrations`
+with `agent_id`): that agent's links, or, in the chat of a scheduled run, the
+task's current links, also after the run ends. The root agent and each
+subagent of a chat share one VM, so each agent's sandbox tools carry its
+agent ID (`tools/tool_implementations/sandbox/sandbox_tools.py:SandboxTool`),
+and the API server stores it with the command
+(`sandbox_proxy/approval_cache.py:register_command`, key
+`approval:command:{id}:agent`). A command with no agent key matches as a
+request of no chat, and the session check refuses it (`no_active_session`). When that agent is the chat's own agent, the chat's saved tool options
 narrow them (`apply_tool_options`), Required ones kept; the saved choices are
 that agent's, so another agent keeps all of its integrations. These can include a linked integration that the user
 turned off. A chat on a custom agent that the user can no longer access
@@ -167,7 +168,7 @@ action. The gate maps Allow, Ask and Blocked, and the run value Auto (an Ask
 in a chat in the Auto approval mode), to the `ActionPolicy` values that
 approval rows store (`sandbox_proxy/addons/gate.py:resolve_gate_policies`);
 Auto is stored as Ask, and `MatchedAction.auto` marks it. A
-request from a chat VM takes the policies of the agent of that chat's latest response
+request from a chat VM takes the policies of the agent that started its command
 (`integrations/policy.py:resolve_chat_action_policies`, by the
 `MatchedAction.action_id` that the kind's matcher sets from the stored,
 available action of each matched key; a request with no stored action takes
@@ -267,13 +268,16 @@ and stores the credential.
    user (`server/features/sandbox/daemon_harness.py:command_proxy_user`,
    parsed by `sandbox_proxy/addons/gate.py:parse_session_tag`; a tag with no
    command or no secret fails closed; the relay forwards only the user). The
-   API server registers each command's chat and secret
+   API server registers each command's chat and secret, and in a separate
+   key the agent whose call started it
    (`sandbox_proxy/approval_cache.py:register_command`, 4-hour TTL), and the
-   gate accepts a tag only with a match, so knowing another chat's ID is not
-   enough. `IdentityResolver.resolve_chat_session` then accepts
+   gate accepts a tag only with a match and an agent key, so knowing another
+   chat's ID is not enough. The separate key keeps the secret value
+   unchanged, so a proxy and an API server of different versions still agree
+   on it during a rolling deploy. `IdentityResolver.resolve_chat_session` then accepts
    only a chat of the IP-resolved user that is not deleted. Keep the user
    check. Such a request takes the
-   agent policies of that chat (`integrations/policy.py:resolve_chat_action_policies`, by action id)
+   policies of the command's agent (`integrations/policy.py:resolve_chat_action_policies`, by action id)
    with no chat grant and no run mode, and with the chat's approval mode
    (`AgentIntegration.chat_auto`). Allow goes out, and Blocked is denied.
    An Ask in a chat in the Auto mode is Auto: Ask with `MatchedAction.auto`
@@ -444,6 +448,12 @@ and stores the credential.
   to 30 seconds.
 - An MCP server that the old admin routes create has no integration row
   until the integration routes replace it, so the proxy does not match it.
+- The command agent makes the policies correct; it does not isolate agents.
+  All commands of a chat run as one VM user, so a hostile script that one
+  agent starts can read the proxy URL of another agent's running command
+  and send requests with that agent's policies. Each agent can also only
+  write to its own commands (`ExecSessionRecord.agent_id`), but the VM
+  itself is shared.
 
 ---
 

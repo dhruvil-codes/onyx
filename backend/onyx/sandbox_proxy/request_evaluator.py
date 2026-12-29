@@ -5,7 +5,7 @@ Exceptions are failures and must never authorize credential injection.
 """
 
 import json
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from typing import Any, Protocol
 from urllib.parse import parse_qs
 from uuid import UUID
@@ -46,14 +46,21 @@ _ACTION_POLICY_FOR_VALUE: dict[IntegrationActionPolicyValue, ActionPolicy] = {
 }
 
 
+# The chat session and agent of a chat VM command, read only when needed.
+ChatCommandLookup = Callable[[], tuple[UUID, int] | None]
+
+
 class RequestEvaluator(Protocol):
     def evaluate(
         self,
         request: http.Request,
         tenant_id: str,
         user_id: UUID,
-        session_tag: UUID | None = None,
-    ) -> AllMatchedActions | McpProtocolRequest | None: ...
+        chat_command: ChatCommandLookup | None = None,
+    ) -> AllMatchedActions | McpProtocolRequest | None:
+        """`chat_command` gives the chat session and the agent of a chat VM
+        command, or None for a request of no chat; that agent's integrations
+        are the usable ones. It runs only when an integration may match."""
 
 
 def _proxied_request(request: http.Request) -> ProxiedRequest:
@@ -129,7 +136,7 @@ class IntegrationRequestEvaluator(RequestEvaluator):
         request: http.Request,
         tenant_id: str,
         user_id: UUID,
-        session_tag: UUID | None = None,
+        chat_command: ChatCommandLookup | None = None,
     ) -> AllMatchedActions | McpProtocolRequest | None:
         candidates = [
             target
@@ -138,7 +145,9 @@ class IntegrationRequestEvaluator(RequestEvaluator):
         ]
         if not candidates:
             return None
-        usable = self._usable_ids(tenant_id, user_id, session_tag)
+        usable = self._usable_ids(
+            tenant_id, user_id, chat_command() if chat_command is not None else None
+        )
         candidates = [c for c in candidates if c.integration_id in usable]
         if not candidates:
             return None
@@ -187,13 +196,16 @@ class IntegrationRequestEvaluator(RequestEvaluator):
         )
 
     def _usable_ids(
-        self, tenant_id: str, user_id: UUID, session_tag: UUID | None
+        self, tenant_id: str, user_id: UUID, chat_command: tuple[UUID, int] | None
     ) -> Collection[int]:
         """A custom agent or a task uses its linked integrations, turned on
-        or not, so a chat reads the integrations of its agent."""
-        if session_tag is not None:
+        or not, so a chat command reads the integrations of its agent."""
+        if chat_command is not None:
+            chat_session_id, agent_id = chat_command
             with get_session_with_tenant(tenant_id=tenant_id) as db:
-                held = chat_session_integrations(db, user_id, session_tag)
+                held = chat_session_integrations(
+                    db, user_id, chat_session_id, agent_id=agent_id
+                )
             if held is not None:
                 return held.keys()
         return self._usable.get(tenant_id, user_id).on

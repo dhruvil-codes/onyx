@@ -525,10 +525,12 @@ def chat_session_integrations(
     chat_session_id: UUID,
     tool_options: ToolOptions | None = None,
     response_id: int | None = None,
+    agent_id: int | None = None,
 ) -> dict[int, AgentIntegration] | None:
-    """``chat_integrations`` of the agent that wrote the chat's response
-    `response_id`, or its latest response when None (a request from the
-    chat's VM). When that agent is the chat's own agent, the chat's saved tool
+    """``chat_integrations`` of agent `agent_id` (a request from a command in
+    the chat's VM, which that agent started), else of the agent that wrote
+    the chat's response `response_id`, or its latest response when None.
+    When that agent is the chat's own agent, the chat's saved tool
     options narrow them as they narrow its tools, or `tool_options` for a turn
     that saves none (usage-only incognito).
     The saved integration choices are the chat agent's, so another agent
@@ -539,7 +541,9 @@ def chat_session_integrations(
     chat_session = get_chat_session_for_user(db_session, chat_session_id, user_id)
     if chat_session is None:
         return None
-    agent_id = get_responding_agent_id(db_session, chat_session, response_id)
+    command_agent = agent_id is not None
+    if agent_id is None:
+        agent_id = get_responding_agent_id(db_session, chat_session, response_id)
     if agent_id is None:
         return {}
     if agent_id != DEFAULT_PERSONA_ID and not user_can_access_persona(
@@ -561,11 +565,14 @@ def chat_session_integrations(
         else None,
         keep_required=True,
     )
+    chat_auto = options.chat_auto() if options is not None else False
+    if command_agent:
+        # A VM command carries its agent, which alone sets its policies.
+        return with_chat_auto(held, chat_auto)
     # The child of an agent that Onyx called uses that agent's integrations,
     # which the chat's saved choices do not narrow. For an integration that
-    # both hold, the responding agent's settings apply. A request from the VM
-    # does not say which called agent sent it, so an integration that two of
-    # them hold takes the stricter setting of each action.
+    # both hold, the responding agent's settings apply, and an integration
+    # that two called agents hold takes the stricter setting of each action.
     delegated: dict[int, AgentIntegration] = {}
     for persona in get_delegated_personas_for_user(
         db_session, chat_session.user, called_in_chat=chat_session_id
@@ -589,8 +596,7 @@ def chat_session_integrations(
                     }
                 )
             )
-    held = delegated | held
-    return with_chat_auto(held, options.chat_auto() if options is not None else False)
+    return with_chat_auto(delegated | held, chat_auto)
 
 
 # From the least strict link value to the strictest. Inherit takes the
@@ -637,16 +643,22 @@ def resolve_chat_action_policies(
     chat_session_id: UUID,
     tool_options: ToolOptions | None = None,
     response_id: int | None = None,
+    agent_id: int | None = None,
 ) -> dict[int | None, EffectivePolicy]:
-    """The current policy of each action for the agent of a chat's response
-    (`chat_session_integrations`), before the chat grants and with no run
-    mode: an Ask stays Ask. The approval check uses it to see that an action
+    """The current policy of each action for agent `agent_id` or the agent
+    of a chat's response (`chat_session_integrations`), before the chat
+    grants and with no run mode: an Ask stays Ask. The approval check uses it to see that an action
     is not Blocked now, and the sandbox proxy uses it for a request from the
     VM of the chat. It reads the integrations that chat tool construction
     reads, so an integration the user cannot use on the agent is Blocked."""
     held = (
         chat_session_integrations(
-            db_session, user_id, chat_session_id, tool_options, response_id
+            db_session,
+            user_id,
+            chat_session_id,
+            tool_options,
+            response_id,
+            agent_id=agent_id,
         )
         or {}
     ).get(integration.id)
@@ -672,6 +684,7 @@ def current_chat_action_policies(
     chat_session_id: UUID,
     tool_options: ToolOptions | None = None,
     response_id: int | None = None,
+    agent_id: int | None = None,
 ) -> dict[int | None, EffectivePolicy] | None:
     """`resolve_chat_action_policies` for a decision on a waiting request, or
     None when the integration is gone (a deleted one leaves the request
@@ -691,6 +704,7 @@ def current_chat_action_policies(
         chat_session_id=chat_session_id,
         tool_options=tool_options,
         response_id=response_id,
+        agent_id=agent_id,
     )
 
 

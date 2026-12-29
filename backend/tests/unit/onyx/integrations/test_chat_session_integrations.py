@@ -106,6 +106,47 @@ def test_two_called_agents_with_one_integration_take_the_stricter_setting(
     assert merged.value_for(4) is LinkValue.INHERIT
 
 
+def test_a_vm_command_takes_only_its_agents_integrations() -> None:
+    """A VM command carries the agent that started it. Only that agent's
+    integrations apply: no merge of called agents and no lookup of the
+    chat's latest response. A subagent's integrations are not narrowed by
+    the chat agent's saved options."""
+    chat_session = MagicMock(persona_id=CHAT_AGENT_ID, tool_options=SAVED)
+    own = MagicMock()
+    with (
+        patch.object(policy, "get_chat_session_for_user", return_value=chat_session),
+        patch.object(policy, "get_responding_agent_id") as responding,
+        patch.object(policy, "user_can_access_persona", return_value=True),
+        patch.object(policy, "list_persona_link_settings", return_value=[]),
+        patch.object(policy, "chat_integrations", return_value={7: own}) as held_by,
+        patch.object(policy, "get_delegated_personas_for_user") as delegated,
+        patch.object(policy, "with_chat_auto", side_effect=lambda held, _auto: held),
+    ):
+        held = policy.chat_session_integrations(
+            MagicMock(), uuid4(), uuid4(), agent_id=OTHER_AGENT_ID
+        )
+
+    assert held == {7: own}
+    assert held_by.call_args.args[2] == OTHER_AGENT_ID
+    responding.assert_not_called()
+    delegated.assert_not_called()
+
+
+def test_a_vm_command_of_an_agent_the_user_lost_gets_nothing() -> None:
+    chat_session = MagicMock(persona_id=CHAT_AGENT_ID, tool_options=None)
+    with (
+        patch.object(policy, "get_chat_session_for_user", return_value=chat_session),
+        patch.object(policy, "user_can_access_persona", return_value=False),
+        patch.object(policy, "chat_integrations") as held_by,
+    ):
+        held = policy.chat_session_integrations(
+            MagicMock(), uuid4(), uuid4(), agent_id=OTHER_AGENT_ID
+        )
+
+    assert held == {}
+    held_by.assert_not_called()
+
+
 def test_stricter_settings_never_allow_more_than_either() -> None:
     a = ActionSettings(default=LinkValue.ASK, argument_overrides={1: {"team": "alpha"}})
     b = ActionSettings(

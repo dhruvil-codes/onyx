@@ -80,21 +80,60 @@ def _recheck(
     )
 
 
+def _command_policies(
+    db_session: Session,
+    *,
+    command_id: UUID,
+    integration_id: int | None,
+    action_ids: set[int | None],
+    user_id: UUID,
+    chat_session_id: UUID,
+    cache: CacheBackend,
+) -> dict[int | None, EffectivePolicy] | None:
+    """The current policies of the agent that started the command, as the
+    proxy reads them. None, so the request is blocked, when the command has
+    no agent key."""
+    try:
+        agent_id = approval_cache.command_agent(command_id, cache)
+    except CACHE_TRANSIENT_ERRORS:
+        agent_id = None
+    if agent_id is None:
+        return None
+    return current_chat_action_policies(
+        db_session,
+        integration_id=integration_id,
+        action_ids=action_ids,
+        user_id=user_id,
+        chat_session_id=chat_session_id,
+        agent_id=agent_id,
+    )
+
+
 def _command_choice(
-    db_session: Session, row: ActionApproval, choice: ApprovalChoice, user_id: UUID
+    db_session: Session,
+    row: ActionApproval,
+    choice: ApprovalChoice,
+    user_id: UUID,
+    cache: CacheBackend,
 ) -> tuple[ApprovalChoice, bool]:
     """The choice that the proxy can take for a waiting `row`, and whether the
     current policies block it."""
-    if choice == ApprovalChoice.REJECT or row.chat_session_id is None:
+    if (
+        choice == ApprovalChoice.REJECT
+        or row.chat_session_id is None
+        or row.command_id is None
+    ):
         return choice, False
     recheck = _recheck(
         row,
-        current_chat_action_policies(
+        _command_policies(
             db_session,
+            command_id=row.command_id,
             integration_id=row.integration_id,
             action_ids=_action_ids([row]),
             user_id=user_id,
             chat_session_id=row.chat_session_id,
+            cache=cache,
         ),
     )
     if recheck is ApprovalRecheck.BLOCKED:
@@ -172,12 +211,14 @@ def _grant_command_to_pending_requests(
     # another action of a request, or made it ask, while it waited. A request
     # with a new Ask action keeps its card.
     policies = (
-        current_chat_action_policies(
+        _command_policies(
             db_session,
+            command_id=command_id,
             integration_id=integration_id,
             action_ids=_action_ids(covered_rows),
             user_id=user_id,
             chat_session_id=chat_session_id,
+            cache=cache,
         )
         if covered_rows
         else None
@@ -210,6 +251,7 @@ def _record_command_decision(
     row: ActionApproval,
     choice: ApprovalChoice,
     user_id: UUID,
+    cache: CacheBackend,
 ) -> tuple[
     Literal[ApprovalDecision.APPROVED, ApprovalDecision.REJECTED],
     ApprovalDecidedVia,
@@ -221,7 +263,7 @@ def _record_command_decision(
     waits and nothing was saved) and the waiting cutoff, taken after the
     policy lookup."""
     command_choice, blocked = (
-        _command_choice(db_session, row, choice, user_id)
+        _command_choice(db_session, row, choice, user_id, cache)
         if row.decision is None
         else (choice, False)
     )
@@ -268,7 +310,7 @@ def decide_command_approval(
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Approval request not found")
     cache = get_cache_backend(tenant_id=get_current_tenant_id())
     decision, decided_via, granted, cutoff = _record_command_decision(
-        db_session, row, choice, user_id
+        db_session, row, choice, user_id, cache
     )
     if granted is None:
         # A retry repeats the wakes and the scan that the first call may have

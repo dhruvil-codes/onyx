@@ -29,22 +29,6 @@ link here from **Known issues** and do not restate the entry.
   `api_app_id`, and make `_shapes` read `api_app.api_type`.
 - **Owner:** rohoswagger. **Added:** 2026-11-24.
 
-## VM requests use the policies of the chat's latest agent
-
-- **What:** A request from the chat's VM takes the integrations and policies
-  of the agent that wrote the chat's latest response. A command that one
-  agent started in the background, and that keeps running after another
-  agent answers, then gets the other agent's policies.
-- **Why:** The proxy matched a request only to its chat. The rule follows
-  [[sandbox-egress-proxy]].
-- **Where:** `backend/onyx/integrations/policy.py:chat_session_integrations`
-  (`response_id` None), `backend/onyx/sandbox_proxy/request_evaluator.py:_usable_ids`,
-  `backend/onyx/sandbox_proxy/addons/gate.py:resolve_gate_policies`.
-- **Ends when:** The proxy links the command ID that the session tag carries
-  (`backend/onyx/sandbox_proxy/addons/gate.py:parse_session_tag`) to the agent that ran the command, and
-  checks each request against that agent.
-- **Owner:** rohoswagger. **Added:** 2026-12-28.
-
 ## Deprecated agent listed route
 
 - **What:** `PATCH /admin/persona/{id}/listed` stays after Onyx removed agent

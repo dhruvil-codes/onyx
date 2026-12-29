@@ -14,6 +14,9 @@ class ExecSessionRecord(BaseModel):
     # The ID that the command's app requests carry to the egress proxy.
     # None for a record cached before commands had one.
     command_id: UUID | None = None
+    # The agent whose call started the command; only that agent's calls can
+    # write to it. None for a command of no agent.
+    agent_id: int | None = None
     attempt: int
     generation: int
     stdout_offset: int = 0

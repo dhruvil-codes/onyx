@@ -229,9 +229,18 @@ def _gate() -> GateAddon:
 
 
 def _ctx(chat: _Chat, command_id: UUID) -> SessionContext:
+    """A command of the chat's agent, registered as the API server does."""
+    approval_cache.register_command(
+        command_id,
+        chat.chat_session_id,
+        "secret",
+        DEFAULT_PERSONA_ID,
+        get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA),
+    )
     return SessionContext(
         session_id=chat.chat_session_id,
         chat_command_id=command_id,
+        chat_agent_id=DEFAULT_PERSONA_ID,
         user_id=chat.user.id,
         sandbox_id=uuid4(),
         tenant_id=POSTGRES_DEFAULT_SCHEMA,
@@ -956,6 +965,35 @@ def test_approving_a_request_that_the_policies_now_block_saves_a_rejection(
             chat.integration_id,
             actions_requiring_approval(_matched(chat).actions),
             cache,
+        )
+    finally:
+        cache.delete_prefix(f"approval:command:{command_id}:")
+
+
+def test_approving_a_request_of_a_command_with_no_agent_saves_a_rejection(
+    db_session: Session, chat: _Chat
+) -> None:
+    """The decision rechecks the policies of the command's agent, as the
+    proxy does. With no agent key (it expired, or an older API server
+    registered the command) no policies apply, so the approval is a
+    rejection by the policy."""
+    command_id = uuid4()
+    approval_id = _gate()._persist_approval_row(
+        _ctx(chat, command_id), _matched(chat), {}
+    )
+    cache = get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA)
+    cache.delete(f"approval:command:{command_id}:agent")
+    try:
+        response = decide_approval(
+            approval_id,
+            ChatApprovalDecisionRequest(decision=ApprovalChoice.APPROVE_ONCE),
+            request=MagicMock(),
+            user=chat.user,
+            db_session=db_session,
+        )
+        assert (response.decision, response.decided_via) == (
+            ApprovalDecision.REJECTED,
+            ApprovalDecidedVia.POLICY,
         )
     finally:
         cache.delete_prefix(f"approval:command:{command_id}:")

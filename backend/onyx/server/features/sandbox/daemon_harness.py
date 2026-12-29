@@ -128,6 +128,7 @@ from onyx.server.features.sandbox.harness_base import (
     ExecCapReachedError,
     ExecSessionEndedError,
     ExecSessionNotFoundError,
+    ExecSessionOtherAgentError,
     HarnessSandbox,
     HarnessSandboxError,
     RenderBudgetSpentError,
@@ -759,6 +760,7 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         workdir: str | None = None,
         yield_time_ms: int | None = None,
         hold: CommandHold | None = None,
+        agent_id: int | None = None,
     ) -> Generator[ExecEvent]:
         """Starts the command when the iterator is first read."""
         buffer = ExecOutputBuffer()
@@ -774,11 +776,11 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         secret = secrets.token_hex(16)
         tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
         approval_cache.register_command(
-            command_id, ref.session_id, secret, tenant_cache
+            command_id, ref.session_id, secret, agent_id, tenant_cache
         )
         # The chat session and the command are the user of the proxy URL, so
-        # the egress proxy applies the app policies of this chat and can ask
-        # the call that waits on the command. The sandbox's own environment
+        # the egress proxy applies the app policies of the command's agent
+        # and can ask the call that waits on the command. The sandbox's own environment
         # sets the same address with no user. Some clients send no proxy user
         # without a password.
         proxy_url = (
@@ -818,6 +820,7 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             chat_session_id=str(ref.session_id),
             execution_id=execution_id,
             command_id=command_id,
+            agent_id=agent_id,
             attempt=instance.attempt,
             generation=instance.generation,
             last_used=time.time(),
@@ -841,6 +844,7 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         *,
         yield_time_ms: int | None = None,
         hold: CommandHold | None = None,
+        agent_id: int | None = None,
     ) -> Generator[ExecEvent]:
         """Writes when the iterator is first read."""
         buffer = ExecOutputBuffer()
@@ -862,6 +866,8 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         record = get_exec_session(tenant_cache, ref.sandbox_id, exec_session_id)
         if record is None or record.chat_session_id != str(ref.session_id):
             raise ExecSessionNotFoundError(exec_session_id)
+        if record.agent_id != agent_id:
+            raise ExecSessionOtherAgentError(exec_session_id)
         instance = self._instance(ref)
         if (record.attempt, record.generation) != instance.identity:
             # Processes do not survive a restart.

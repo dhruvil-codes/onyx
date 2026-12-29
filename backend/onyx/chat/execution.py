@@ -1414,7 +1414,7 @@ def construct_chat_tools(
                 shell=sandbox.shell,
                 takes_copy_generation=not setup.request_rebuild,
             )
-            sandbox_tools = [tool(turn) for tool in sandbox.tools]
+            sandbox_tools = [tool(turn, setup.persona_id) for tool in sandbox.tools]
         browser: BrowserBackend | None = None
         if setup.browser_target is BrowserTarget.CHROME:
             browser = ChromeBrowser(
@@ -1442,7 +1442,7 @@ def construct_chat_tools(
                 tool.approval = None
         tools += sandbox_tools
         if run_has_skills and turn is not None:
-            tools.append(LoadSkillTool(turn))
+            tools.append(LoadSkillTool(turn, setup.persona_id))
         attach = _plugin_hook_attacher(user, turn, setup.argument_headers)
         if attach is not None:
             attach(tools)

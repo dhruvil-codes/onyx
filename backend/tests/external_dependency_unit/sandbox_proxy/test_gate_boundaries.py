@@ -63,6 +63,9 @@ class _Proxy(NamedTuple):
     heads: list[str]
     chat_a: UUID
     chat_b: UUID
+    # Agent B holds the app; agent A does not.
+    agent_a: int
+    agent_b: int
 
 
 @pytest.fixture
@@ -174,7 +177,13 @@ def proxy(
     thread.start()
     try:
         yield _Proxy(
-            port.result(timeout=30), upstream_port, heads, *(c.id for c in chats)
+            port.result(timeout=30),
+            upstream_port,
+            heads,
+            chat_a=chats[0].id,
+            chat_b=chats[1].id,
+            agent_a=agents[0].id,
+            agent_b=agents[1].id,
         )
     finally:
         stop.set_result(None)
@@ -183,11 +192,16 @@ def proxy(
         delete_integrations(db_session, [app.id])
 
 
-def _command_tag(chat_session_id: UUID) -> str:
-    """The proxy user of a new command of the chat, as the API server sets it."""
+def _command_tag(chat_session_id: UUID, agent_id: int | None) -> str:
+    """The proxy user of a new command that agent `agent_id` starts in the
+    chat, as the API server sets it."""
     command_id, secret = uuid4(), secrets.token_hex(16)
     approval_cache.register_command(
-        command_id, chat_session_id, secret, get_cache_backend(tenant_id=TENANT)
+        command_id,
+        chat_session_id,
+        secret,
+        agent_id,
+        get_cache_backend(tenant_id=TENANT),
     )
     return command_proxy_user(chat_session_id, command_id, secret)
 
@@ -237,7 +251,7 @@ def test_the_sandbox_cannot_reach_the_onyx_web_domain(proxy: _Proxy) -> None:
 
 def test_a_websocket_upgrade_on_an_api_app_is_refused(proxy: _Proxy) -> None:
     """Frames after an upgrade would carry the injected key with no check."""
-    tag = _command_tag(proxy.chat_b)
+    tag = _command_tag(proxy.chat_b, proxy.agent_b)
     upgrade = "Connection: Upgrade\r\nUpgrade: websocket\r\n"
     response = _send(proxy, _APP, tag, headers=upgrade)
     assert response.startswith(b"HTTP/1.1 403"), response
@@ -249,7 +263,7 @@ def test_a_websocket_upgrade_on_an_api_app_is_refused(proxy: _Proxy) -> None:
 
 def test_a_command_cannot_use_the_tag_of_another_chat(proxy: _Proxy) -> None:
     """Knowing chat B's ID must not give chat A's command chat B's actions."""
-    chat_a_command = _command_tag(proxy.chat_a).partition(".")[2]
+    chat_a_command = _command_tag(proxy.chat_a, proxy.agent_a).partition(".")[2]
     for tag in (
         f"{proxy.chat_b}.{uuid4().hex}",
         f"{proxy.chat_b}.{uuid4().hex}.{secrets.token_hex(16)}",
@@ -259,5 +273,31 @@ def test_a_command_cannot_use_the_tag_of_another_chat(proxy: _Proxy) -> None:
         assert response.startswith(b"HTTP/1.1 403"), response
         assert b"no_active_session" in response
     assert proxy.heads == []
-    assert _send(proxy, _APP, _command_tag(proxy.chat_b)).startswith(b"HTTP/1.1 200")
+    assert _send(proxy, _APP, _command_tag(proxy.chat_b, proxy.agent_b)).startswith(
+        b"HTTP/1.1 200"
+    )
     assert f"X-Api-Key: {_KEY}" in proxy.heads[0]
+
+
+def test_a_command_takes_the_policies_of_the_agent_that_started_it(
+    proxy: _Proxy,
+) -> None:
+    """Agents share the chat's VM: a subagent's command in chat A uses the
+    subagent's apps, and the chat's own agent gets none of them."""
+    assert _send(proxy, _APP, _command_tag(proxy.chat_a, proxy.agent_b)).startswith(
+        b"HTTP/1.1 200"
+    )
+    assert f"X-Api-Key: {_KEY}" in proxy.heads[0]
+    # Agent A holds no app: its request goes out as plain egress, keyless.
+    response = _send(proxy, _APP, _command_tag(proxy.chat_b, proxy.agent_a))
+    assert response.startswith(b"HTTP/1.1 200"), response
+    assert f"X-Api-Key: {_KEY}" not in proxy.heads[1]
+
+
+def test_a_command_with_no_agent_gets_no_app(proxy: _Proxy) -> None:
+    """A command registered with no agent key (an API server before agent
+    keys, or an internal run) has no policies: the proxy refuses it."""
+    response = _send(proxy, _APP, _command_tag(proxy.chat_b, None))
+    assert response.startswith(b"HTTP/1.1 403"), response
+    assert b"no_active_session" in response
+    assert proxy.heads == []
