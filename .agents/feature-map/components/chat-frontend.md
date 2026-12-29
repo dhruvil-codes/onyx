@@ -1818,12 +1818,14 @@ and a traffic-light row wherever its style tag is present; the row scales by `--
 
 The Chat sidebar starts with Pinned Agents
 (`web/src/sections/sidebar/PinnedAgentsSection.tsx`): the user's pins, then the
-current agent when it is not pinned (never the Assistant, id 0). A row links to
-`/app?agentId=…`, pins the agent and starts its new chat again (no `@`
-choice stays). The highlighted row is the current agent (`useActiveAgent`),
-the agent of the greeting and the chip; dragging reorders the pins through
-`usePinnedAgents().updatePinnedAgents` in its own `DndContext`, and a refused
-write shows a toast. With no pins and no current agent the section is hidden.
+current agent when it is not pinned (never the Assistant, id 0), a temporary
+row while its chat is open. A row links to `/app?agentId=…` and starts its new
+chat again (no `@` choice stays); it does not pin. Only Pin and a drag pin,
+and each pinned row has an unpin control. The highlighted row is the current
+agent (`useActiveAgent`), the agent of the greeting and the chip; dragging
+reorders the pins through `usePinnedAgents().updatePinnedAgents` in its own
+`DndContext` (dragging the temporary row pins it), and a refused write shows a
+toast. With no pins and no current agent the section is hidden.
 
 Each section (pinned agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;

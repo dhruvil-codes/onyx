@@ -1,6 +1,12 @@
 import { KeyboardSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { fireEvent, render, screen, waitFor } from "@tests/setup/test-utils";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@tests/setup/test-utils";
 import { SidebarStateProvider, toast } from "@opal/layouts";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { agents } from "@/lib/dev/catalogExamples";
@@ -152,29 +158,33 @@ test("a failed unpin shows an error", async () => {
   expect(mockTogglePin).toHaveBeenCalledWith(first, false);
 });
 
-test("pinning the current agent from the sidebar adds it first when it is off", async () => {
+test("a click on the current agent's row opens it and does not pin it", () => {
   mockOff.clear();
   mockOff.add(current.id);
   mockSetEnabled.mockClear();
   mockTogglePin.mockReset().mockResolvedValue(undefined);
-  mockPinned = [first];
-  mockActive = current;
-  render(
-    <SidebarStateProvider>
-      <PinnedAgentsSection sensors={[]} />
-    </SidebarStateProvider>
-  );
+  rowNames([first], current);
 
   fireEvent.click(screen.getByRole("link", { name: "Current" }));
 
-  await waitFor(() =>
-    expect(mockTogglePin).toHaveBeenCalledWith(current, true)
-  );
-  expect(mockSetEnabled).toHaveBeenCalledWith(current.id, true);
-  expect(mockSetEnabled.mock.invocationCallOrder[0]).toBeLessThan(
-    mockTogglePin.mock.invocationCallOrder[0]!
-  );
+  expect(mockLinkClick).toHaveBeenCalled();
+  expect(mockTogglePin).not.toHaveBeenCalled();
+  expect(mockSetEnabled).not.toHaveBeenCalled();
   mockOff.clear();
+});
+
+test("a pinned current agent can be unpinned; its temporary row cannot", () => {
+  const unpinButtons = () =>
+    screen
+      .queryAllByRole("button")
+      .filter((element) => element.tagName === "BUTTON");
+  rowNames([first], first);
+  expect(unpinButtons()).toHaveLength(1);
+
+  cleanup();
+  rowNames([first], current);
+  // Only First's row is a pin.
+  expect(unpinButtons()).toHaveLength(1);
 });
 
 test("a drag that waited keeps an unpin made meanwhile", () => {

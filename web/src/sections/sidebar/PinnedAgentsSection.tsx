@@ -37,20 +37,20 @@ import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 
 interface PinnedAgentRowProps {
   agent: MinimalAgent;
+  /** False for the current agent's row, which shows while its chat is open
+   * and is not a pin. */
   pinned: boolean;
-  current: boolean;
   selected: boolean;
   canWritePins: boolean;
-  togglePin: (agent: MinimalAgent, pin: boolean) => void;
+  unpin: (agent: MinimalAgent) => void;
 }
 
 function PinnedAgentRow({
   agent,
   pinned,
-  current,
   selected,
   canWritePins,
-  togglePin,
+  unpin,
 }: PinnedAgentRowProps) {
   const t = useTranslations("agents.modals");
   const mounted = useOnMount();
@@ -78,19 +78,18 @@ function PinnedAgentRow({
             link.onClick(event);
             // A click on the open agent chat's row starts it again.
             if (event.defaultPrevented) resetNewChatChip();
-            if (!pinned && canWritePins) togglePin(agent, true);
           }}
           selected={selected}
           rightChildren={
-            // Opening the current agent pins it again, so it has no unpin.
-            !current && (
+            // Only Pin or a drag pins; the current agent's row is not a pin.
+            pinned && (
               <Hoverable.Item group="PinnedAgentRow/unpin">
                 <Button
                   icon={SvgX}
                   prominence="internal"
                   size="sm"
                   disabled={!canWritePins || isFixtureId(agent.id)}
-                  onClick={noProp(() => togglePin(agent, false))}
+                  onClick={noProp(() => unpin(agent))}
                   tooltip={t("agentButton.unpin.tooltip")}
                 />
               </Hoverable.Item>
@@ -159,10 +158,8 @@ export default function PinnedAgentsSection({
   }
 
   // The hook queues the writes of every caller in order.
-  function togglePin(agent: MinimalAgent, pin: boolean) {
-    (pin ? addIfOff(agent) : Promise.resolve())
-      .then(() => togglePinnedAgent(agent, pin))
-      .catch(pinFailed);
+  function unpin(agent: MinimalAgent) {
+    togglePinnedAgent(agent, false).catch(pinFailed);
   }
 
   const isPinned = (id: number) => pinnedAgents.some((a) => a.id === id);
@@ -238,10 +235,9 @@ export default function PinnedAgentsSection({
                   key={agent.id}
                   agent={agent}
                   pinned={agent !== unpinnedCurrent}
-                  current={agent.id === activeAgent?.id}
                   selected={highlightable && activeAgent?.id === agent.id}
                   canWritePins={canWritePins}
-                  togglePin={togglePin}
+                  unpin={unpin}
                 />
               ))
             )}
