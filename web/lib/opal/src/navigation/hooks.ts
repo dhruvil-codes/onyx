@@ -108,7 +108,6 @@ export function subscribeUrl(listener: () => void): () => void {
 // guard's own: the page renders again before the move's popstate arrives, and
 // a new guard replaces the one that allowed the move.
 let historyMoveAllowed = false;
-// Set while the guard undoes a move, so the popstate of that undo is quiet.
 // Set while the guard undoes a move: the question waits for the undo's own
 // popstate, so nothing renders while the URL still names the other page.
 let historyMoveUndone: (() => void) | null = null;
