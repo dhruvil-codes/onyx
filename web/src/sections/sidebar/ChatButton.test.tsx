@@ -52,8 +52,9 @@ jest.mock("@/lib/navigation/hooks", () => ({
   }),
 }));
 
+const mockPinChatAgent = jest.fn();
 jest.mock("@/lib/agents/hooks", () => ({
-  usePinChatAgent: () => jest.fn(),
+  usePinChatAgent: () => mockPinChatAgent,
 }));
 
 jest.mock("@/lib/chat/hooks", () => ({
@@ -104,6 +105,15 @@ function openContextMenu() {
     clientY: 60,
   });
 }
+
+test("opening a chat from its row does not pin the chat's agent", () => {
+  mockPinChatAgent.mockClear();
+  render(<ChatButton chatSession={chatSession} />);
+
+  fireEvent.click(screen.getByRole("link"));
+
+  expect(mockPinChatAgent).not.toHaveBeenCalled();
+});
 
 test("the row shows no time", () => {
   render(<ChatButton chatSession={chatSession} />);

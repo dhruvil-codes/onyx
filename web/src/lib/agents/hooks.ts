@@ -451,42 +451,6 @@ export function usePinnedAgents() {
 }
 
 /**
- * Pins the agent behind a chat, unless it is pinned already.
- *
- * Opening a chat is how its agent earns a place in the sidebar, so every way of
- * opening one owes this — the sidebar's own rows and the folded projects
- * popover both. It lives here so the two cannot drift.
- *
- * Three chats pin nothing: one whose agent is gone or invisible to this user,
- * which is how a deleted or inaccessible agent degrades; one already pinned;
- * and a plain chat, because the sidebar filters the Assistant out of the
- * pinned list, so pinning it would write a row that is never drawn.
- *
- * A failed pin is reported and dropped. Opening the chat is what the user asked
- * for and has already happened by now, so the pin does not block anything — but
- * the sidebar will be missing an agent they expected, so they are told.
- */
-export function usePinChatAgent() {
-  const { agents } = useAgents();
-  const { pinnedAgents, togglePinnedAgent } = usePinnedAgents();
-
-  return useCallback(
-    async (chatSession: ChatSession) => {
-      const agent = agents.find((a) => a.id === chatSession.persona_id);
-      if (!agent || agent.id === DEFAULT_AGENT_ID) return;
-      if (pinnedAgents.some((a) => a.id === agent.id)) return;
-
-      try {
-        await togglePinnedAgent(agent, true);
-      } catch {
-        toast.error("Failed to pin the chat's agent");
-      }
-    },
-    [agents, pinnedAgents, togglePinnedAgent]
-  );
-}
-
-/**
  * The agent of the chat session: it answers each message that names no
  * agent (see {@link useAgentChip}). There is no agent-less chat — every
  * message is sent against one, and a plain chat is the Assistant, sent

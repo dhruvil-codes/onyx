@@ -69,7 +69,6 @@ import {
 } from "@opal/icons";
 import useOnMount from "@/hooks/useOnMount";
 import { markRecentChatShortcutTarget } from "@/lib/shortcuts/utils";
-import { usePinChatAgent } from "@/lib/agents/hooks";
 import { useChatExportMenu, useChatRunStatus } from "@/lib/chat/hooks";
 import { useUnseenRuns, type ChatRunStatus } from "@/lib/chat/runStatus";
 import type { IconFunctionComponent } from "@opal/types";
@@ -234,7 +233,6 @@ const ChatButton = memo(
       createProject,
     } = useProjectsContext();
     const example = isFixtureId(chatSession.id);
-    const pinChatAgent = usePinChatAgent();
     const { exportMenuItem } = useChatExportMenu(chatSession);
     const markUnseen = useUnseenRuns((state) => state.markUnseen);
     const markSeen = useUnseenRuns((state) => state.markSeen);
@@ -436,13 +434,8 @@ const ChatButton = memo(
       },
     ];
 
-    // Pin the chat's agent when clicking on the conversation
+    // Opening a chat leaves the pins alone: only Pin pins an agent.
     const chatLink = appPosition.linkToChat(chatSession.id);
-
-    async function handleClick(event: React.MouseEvent<HTMLElement>) {
-      chatLink.onClick(event);
-      await pinChatAgent(chatSession);
-    }
 
     // A project's chat rows read the projects cache, not the recents list.
     async function refreshAfterRename() {
@@ -712,7 +705,7 @@ const ChatButton = memo(
         >
           <SidebarTab
             href={isDragging || renaming ? undefined : chatLink.href}
-            onClick={renaming ? undefined : handleClick}
+            onClick={renaming ? undefined : chatLink.onClick}
             selected={active}
             interaction={renaming || dragPreview ? "hover" : undefined}
             loading={runStatus === "working" || regeneratingTitle}
