@@ -1,12 +1,17 @@
 import {
+  agentMentionCount,
+  agentMentionFits,
   agentRejection,
   filterMentionEntries,
   placeMentions,
   requestMentions,
   trimComposedMessage,
-  withAgentMention,
 } from "@/lib/chat/mentions";
-import { MAX_MENTIONS_PER_MESSAGE, type Mention } from "@/lib/chat/types";
+import {
+  MAX_AGENT_MENTIONS,
+  MAX_MENTIONS_PER_MESSAGE,
+  type Mention,
+} from "@/lib/chat/types";
 import type { PickerSections } from "@/lib/skills/picker";
 import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 
@@ -293,30 +298,65 @@ describe("trimComposedMessage", () => {
 });
 
 describe("agent mentions", () => {
-  const recorded = { type: "agent", persona_id: 5, name: "Budget" } as const;
+  const agent = (persona_id: number, name: string): Mention => ({
+    type: "agent",
+    persona_id,
+    name,
+  });
+  const budget = agent(5, "Budget Bot");
 
-  it("resends a recorded agent mention as the agent, with no tile", () => {
-    expect(requestMentions([skill("review"), recorded])).toEqual([
-      skill("review"),
-      { type: "agent", persona_id: 5 },
+  it("places an agent's tile on its `@name`, and never on `/name`", () => {
+    expect(placeMentions("ask @Budget Bot now", [budget])).toEqual([
+      { ...budget, index: 4 },
     ]);
-    expect(placeMentions("ask /Budget", [recorded])).toEqual([]);
+    expect(placeMentions("ask /Budget Bot now", [budget])).toEqual([]);
   });
 
-  it("keeps the agent when the message has the most mentions", () => {
+  it("keeps a skill's `/name` and an agent's `@name` apart", () => {
+    expect(
+      placeMentions("@Budget Bot /review it", [skill("review"), budget])
+    ).toEqual([
+      { ...budget, index: 0 },
+      { ...skill("review"), index: 12 },
+    ]);
+  });
+
+  it("sends each agent once, with its name, in order", () => {
+    const data = agent(7, "Data");
+    expect(
+      requestMentions([
+        { ...budget, index: 0 },
+        { ...data, index: 12 },
+        { ...budget, index: 20 },
+      ])
+    ).toEqual([budget, data]);
+  });
+
+  it("resends a queued agent mention without a name, with no tile", () => {
+    const queued = { type: "agent", persona_id: 5 } as const;
+    expect(requestMentions([queued])).toEqual([queued]);
+    expect(placeMentions("ask @Budget Bot", [queued])).toEqual([]);
+  });
+
+  it("fits agents up to the agent limit and the mention limit", () => {
+    const agents = Array.from({ length: MAX_AGENT_MENTIONS }, (_, i) =>
+      agent(i + 1, `a${i}`)
+    );
+    expect(agentMentionCount(agents)).toBe(MAX_AGENT_MENTIONS);
+    expect(agentMentionFits(agents.slice(1))).toBe(true);
+    expect(agentMentionFits(agents)).toBe(false);
     const skills = Array.from({ length: MAX_MENTIONS_PER_MESSAGE }, (_, i) =>
       skill(`s${i}`)
     );
-    expect(requestMentions(withAgentMention(skills, 5))).toContainEqual({
-      type: "agent",
-      persona_id: 5,
-    });
+    expect(agentMentionFits(skills)).toBe(false);
   });
 
   it("names an agent refusal by its error code, not its status", () => {
     expect(agentRejection("AGENT_ACCESS_DENIED")).toBe("noAccess");
     expect(agentRejection("AGENT_IN_PROJECT_CHAT")).toBe("projectChat");
-    expect(agentRejection("MULTIPLE_AGENT_MENTIONS")).toBe("oneAgent");
+    expect(agentRejection("AGENT_IN_INCOGNITO_CHAT")).toBe("incognitoChat");
+    expect(agentRejection("TOO_MANY_AGENT_MENTIONS")).toBe("tooManyAgents");
+    expect(agentRejection("MULTIPLE_AGENT_MENTIONS")).toBeNull();
     expect(agentRejection("VALIDATION_ERROR")).toBeNull();
   });
 });

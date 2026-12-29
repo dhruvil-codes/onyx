@@ -947,7 +947,7 @@ export function useChatSessionQueue(
   onMessageSaved?: () => void
 ): ChatSessionQueue {
   const t = useTranslations("chat.input.pendingMessages");
-  const tHandoff = useTranslations("chat.agentHandoff");
+  const tAgentMention = useTranslations("chat.agentMention");
   const tReadiness = useTranslations("chat.readiness");
   // Primitives only: the message tree changes on every streamed frame.
   const {
@@ -1122,7 +1122,7 @@ export function useChatSessionQueue(
               failure instanceof FetchError &&
               agentRejection(failure.info?.error_code);
             if (isApprovalPendingError(failure)) showPendingRequest();
-            else if (rejection) toast.error(tHandoff(rejection));
+            else if (rejection) toast.error(tAgentMention(rejection));
             else toast.error(fetchErrorDetail(failure) ?? t("submitFailed"));
             return false;
           }
@@ -1383,7 +1383,10 @@ export function useSendChatMessageFromURL({
       setPendingMessage({
         message: queuedRequest.message,
         mentions: queuedRequest.skills.map(
-          (name): Mention => ({ type: "skill", name })
+          (name): Mention => ({
+            type: "skill",
+            name,
+          })
         ),
       });
   }, [

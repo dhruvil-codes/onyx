@@ -48,6 +48,7 @@ import {
   useToolRequestUi,
   type WaitingToolRequest,
 } from "@/lib/chat/toolApprovals";
+import { useAgent } from "@/lib/agents/hooks";
 import type { ChatSubagent, RunStatus } from "@/lib/chat/types";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import {
@@ -136,7 +137,9 @@ function agentName(agent: ChatSubagent): string {
 function AgentRow({ agent, row, onStop }: AgentRowProps) {
   const t = useTranslations("chat.activity.agents");
   const finished = finishedState(agent);
-  const name = agentName(agent);
+  // An agent that the user named with `@` shows its agent's name.
+  const { agent: persona } = useAgent(agent.persona_id ?? null);
+  const name = persona?.name ?? agentName(agent);
   const parsed = agent.started_at ? Date.parse(agent.started_at) : NaN;
   const startedAt =
     finished === null && !Number.isNaN(parsed) ? parsed : undefined;

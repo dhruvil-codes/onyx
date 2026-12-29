@@ -451,8 +451,10 @@ export function usePinnedAgents() {
 }
 
 /**
- * The agent of the chat session: it answers each message that names no
- * agent (see {@link useAgentChip}). There is no agent-less chat — every
+ * The agent of the chat session: it answers each message of the chat. A new
+ * chat's chip ({@link useAgentChip}) starts the chat with another agent. An
+ * agent that a message names with `@` runs as a subagent of this one. There
+ * is no agent-less chat — every
  * message is sent against one, and a plain chat is the Assistant, sent
  * explicitly as `personaId: 0`. So this answers whenever any agent is
  * available, and `undefined` means the list has not loaded or nothing is
@@ -543,12 +545,7 @@ const useAgentChipStore = create<{
   agentId: number | null;
 }>(() => ({ key: null, agentId: null }));
 
-/** The chip's current choice. A new choice is a new object. */
-export function agentChipChoice(): object {
-  return useAgentChipStore.getState();
-}
-
-/** Sets the chip of the chat that `key` names; a null agent removes it. */
+/** Sets the chip of the new chat that `key` names; a null agent removes it. */
 export function setAgentChip(key: string | null, agentId: number | null) {
   useAgentChipStore.setState({ key, agentId });
 }
@@ -584,40 +581,15 @@ export function useNewChatChipLifetime(key: string | null) {
   }, [key]);
 }
 
-/** A reopened chat's chip starts as the agent of its latest question
- * (`latestQuestionAgentId`: null for the session's agent, undefined while the
- * chat has no question). A cached chat paints before its history refreshes,
- * so a chip that this seeded follows a newer latest question; a chip that the
- * user or a send set stays. `ready` is false until the chat is the store's
- * current one and its first fetch ended. */
-export function useChatChipSeed(
-  key: string | null,
-  ready: boolean,
-  latestQuestionAgentId: number | null | undefined
-) {
-  const stored = useAgentChipStore();
-  // The choice that this seed made. Each choice is a new object, so a user's
-  // pick of the same agent again is not the seed's.
-  const seeded = useRef<object | null>(null);
-  useEffect(() => {
-    if (key === null || !ready || latestQuestionAgentId === undefined) return;
-    const chosen = stored.key === key;
-    const seededHere = seeded.current === stored;
-    if (chosen && (!seededHere || stored.agentId === latestQuestionAgentId))
-      return;
-    setAgentChip(key, latestQuestionAgentId);
-    seeded.current = agentChipChoice();
-  }, [key, ready, latestQuestionAgentId, stored]);
-}
-
-/** The chat's chip: the agent that the user picked with `@`. It answers the
- * next messages in place of the session's, until the user stops it from the
- * chat title. A bookmark (`?agentId=N`) starts with N. `key` is null in a project and outside the chat pages (the
- * extension's new tab), which offer no agents. */
+/** A new chat's chip: the agent that the user picked with `@`. The chat
+ * starts with it as its agent. A bookmark (`?agentId=N`) starts with N. `key`
+ * is null in an existing chat, in a project and outside the chat pages (the
+ * extension's new tab). In an existing chat, `@` names a subagent for one
+ * message and does not change the chat's agent. */
 export function useAgentChip(): {
   key: string | null;
   agent: MinimalAgent | undefined;
-  /** The user or a send set the chip in this chat. */
+  /** The user set the chip in this new chat. */
   chosen: boolean;
   /** The URL names an agent that the user cannot read, so the session's
    * agent answers in its place. */
@@ -631,15 +603,15 @@ export function useAgentChip(): {
   const sessionAgent = useSessionAgent();
   const incognito = useIncognitoOptional()?.incognitoEnabled ?? false;
   const stored = useAgentChipStore();
-  // Only the app's chat pages offer agents. Any other path that reads as a
-  // new session, such as the extension's new tab, keeps its own agent.
+  // Only the app's new chat pages offer a chip. Any other path that reads as
+  // a new session, such as the extension's new tab, keeps its own agent.
   const key =
-    activeProject !== null || path !== "/app"
+    activeProject !== null ||
+    path !== "/app" ||
+    appPosition.chat() !== null ||
+    !(appPosition.isNewSession() || appPosition.isAgent())
       ? null
-      : (appPosition.chat() ??
-        (appPosition.isNewSession() || appPosition.isAgent()
-          ? `new:${appPosition.agent()}`
-          : null));
+      : `new:${appPosition.agent()}`;
   const agentId = stored.key === key ? stored.agentId : appPosition.agent();
   const agent = [
     ...agents,
@@ -681,8 +653,8 @@ export function useAgentLinkNotice(chip: {
   }, [chip.unavailable, chip.key, detailCopy]);
 }
 
-/** The current agent: the chip's, else the session's. It answers the next
- * message. The new chat's greeting, the chat title, the starter prompts,
+/** The current agent: a new chat's chip, else the session's. It answers the
+ * next message. The new chat's greeting, the chat title, the starter prompts,
  * model, tools, `/` menu and the sidebar's highlight follow it. */
 export function useActiveAgent(): MinimalAgent | undefined {
   const sessionAgent = useSessionAgent();

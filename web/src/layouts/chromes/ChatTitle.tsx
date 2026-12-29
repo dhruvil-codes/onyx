@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Section } from "@opal/layouts";
 import { Badge, Dropdown, SelectButton } from "@opal/components";
-import { SvgBubbleText, SvgX } from "@opal/icons";
+import { SvgBubbleText } from "@opal/icons";
 import { useChatSubagents } from "@/lib/chat/hooks";
 import { subagentName, useSubagentNavigation } from "@/lib/chat/subagents";
 import { useAppPosition } from "@/lib/navigation/hooks";
@@ -11,25 +11,17 @@ import { useActiveProject } from "@/lib/projects/hooks";
 import useChatSessions from "@/hooks/useChatSessions";
 import TitleCrumbs, { type TitleCrumb } from "@/layouts/chromes/TitleCrumbs";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
-import {
-  setAgentChip,
-  useActiveAgent,
-  useAgent,
-  useAgentChip,
-} from "@/lib/agents/hooks";
+import { useActiveAgent, useAgent } from "@/lib/agents/hooks";
 import { isAssistant } from "@/lib/agents/utils";
 import type { MinimalAgent } from "@/lib/agents/types";
 
 interface AgentCrumbProps {
   agent: MinimalAgent;
-  /** Stops the `@` pick, so Onyx answers again. Absent when the chat's own
-   * agent answers, as nothing then replaces it. */
-  onStop?: () => void;
 }
 
-/** The current agent in the chat title. Its menu starts a new chat with the
- * agent or stops the agent, as the composer offers no other control. */
-function AgentCrumb({ agent, onStop }: AgentCrumbProps) {
+/** The chat's agent in the chat title. Its menu starts a new chat with the
+ * agent. */
+function AgentCrumb({ agent }: AgentCrumbProps) {
   const t = useTranslations("chat.appChrome.agentMenu");
   const appPosition = useAppPosition();
   return (
@@ -56,17 +48,6 @@ function AgentCrumb({ agent, onStop }: AgentCrumbProps) {
             title: t("newChat", { agent: agent.name }),
             onSelect: () => appPosition.openAgent(agent.id),
           },
-          ...(onStop
-            ? [
-                {
-                  kind: "action" as const,
-                  id: "stop",
-                  icon: SvgX,
-                  title: t("stop", { agent: agent.name }),
-                  onSelect: onStop,
-                },
-              ]
-            : []),
         ]}
       />
     </Dropdown>
@@ -91,7 +72,6 @@ export default function ChatTitle({ sessionId }: ChatTitleProps) {
     currentChatSession?.id === sessionId ? currentChatSession.name : "";
   const project = useActiveProject();
   const activeAgent = useActiveAgent();
-  const chip = useAgentChip();
   const shownAgent =
     activeAgent && !isAssistant(activeAgent) ? activeAgent : undefined;
   const tSubagent = useTranslations("chat.subagents.view");
@@ -119,16 +99,7 @@ export default function ChatTitle({ sessionId }: ChatTitleProps) {
             key: "agent",
             label: shownAgent.name,
             truncate: true,
-            control: (
-              <AgentCrumb
-                agent={shownAgent}
-                onStop={
-                  chip.agent?.id === shownAgent.id
-                    ? () => setAgentChip(chip.key, null)
-                    : undefined
-                }
-              />
-            ),
+            control: <AgentCrumb agent={shownAgent} />,
           },
         ]
       : []),

@@ -34,6 +34,7 @@ import { draftKey } from "@/hooks/useDraft";
 import { releaseUploads, trackUpload } from "@/lib/projects/uploadProgress";
 import type MicrophoneButton from "@/sections/input/MicrophoneButton";
 import {
+  MAX_AGENT_MENTIONS,
   MAX_MENTIONS_PER_MESSAGE,
   type ChatSessionQueue,
   type ComposedMessage,
@@ -179,9 +180,10 @@ jest.mock("@/lib/agents/hooks", () => ({
   useActiveAgent: () => undefined,
   useSessionAgent: () => undefined,
   useAgentStates: () => ({ isLoading: false, error: undefined }),
+  // Only a new chat has a chip; an existing chat names agents as tiles.
   useAgentChip: () => ({
-    key: mockChatId ?? "new:null",
-    agent: mockChipAgent,
+    key: mockChatId === null ? "new:null" : null,
+    agent: mockChatId === null ? mockChipAgent : undefined,
   }),
   useAgents: () => ({ agents: mockAgents }),
   setAgentChip: jest.fn(),
@@ -192,6 +194,13 @@ const mockProjectsContext: {
 } = { currentMessageFiles: [], setCurrentMessageFiles: jest.fn() };
 jest.mock("@/lib/projects/providers", () => ({
   useProjectsContext: () => mockProjectsContext,
+}));
+let mockInProject = false;
+jest.mock("@/lib/projects/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/projects/hooks")>(
+    "@/lib/projects/hooks"
+  ),
+  useActiveProject: () => (mockInProject ? { id: 1, name: "Plans" } : null),
 }));
 jest.mock("@/lib/connectors/hooks", () => ({
   useAvailableSources: () => ({ isLoading: true }),
@@ -241,6 +250,7 @@ function Composer({
   lockedTooltip,
   setPresentingDocument,
   optionsLoaded,
+  isMultiModelActive,
 }: {
   agentId?: number;
   tools?: MinimalAgent["tools"];
@@ -253,6 +263,7 @@ function Composer({
   lockedTooltip?: string;
   setPresentingDocument?: AppInputBarProps["setPresentingDocument"];
   optionsLoaded?: boolean;
+  isMultiModelActive?: boolean;
 }) {
   const configuration = useToolConfiguration(agentId);
   const llmManager = useLlmManager();
@@ -288,6 +299,7 @@ function Composer({
         initialContent={initialContent}
         lockedTooltip={lockedTooltip}
         setPresentingDocument={setPresentingDocument}
+        isMultiModelActive={isMultiModelActive}
       />
     </>
   );
@@ -308,6 +320,7 @@ beforeEach(() => {
   mockChatId = null;
   mockChipAgent = undefined;
   mockAgents = [];
+  mockInProject = false;
   mockSettings = { appName: "Onyx" };
   mockHandoff = NO_HANDOFF;
 });
@@ -395,12 +408,22 @@ test("@ with a name of several words picks that agent", async () => {
   }
 });
 
-test("@ with words that match no agent closes the menu, and Enter sends the text", async () => {
-  mockAgents = [{ ...agent, id: 7, name: "Data Analyst" }];
-  // jsdom has no layout, so ranges cannot measure the caret.
+/** jsdom has no layout, so ranges cannot measure the caret. */
+async function withCaretRects(run: () => Promise<void>) {
   const rangeRect = Range.prototype.getBoundingClientRect;
   Range.prototype.getBoundingClientRect = () => new DOMRect();
   try {
+    await run();
+  } finally {
+    Range.prototype.getBoundingClientRect = rangeRect;
+  }
+}
+
+const analyst = { ...agent, id: 7, name: "Data Analyst" };
+
+test("@ with words that match no agent closes the menu, and Enter sends the text", () =>
+  withCaretRects(async () => {
+    mockAgents = [analyst];
     const onSubmit = jest.fn();
     const user = setupUser();
     render(<Composer onSubmit={onSubmit} />);
@@ -415,10 +438,105 @@ test("@ with words that match no agent closes the menu, and Enter sends the text
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ message: "@foo bar" })
     );
-  } finally {
-    Range.prototype.getBoundingClientRect = rangeRect;
-  }
-});
+  }));
+
+test("@ in an existing chat puts the agent's tile in the text, and the send names it", () =>
+  withCaretRects(async () => {
+    mockChatId = "chat-a";
+    mockAgents = [analyst];
+    const onSubmit = jest.fn();
+    const user = setupUser();
+    render(<Composer onSubmit={onSubmit} />);
+    await user.click(screen.getByRole("textbox"));
+
+    await user.keyboard("@data an");
+    expect(await screen.findByText("Data Analyst")).toBeVisible();
+    await user.keyboard("{Enter}");
+    const tile = screen
+      .getByRole("textbox")
+      .querySelector<HTMLElement>('[data-mention-type="agent"]');
+    expect(tile).toHaveAttribute("data-text", "@Data Analyst");
+    expect(setAgentChip).not.toHaveBeenCalled();
+
+    await user.keyboard("check this{Enter}");
+    expect(onSubmit).toHaveBeenCalledWith({
+      message: "@Data Analyst check this",
+      mentions: [
+        { type: "agent", persona_id: 7, name: "Data Analyst", index: 0 },
+      ],
+    });
+  }));
+
+test("the @ menu offers no more agents at the limit of five", () =>
+  withCaretRects(async () => {
+    mockChatId = "chat-a";
+    const named = Array.from({ length: MAX_AGENT_MENTIONS }, (_, i) => ({
+      ...agent,
+      id: 10 + i,
+      name: `Helper${i}`,
+    }));
+    mockAgents = [...named, { ...agent, id: 99, name: "Zed" }];
+    const message = named.map((each) => `@${each.name}`).join(" ") + " ";
+    const user = setupUser();
+    render(
+      <Composer
+        initialContent={{
+          message,
+          mentions: named.map((each) => ({
+            type: "agent",
+            persona_id: each.id,
+            name: each.name,
+          })),
+        }}
+      />
+    );
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("textbox")
+          .querySelectorAll('[data-mention-type="agent"]')
+      ).toHaveLength(MAX_AGENT_MENTIONS)
+    );
+    await user.click(screen.getByRole("textbox"));
+    await user.keyboard("@ze");
+    expect(screen.queryByText("Zed")).not.toBeInTheDocument();
+  }));
+
+test.each([
+  ["an incognito chat", "incognito"],
+  ["a project chat", "project"],
+])("the @ menu offers no agents in %s", (_name, where) =>
+  withCaretRects(async () => {
+    mockChatId = "chat-a";
+    mockAgents = [analyst];
+    if (where === "incognito") mockIncognitoEnabled = true;
+    else mockInProject = true;
+    const user = setupUser();
+    render(<Composer />);
+    await user.click(screen.getByRole("textbox"));
+    await user.keyboard("@data");
+    expect(screen.queryByText("Data Analyst")).not.toBeInTheDocument();
+  })
+);
+
+test("a message that names an agent does not send with several models, and says why", () =>
+  withCaretRects(async () => {
+    mockChatId = "chat-a";
+    mockAgents = [analyst];
+    const onSubmit = jest.fn();
+    const user = setupUser();
+    render(<Composer onSubmit={onSubmit} isMultiModelActive />);
+    await user.click(screen.getByRole("textbox"));
+    expect(screen.queryByTestId("agents-one-model-hint")).toBeNull();
+    await user.keyboard("@data");
+    await screen.findByText("Data Analyst");
+    await user.keyboard("{Enter}compare{Enter}");
+
+    expect(screen.getByTestId("agents-one-model-hint")).toHaveTextContent(
+      "A message that names agents runs with one model."
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+  }));
 
 function projectFile(id: string): ProjectFile {
   return {
@@ -1176,23 +1294,34 @@ describe("edit a sent message in the composer", () => {
     ).not.toBeInTheDocument();
   });
 
-  test("an edit names the agent that its question named, also after a remount", async () => {
+  test("an edit keeps its question's agents as tiles, also after a remount", async () => {
+    mockChatId = "chat-a";
     const inputBarRef = createRef<AppInputBarHandle>();
-    const agent = { type: "agent", persona_id: 5, name: "Budget" } as const;
+    const budget = { type: "agent", persona_id: 5, name: "Budget" } as const;
     mockProjectsContext.currentMessageFiles = [];
     const first = render(<Composer inputBarRef={inputBarRef} />);
-    act(() => inputBarRef.current?.editMessage({ ...edit, mentions: [agent] }));
+    act(() =>
+      inputBarRef.current?.editMessage({
+        ...edit,
+        message: "@Budget sent question",
+        mentions: [budget],
+      })
+    );
     first.unmount();
     const onSubmit = jest.fn();
     const second = createRef<AppInputBarHandle>();
     render(<Composer inputBarRef={second} onSubmit={onSubmit} />);
     act(() => second.current?.focus());
+    expect(
+      screen.getByRole("textbox").querySelector('[data-mention-type="agent"]')
+    ).toHaveAttribute("data-text", "@Budget");
 
-    await setupUser().keyboard("{End} again{Enter}");
+    // Focus puts the caret at the end.
+    await setupUser().keyboard(" again{Enter}");
 
     expect(onSubmit).toHaveBeenCalledWith({
-      message: "sent question again",
-      mentions: [{ type: "agent", persona_id: 5 }],
+      message: "@Budget sent question again",
+      mentions: [{ ...budget, index: 0 }],
       messageIdToResend: 5,
     });
   });
@@ -2174,28 +2303,6 @@ describe("`/` skill mentions", () => {
     // One already picked can still be added again.
     act(() => mockOnPickIntegration!(integration(1)));
     expect(mentionTiles()).toHaveLength(MAX_MENTIONS_PER_MESSAGE + 1);
-  });
-
-  test("a picked agent keeps a place under the mention limit", () => {
-    mockChipAgent = { ...agent, id: 5, name: "Budget" };
-    render(<Composer />);
-    const integration = (id: number) =>
-      makeMemberIntegration({
-        id,
-        name: `App ${id}`,
-        status: {
-          state: "connected",
-          reason: null,
-          uses_organization_connection: false,
-        },
-      });
-    const mentionTiles = () =>
-      screen.getByRole("textbox").querySelectorAll("[data-mention-type]");
-    for (let id = 1; id <= MAX_MENTIONS_PER_MESSAGE; id++)
-      act(() => mockOnPickIntegration!(integration(id)));
-
-    // The agent's mention takes the last place.
-    expect(mentionTiles()).toHaveLength(MAX_MENTIONS_PER_MESSAGE - 1);
   });
 
   test("a pick becomes a tile that sends its skill with the message", async () => {

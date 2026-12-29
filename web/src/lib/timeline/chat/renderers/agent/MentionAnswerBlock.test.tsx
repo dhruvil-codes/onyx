@@ -1,0 +1,226 @@
+import { act, render, screen, within } from "@tests/setup/test-utils";
+import type { Message } from "@/app/app/types";
+import {
+  type Packet,
+  PacketType,
+  StopReason,
+} from "@/app/app/services/streamingModels";
+import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
+import type { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
+import { SWR_KEYS } from "@/lib/swr-keys";
+
+jest.mock("@/providers/VoiceModeProvider", () => ({
+  useVoiceMode: () => ({
+    resetTTS: jest.fn(),
+    streamTTS: jest.fn(),
+    stopTTS: jest.fn(),
+    activeMessageNodeId: null,
+    isAwaitingAutoPlaybackStart: false,
+  }),
+}));
+
+const chatState: FullChatState = { agent: { id: 3, name: "Planner" } };
+
+const BUDGET = { type: "agent", persona_id: 7, name: "Budget" } as const;
+const TRAVEL = { type: "agent", persona_id: 8, name: "Travel" } as const;
+
+/** The server's call that runs a named agent, with its answer nested. */
+function mentionCall(
+  tab: number,
+  agentId: number,
+  answer: string,
+  failed = false
+): Packet[] {
+  const at = { turn_index: 0, tab_index: tab, sub_turn_index: null };
+  const nested = { turn_index: 0, tab_index: tab, sub_turn_index: 0 };
+  return [
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "ask_mentioned_agent",
+        display_name: "Ask agent",
+      },
+    },
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_ARGS,
+        tool_name: "ask_mentioned_agent",
+        tool_args: { agent_id: agentId },
+      },
+    },
+    ...(answer
+      ? ([
+          {
+            placement: nested,
+            obj: {
+              type: PacketType.MESSAGE_START,
+              id: `answer-${agentId}`,
+              content: "",
+              final_documents: null,
+            },
+          },
+          {
+            placement: nested,
+            obj: { type: PacketType.MESSAGE_DELTA, content: answer },
+          },
+          { placement: nested, obj: { type: PacketType.SECTION_END } },
+        ] satisfies Packet[])
+      : []),
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: "ask_mentioned_agent",
+        response_type: failed ? "error" : "text",
+        data: failed ? undefined : answer,
+      },
+    },
+    { placement: at, obj: { type: PacketType.SECTION_END } },
+  ];
+}
+
+function ownText(text: string): Packet[] {
+  const at = { turn_index: 1, tab_index: 0 };
+  return [
+    {
+      placement: at,
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: "own",
+        content: "",
+        final_documents: null,
+      },
+    },
+    { placement: at, obj: { type: PacketType.MESSAGE_DELTA, content: text } },
+    { placement: at, obj: { type: PacketType.SECTION_END } },
+  ];
+}
+
+const STOP: Packet = {
+  placement: { turn_index: 1, tab_index: 0 },
+  obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+};
+
+function question(mentions: Message["mentions"]): Message {
+  return {
+    nodeId: 1,
+    parentNodeId: null,
+    type: "user",
+    message: "@Budget @Travel plan it",
+    files: [],
+    toolCall: null,
+    packets: [],
+    mentions,
+  };
+}
+
+async function renderAnswer(packets: Packet[], mentions: Message["mentions"]) {
+  render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      restoredPacketCount={packets.length}
+      chatState={chatState}
+      nodeId={2}
+      messageId={12}
+      parentMessage={question(mentions)}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  // The agents list loads after the first render.
+  await act(async () => {});
+}
+
+let fetchMock: jest.SpyInstance;
+
+beforeEach(() => {
+  // The viewer can load none of the named agents, as in a shared chat.
+  fetchMock = mockFetch({
+    [SWR_KEYS.agents]: [],
+    [SWR_KEYS.tools]: [],
+    [SWR_KEYS.integrations]: [],
+  });
+});
+
+afterEach(() => fetchMock.mockRestore());
+
+function blocks() {
+  return screen.getAllByTestId("mention-answer");
+}
+
+/** The names on the answer labels, in page order, without the avatars. */
+function labelNames(root: HTMLElement = document.body) {
+  return within(root)
+    .getAllByTestId("answer-agent")
+    .map((label) => label.querySelector("p")?.textContent);
+}
+
+test("a named agent's answer shows in full under its recorded name, not as a step", async () => {
+  await renderAnswer(
+    [...mentionCall(0, 7, "Spend at most 500 dollars."), STOP],
+    [BUDGET]
+  );
+  const [block] = blocks();
+  expect(labelNames(block)).toEqual(["Budget"]);
+  expect(block).toHaveTextContent("Spend at most 500 dollars.");
+  expect(screen.queryByText("Ask agent")).not.toBeInTheDocument();
+  // With no own text, the chat's agent shows no empty answer of its own.
+  expect(screen.getAllByTestId("answer-agent")).toHaveLength(1);
+});
+
+test("several agents answer in the question's order", async () => {
+  await renderAnswer(
+    [
+      ...mentionCall(0, 7, "Spend at most 500 dollars."),
+      ...mentionCall(1, 8, "Go in May."),
+      STOP,
+    ],
+    [BUDGET, TRAVEL]
+  );
+  expect(labelNames()).toEqual(["Budget", "Travel"]);
+  expect(blocks()[1]).toHaveTextContent("Go in May.");
+});
+
+test("a failed agent shows its error under its name, beside a good answer", async () => {
+  await renderAnswer(
+    [
+      ...mentionCall(0, 7, "Spend at most 500 dollars."),
+      ...mentionCall(1, 8, "", true),
+      STOP,
+    ],
+    [BUDGET, TRAVEL]
+  );
+  const [good, failed] = blocks();
+  expect(good).toHaveTextContent("Spend at most 500 dollars.");
+  expect(within(failed!).getByTestId("mention-answer-error")).toHaveTextContent(
+    "Travel could not finish its answer."
+  );
+});
+
+test("the chat's agent continues under its own name after the answers", async () => {
+  await renderAnswer(
+    [
+      ...mentionCall(0, 7, "Spend at most 500 dollars."),
+      ...ownText("Here is the plan."),
+      STOP,
+    ],
+    [BUDGET]
+  );
+  const labels = screen.getAllByTestId("answer-agent");
+  expect(labelNames()).toEqual(["Budget", "Planner"]);
+  const own = screen.getByText("Here is the plan.");
+  expect(
+    labels[1]!.compareDocumentPosition(own) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  expect(blocks()[0]).not.toHaveTextContent("Here is the plan.");
+});
+
+test("an agent without a record or access still shows, with a fallback name", async () => {
+  await renderAnswer([...mentionCall(0, 9, "Done."), STOP], []);
+  expect(labelNames(blocks()[0])).toEqual(["Agent"]);
+});

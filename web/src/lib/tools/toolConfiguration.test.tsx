@@ -353,37 +353,6 @@ describe("useToolConfiguration: an existing chat", () => {
     });
   });
 
-  test("a chip agent does not read the chat's saved list made for the chat's own agent", () => {
-    openSavedChats({
-      abc: {
-        allowed: [{ type: "capability", tool_id: 1 }],
-        preferred: null,
-        internal_search_filters: NO_FILTERS,
-      },
-    });
-    mockSessionAgent = { ...AGENT, id: 0, tools: [AGENT.tools[0]!] };
-    const { result } = renderHook(() => useToolConfiguration());
-
-    expect(result.current.disabledToolIds).toEqual([]);
-    expect(result.current.agentId).toBe(AGENT.id);
-    expect(result.current.allowed).toBeNull();
-  });
-
-  test("a chip agent's tool choices come back after another chip", () => {
-    openSavedChats();
-    mockSessionAgent = { ...AGENT, id: 0, tools: [AGENT.tools[0]!] };
-    const { result, rerender } = renderHook(() => useToolConfiguration());
-    act(() => result.current.setToolState(2, () => "disabled"));
-    expect(result.current.disabledToolIds).toEqual([2]);
-
-    mockActiveAgent = { ...AGENT, id: 8 };
-    rerender();
-    expect(result.current.disabledToolIds).toEqual([]);
-    mockActiveAgent = AGENT;
-    rerender();
-    expect(result.current.disabledToolIds).toEqual([2]);
-  });
-
   test("keeps the saved selection for a send while the integration catalogs load", () => {
     mockIntegrationIds = null;
     const saved: ChatToolOptions = {

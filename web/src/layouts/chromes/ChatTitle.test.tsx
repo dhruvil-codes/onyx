@@ -7,22 +7,11 @@ const budget = { id: 5, name: "Budget" } as MinimalAgent;
 const travel = { id: 6, name: "Travel" } as MinimalAgent;
 
 let mockSessionAgent: MinimalAgent = onyx;
-let mockChipAgent: MinimalAgent | undefined;
-const mockSetAgentChip = jest.fn((_key: string | null, id: number | null) => {
-  mockChipAgent = [budget, travel].find((agent) => agent.id === id);
-});
 const mockOpenAgent = jest.fn();
 let mockSession: { id: string; name: string } | null;
 
 jest.mock("@/lib/agents/hooks", () => ({
-  useActiveAgent: () => mockChipAgent ?? mockSessionAgent,
-  useAgentChip: () => ({
-    key: "chat-1",
-    agent: mockChipAgent,
-    chosen: true,
-  }),
-  setAgentChip: (key: string | null, id: number | null) =>
-    mockSetAgentChip(key, id),
+  useActiveAgent: () => mockSessionAgent,
   // The open subagent's agent, for its crumb; no subagent is open here.
   useAgent: () => ({ agent: null }),
 }));
@@ -52,8 +41,6 @@ jest.mock("@/refresh-components/avatars/AgentAvatar", () => ({
 beforeEach(() => {
   mockSession = { id: "chat-1", name: "Trip plan" };
   mockSessionAgent = onyx;
-  mockChipAgent = undefined;
-  mockSetAgentChip.mockClear();
   mockOpenAgent.mockClear();
 });
 
@@ -68,38 +55,22 @@ test("a chat that Onyx answers shows only the chat name", () => {
   expect(screen.queryByTestId("chat-title-agent")).not.toBeInTheDocument();
 });
 
-test("the title names the chat's agent before the chat, and follows an @ handoff", () => {
-  mockChipAgent = budget;
+test("the title names the chat's agent before the chat", () => {
+  mockSessionAgent = budget;
   const view = render(<ChatTitle sessionId="chat-1" />);
   expect(screen.getByTestId("chat-title-agent")).toHaveTextContent("Budget");
   expect(titleText()).toMatch(/Budget.*\/.*Trip plan/);
 
-  mockChipAgent = travel;
+  mockSessionAgent = travel;
   view.rerender(<ChatTitle sessionId="chat-1" />);
   expect(screen.getByTestId("chat-title-agent")).toHaveTextContent("Travel");
 });
 
 test("an unnamed chat shows its agent alone", () => {
   mockSession = { id: "chat-1", name: "" };
-  mockChipAgent = budget;
+  mockSessionAgent = budget;
   render(<ChatTitle sessionId="chat-1" />);
   expect(screen.getByTestId("chat-title-agent")).toHaveTextContent("Budget");
-});
-
-test("Stop Using returns the title to the chat name", async () => {
-  mockChipAgent = budget;
-  const user = setupUser();
-  const view = render(<ChatTitle sessionId="chat-1" />);
-
-  await user.click(screen.getByTestId("chat-title-agent"));
-  await user.click(
-    await screen.findByRole("menuitem", { name: "Stop Using Budget" })
-  );
-  expect(mockSetAgentChip).toHaveBeenCalledWith("chat-1", null);
-
-  view.rerender(<ChatTitle sessionId="chat-1" />);
-  expect(screen.queryByTestId("chat-title-agent")).not.toBeInTheDocument();
-  expect(screen.getByText("Trip plan")).toBeInTheDocument();
 });
 
 test("the chat's own agent offers a new chat but no Stop Using", async () => {
@@ -118,15 +89,9 @@ test("the chat's own agent offers a new chat but no Stop Using", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("a chat that Recents has not loaded still offers Stop Using its agent", async () => {
+test("a chat that Recents has not loaded still names its agent", () => {
   mockSession = null;
-  mockChipAgent = budget;
-  const user = setupUser();
+  mockSessionAgent = budget;
   render(<ChatTitle sessionId="chat-1" />);
-
-  await user.click(screen.getByTestId("chat-title-agent"));
-  await user.click(
-    await screen.findByRole("menuitem", { name: "Stop Using Budget" })
-  );
-  expect(mockSetAgentChip).toHaveBeenCalledWith("chat-1", null);
+  expect(screen.getByTestId("chat-title-agent")).toHaveTextContent("Budget");
 });

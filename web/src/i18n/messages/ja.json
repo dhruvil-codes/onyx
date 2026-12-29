@@ -11933,7 +11933,8 @@
         },
         "setUpProvider": {
           "label": "AIプロバイダーを設定"
-        }
+        },
+        "agentsNeedOneModelHint": "エージェントを指定したメッセージは 1 つのモデルで実行されます。送信するには他のモデルを外してください。"
       },
       "baseInputBar": {
         "input": {
@@ -13155,6 +13156,12 @@
         "stopButton": {
           "tooltip": "再生を停止"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "エージェント",
+        "copy": "{name} の回答をコピー",
+        "open": "{name} の作業を開く",
+        "failed": "{name} は回答を完了できませんでした。"
       }
     },
     "modals": {
@@ -14115,10 +14122,11 @@
       "previous": "前のリクエスト（{count} 件中 {position} 件目）",
       "next": "次のリクエスト（{count} 件中 {position} 件目）"
     },
-    "agentHandoff": {
-      "noAccess": "このエージェントは使用できません。チャットタイトルのエージェントメニューで「使用を停止」を選択するか、所有者に共有を依頼してください。",
-      "projectChat": "プロジェクトのチャットではエージェントにメッセージを送信できません。",
-      "oneAgent": "1 つのメッセージで指定できるエージェントは 1 つだけです。"
+    "agentMention": {
+      "noAccess": "このメッセージで指定したエージェントを使用できません。エージェントの所有者に共有を依頼してください。",
+      "projectChat": "プロジェクトのチャットでは他のエージェントを実行できません。",
+      "incognitoChat": "シークレットチャットでは他のエージェントを実行できません。",
+      "tooManyAgents": "1 つのメッセージで指定できるエージェントは最大 5 つです。"
     }
   },
   "common": {

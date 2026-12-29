@@ -2,7 +2,7 @@ import { BADGE_COLORS, badgeTextClass } from "@opal/components/badge/colors";
 import type { StatusColor } from "@opal/types";
 import type { Mention } from "@/lib/chat/types";
 
-/** Value stored in a tile's `data-tile-type` for `/` mention tiles. */
+/** Value stored in a tile's `data-tile-type` for `/` and `@` mention tiles. */
 export const MENTION_TILE_TYPE = "mention";
 
 /** Value stored in a tile's `data-tile-type` for pasted text. */
@@ -68,6 +68,12 @@ const SPARKLE_PATH =
 const LINK_PATH =
   "M7 4.40971L8.45903 2.95068C9.06184 2.34787 9.90168 2 10.7542 2C11.6067 2 12.4465 2.34787 13.0493 2.95068C13.6521 3.55349 14 4.39333 14 5.24583C14 6.09832 13.6521 6.93816 13.0493 7.54097L11.5903 9M9 11.5903L7.54097 13.0493C6.93817 13.6521 6.09832 14 5.24583 14C4.38498 14 3.55939 13.658 2.95068 13.0493C2.34197 12.4406 2 11.615 2 10.7542C2 9.89333 2.34197 9.06774 2.95068 8.45903L4.40971 7M6 10L10 6";
 
+// agent.tsx (SvgAgent, viewBox 0 0 16 16)
+const AGENT_PATHS = [
+  "M5.5 5H10.5C11.8807 5 13 6.11929 13 7.5V11.5C13 12.8807 11.8807 14 10.5 14H5.5C4.11929 14 3 12.8807 3 11.5V7.5C3 6.11929 4.11929 5 5.5 5Z",
+  "M8 5V2.5M6 8.5V10M10 8.5V10M1 9V11M15 9V11",
+];
+
 const X_PATH = "M21 7L7 21M7 7L21 21";
 
 interface IconSpec {
@@ -101,6 +107,16 @@ const MENTION_TILE_SPECS: Record<Mention["type"], TileSpec> = {
     tagColor: "info",
     icon: {
       paths: [LINK_PATH],
+      viewBox: "0 0 16 16",
+      size: 14,
+      strokeWidth: 1.5,
+      strokeLinecap: "round",
+    },
+  },
+  agent: {
+    tagColor: "info",
+    icon: {
+      paths: AGENT_PATHS,
       viewBox: "0 0 16 16",
       size: 14,
       strokeWidth: 1.5,
@@ -182,7 +198,7 @@ export function setRichTileText(
 export interface RichTileConfig extends RichTileText {
   type: string;
   /** Set for mention tiles. Stored as data-mention-type,
-   * data-mention-name and, for an integration, data-mention-id. */
+   * data-mention-name and, for an integration or an agent, data-mention-id. */
   mention?: Mention;
   /** Translated accessible name of the remove button. */
   removeLabel: string;
@@ -195,9 +211,9 @@ export function tileMention(tile: Element): Mention | null {
   if (!name) return null;
   if (type === "skill") return { type, name };
   const id = Number(tile.getAttribute("data-mention-id"));
-  return type === "integration" && Number.isInteger(id)
-    ? { type, integration_id: id, name }
-    : null;
+  if (!Number.isInteger(id)) return null;
+  if (type === "agent") return { type, persona_id: id, name };
+  return type === "integration" ? { type, integration_id: id, name } : null;
 }
 
 export function createRichInputTileNode(
@@ -214,6 +230,8 @@ export function createRichInputTileNode(
     tile.setAttribute("data-mention-name", mention.name);
     if (mention.type === "integration")
       tile.setAttribute("data-mention-id", String(mention.integration_id));
+    if (mention.type === "agent")
+      tile.setAttribute("data-mention-id", String(mention.persona_id));
   }
   // A paste tile is an empty host: `sections/input/PasteTiles.tsx` renders
   // an Opal `Tag` into it.

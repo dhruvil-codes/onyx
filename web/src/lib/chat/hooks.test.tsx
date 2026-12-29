@@ -749,7 +749,6 @@ describe("useSendChatMessageFromURL", () => {
     agentId: undefined,
     approvalMode: "default",
     setApprovalMode: jest.fn(),
-    chatToolOptions: undefined,
     ready: true,
     optionsLoaded: true,
     filters: {

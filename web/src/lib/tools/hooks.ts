@@ -18,7 +18,7 @@ export type { ChatSearchFilters } from "@/lib/tools/types";
 import type { TagSelection } from "@/lib/searchFilters/types";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
-import { useActiveAgent, useSessionAgent } from "@/lib/agents/hooks";
+import { useActiveAgent } from "@/lib/agents/hooks";
 import { toast } from "@opal/layouts";
 import { useAgentIntegrationIds } from "@/lib/integrations/hooks";
 import { useUser } from "@/providers/UserProvider";
@@ -144,23 +144,9 @@ const OPTION_HALVES: readonly (readonly (keyof ChatToolOptions)[])[] = [
 // the latest choice and requests never overlap.
 const toolOptionsSaves = new Map<string, Promise<void>>();
 const handedOffConfigurations = new Map<string, ChatConfiguration>();
-// The approval mode chosen under a chip for a chat that a send creates. The
-// send publishes the chat after the handoff, which replaces its store entry,
-// so the composer applies the mode once it reaches the chat.
-const handedOffApprovalModes = new Map<string, ChatApprovalMode>();
 
 function chatKey(chatSessionId: string): string {
   return `${STORAGE_PREFIX}:chat:${chatSessionId}`;
-}
-
-/** A chat's choices for an agent that is not its own. The chat saves one tool
- * list, for its own agent, so a chip agent's choices stay in this tab. */
-function chipChatKey(chatSessionId: string, agentId: number): string {
-  return `${STORAGE_PREFIX}:agent:${agentId}:chat:${chatSessionId}`;
-}
-
-function isChipChatKey(key: string): boolean {
-  return key.startsWith(`${STORAGE_PREFIX}:agent:`);
 }
 
 /** Whether this key names a chat that exists, which is the only kind kept. */
@@ -753,12 +739,6 @@ export interface ToolConfigurationHandle {
   /** How this chat decides the actions that need approval. */
   approvalMode: ChatApprovalMode;
   setApprovalMode: (mode: ChatApprovalMode) => void;
-  /**
-   * The existing chat's options, saved and unsaved, whichever agent the chip
-   * names; undefined for a chat that does not exist yet or has not loaded.
-   * A resend of the chat agent's question under a chip sends these.
-   */
-  chatToolOptions: ChatToolOptions | undefined;
 
   /**
    * Called by the send path once the message it is sending has created the
@@ -806,14 +786,7 @@ export function useToolConfiguration(
 ): ToolConfigurationHandle {
   const appPosition = useAppPosition();
   const activeAgent = useActiveAgent();
-  const sessionAgent = useSessionAgent();
   const t = useTranslations("actions");
-  const chipAgentId =
-    newChatWithAgentId === undefined &&
-    activeAgent !== undefined &&
-    activeAgent.id !== sessionAgent?.id
-      ? activeAgent.id
-      : null;
 
   const key = useMemo(() => {
     // A composer for a chat that the URL does not describe says which agent it
@@ -824,11 +797,7 @@ export function useToolConfiguration(
     }
 
     const chatSessionId = appPosition.chat();
-    if (chatSessionId !== null) {
-      return chipAgentId === null
-        ? chatKey(chatSessionId)
-        : chipChatKey(chatSessionId, chipAgentId);
-    }
+    if (chatSessionId !== null) return chatKey(chatSessionId);
 
     // A bookmark names the first agent; the choices follow the chip after.
     const agentId = appPosition.agent();
@@ -841,18 +810,13 @@ export function useToolConfiguration(
     return projectId === null
       ? `${STORAGE_PREFIX}:new:${activeAgent.id}`
       : `${STORAGE_PREFIX}:new:${activeAgent.id}:${projectId}`;
-  }, [newChatWithAgentId, appPosition, activeAgent, chipAgentId]);
+  }, [newChatWithAgentId, appPosition, activeAgent]);
 
   const { user } = useUser();
   const signedIn = user !== null && !user.is_anonymous_user;
   const configAgentId = newChatWithAgentId ?? activeAgent?.id;
-  // The existing chat. Its approval mode is the chat's, whichever agent the
-  // chip names: the server reads the saved mode for every turn of the chat.
   const existingChatId =
     newChatWithAgentId === undefined ? appPosition.chat() : null;
-  // The chat whose saved tool choices the composer shows. A chip agent's
-  // choices stay in this tab, since the chat saves them for its own agent.
-  const chatSessionId = chipAgentId === null ? existingChatId : null;
   // The server's copy of an existing chat's options, undefined until its
   // details load, and the user's edits that the server has not confirmed.
   // The store holds both for every composer, so a remount or a chat switch
@@ -924,13 +888,6 @@ export function useToolConfiguration(
     );
   }, [key, storageUserId]);
 
-  // A chip agent's choices last for the tab, so returning to it keeps them.
-  useEffect(() => {
-    if (entry.key !== null && isChipChatKey(entry.key)) {
-      writeConfiguration(entry.key, entry.configuration);
-    }
-  }, [entry]);
-
   useEffect(() => {
     if (
       existingChatId === null ||
@@ -941,15 +898,8 @@ export function useToolConfiguration(
     }
     const ownKey = chatKey(existingChatId);
     const handedOff = handedOffConfigurations.get(ownKey);
-    // Tool choices name the chat agent's tools, so they wait for it. The
-    // neutral options of a chat that a chip send created hold none, so they
-    // apply under the chip too: the chat's options are then known.
-    if (
-      handedOff === undefined ||
-      (chipAgentId !== null && !isNeutralConfiguration(handedOff))
-    ) {
-      return;
-    }
+    // Tool choices name the chat agent's tools, so they wait for it.
+    if (handedOff === undefined) return;
     handedOffConfigurations.delete(ownKey);
     const store = useChatSessionStore.getState();
     store.updateSessionData(existingChatId, {
@@ -962,21 +912,7 @@ export function useToolConfiguration(
         }),
       },
     });
-  }, [existingChatId, chipAgentId, activeAgent, integrationIds]);
-
-  useEffect(() => {
-    if (existingChatId === null) return;
-    const approvalMode = handedOffApprovalModes.get(existingChatId);
-    if (approvalMode === undefined) return;
-    handedOffApprovalModes.delete(existingChatId);
-    const store = useChatSessionStore.getState();
-    store.updateSessionData(existingChatId, {
-      toolOptionsEdits: {
-        ...store.sessions.get(existingChatId)?.toolOptionsEdits,
-        approval_mode: approvalMode,
-      },
-    });
-  }, [existingChatId]);
+  }, [existingChatId, activeAgent, integrationIds]);
 
   const chatOptions = useMemo(
     () => effectiveOptions(savedOptions, optionsEdits),
@@ -986,17 +922,13 @@ export function useToolConfiguration(
   // options and a send carries the saved allow-list as it is.
   const chatConfiguration = useMemo(
     () =>
-      chatSessionId === null ||
+      existingChatId === null ||
       chatOptions === undefined ||
       agentTools === undefined
         ? null
         : configurationFrom(chatOptions, agentTools),
-    [chatSessionId, chatOptions, agentTools]
+    [existingChatId, chatOptions, agentTools]
   );
-  const chipChatApprovalMode =
-    chipAgentId !== null && chatOptions !== undefined
-      ? (chatOptions.approval_mode ?? "default")
-      : null;
 
   const isChat = key !== null && isChatKey(key);
   // Until this key's entry is read, the tools are neutral. The approval mode
@@ -1013,17 +945,9 @@ export function useToolConfiguration(
   );
   const newChatConfiguration =
     entry.key !== key ? unreadConfiguration : entry.configuration;
-  const chipConfiguration = useMemo(
-    () =>
-      chipChatApprovalMode === null ||
-      chipChatApprovalMode === newChatConfiguration.approvalMode
-        ? newChatConfiguration
-        : { ...newChatConfiguration, approvalMode: chipChatApprovalMode },
-    [newChatConfiguration, chipChatApprovalMode]
-  );
   const configuration = isChat
     ? (chatConfiguration ?? NEUTRAL)
-    : chipConfiguration;
+    : newChatConfiguration;
   const ready = isChat
     ? chatConfiguration !== null && integrationIds !== null
     : key !== null && entry.key === key && integrationIds !== null;
@@ -1041,14 +965,14 @@ export function useToolConfiguration(
       change: (current: ChatConfiguration) => Partial<ChatToolOptions> | null
     ) => {
       if (
-        chatSessionId === null ||
+        existingChatId === null ||
         activeAgent === undefined ||
         integrationIds === null
       ) {
         return;
       }
       const store = useChatSessionStore.getState();
-      const session = store.sessions.get(chatSessionId);
+      const session = store.sessions.get(existingChatId);
       const options = effectiveOptions(
         session?.toolOptions,
         session?.toolOptionsEdits
@@ -1056,11 +980,11 @@ export function useToolConfiguration(
       if (options === undefined) return;
       const fields = change(configurationFrom(options, activeAgent.tools));
       if (fields === null) return;
-      store.updateSessionData(chatSessionId, {
+      store.updateSessionData(existingChatId, {
         toolOptionsEdits: { ...session?.toolOptionsEdits, ...fields },
       });
     },
-    [chatSessionId, activeAgent, integrationIds]
+    [existingChatId, activeAgent, integrationIds]
   );
 
   const setToolState = useCallback(
@@ -1162,26 +1086,9 @@ export function useToolConfiguration(
   // change picks the configuration up.
   const handOffTo = useCallback(
     (newChatSessionId: string) => {
-      if (chipAgentId === null) {
-        handedOffConfigurations.set(chatKey(newChatSessionId), configuration);
-        return;
-      }
-      writeConfiguration(
-        chipChatKey(newChatSessionId, chipAgentId),
-        configuration
-      );
-      // The chat's own agent starts neutral, so its options are known when
-      // the chip goes; the chat loads no saved options while it streams.
-      handedOffConfigurations.set(chatKey(newChatSessionId), NEUTRAL);
-      // The approval mode is the chat's, so the new chat saves it.
-      if (configuration.approvalMode !== "default") {
-        handedOffApprovalModes.set(
-          newChatSessionId,
-          configuration.approvalMode
-        );
-      }
+      handedOffConfigurations.set(chatKey(newChatSessionId), configuration);
     },
-    [configuration, chipAgentId]
+    [configuration]
   );
 
   const handOffToNewChatWith = useCallback(
@@ -1234,8 +1141,6 @@ export function useToolConfiguration(
       ready,
       // The allow-list names the agent's integrations, so a send also waits
       // for them: without them it would leave each integration out.
-      // The approval mode is the chat's under a chip too, so an existing
-      // chat's options must have loaded.
       optionsLoaded:
         (existingChatId === null || chatOptions !== undefined) &&
         (!isChat || chatConfiguration !== null) &&
@@ -1244,7 +1149,6 @@ export function useToolConfiguration(
       setFilters,
       approvalMode: configuration.approvalMode,
       setApprovalMode,
-      chatToolOptions: chatOptions,
       handOffTo,
       handOffToNewChatWith,
     };

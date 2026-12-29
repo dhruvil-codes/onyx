@@ -17,11 +17,11 @@ import type { ComposedMessage, MessageEdit } from "@/lib/chat/types";
 import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
 import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
-import type { AnswerAgent, MinimalAgent } from "@/lib/agents/types";
-import { DEFAULT_AGENT_ID } from "@/lib/constants";
-import { agentMentionOf } from "@/lib/chat/mentions";
-import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
-import { Text } from "@opal/components";
+import type { MinimalAgent } from "@/lib/agents/types";
+import AnswerAgentLabel, {
+  withLoadableImage,
+} from "@/sections/chat/AnswerAgentLabel";
+import { namesOtherAgents } from "@/lib/timeline/chat/renderers/agent/mentionAnswers";
 import { LlmManager } from "@/lib/hooks";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import MultiModelResponseView from "@/lib/timeline/chat/message/MultiModelResponseView";
@@ -116,7 +116,7 @@ const NO_AGENTS: readonly MinimalAgent[] = [];
 export interface ChatUIProps {
   /** The chat session's agent: an answer with no known agent shows it. */
   activeAgent: MinimalAgent;
-  /** The agents that a live answer's question can name. */
+  /** The agents the viewer can load, whose images the labels show. */
   agents?: readonly MinimalAgent[];
   /** The chat to show. Without it, the open chat's store entry. */
   source?: ChatViewSource;
@@ -365,13 +365,10 @@ const ChatUI = React.memo(function ChatUI({
       : null;
     if (message.type === "user") {
       const nextMessage = messages.length > i + 1 ? messages[i + 1] : null;
-      const questionAgentId = agentMentionOf(message.mentions)?.persona_id;
       const answeringAgent = withLoadableImage(
         multiModelResponses
           ?.map((response) => messageTree?.get(response.nodeId)?.agent)
-          .find((agent) => agent !== undefined) ??
-          agents.find((agent) => agent.id === questionAgentId) ??
-          activeAgent,
+          .find((agent) => agent !== undefined) ?? activeAgent,
         agents
       );
 
@@ -468,14 +465,9 @@ const ChatUI = React.memo(function ChatUI({
       // A shared chat has no selected model: the footer shows the answer's
       // own model, read-only.
       const ownModel = shared ? message.modelDisplayName : undefined;
-      // A live answer has no saved agent yet: its question names it.
-      const questionAgentId = agentMentionOf(
-        parentMessage?.mentions
-      )?.persona_id;
+      // A live answer has no saved agent yet: the chat's agent writes it.
       const answeringAgent = withLoadableImage(
-        message.agent ??
-          agents.find((agent) => agent.id === questionAgentId) ??
-          activeAgent,
+        message.agent ?? activeAgent,
         agents
       );
       const chatStateData = {
@@ -511,7 +503,11 @@ const ChatUI = React.memo(function ChatUI({
         // keeps the instance, and one answer's local state must not show
         // in the next.
         <React.Fragment key={replaying ? replay.run : messageReactComponentKey}>
-          <AnswerAgentLabel agent={answeringAgent} />
+          {/* An answer that opens with named agents' answers labels each
+              part itself. */}
+          {!namesOtherAgents(parentMessage?.mentions, answeringAgent.id) && (
+            <AnswerAgentLabel agent={answeringAgent} />
+          )}
           {(message.type !== "error" || message.packets.length > 0) && (
             <AgentMessage
               activeWait={isLatest ? (activeWait ?? undefined) : undefined}
@@ -666,43 +662,5 @@ const ChatUI = React.memo(function ChatUI({
   );
 });
 ChatUI.displayName = "ChatUI";
-
-/** A saved answer's agent that the viewer cannot load (deleted, or no
- * access) has no image to fetch, so it shows its initial. */
-function withLoadableImage(
-  agent: AnswerAgent,
-  agents: readonly MinimalAgent[]
-): AnswerAgent {
-  return agent.uploaded_image_id &&
-    !agents.some((loaded) => loaded.id === agent.id)
-    ? { ...agent, uploaded_image_id: undefined }
-    : agent;
-}
-
-function AnswerAgentLabel({ agent }: { agent: AnswerAgent }) {
-  if (agent.id === DEFAULT_AGENT_ID) return null;
-  return (
-    <Section
-      flexDirection="row"
-      justifyContent="start"
-      alignItems="center"
-      width="full"
-      gap={1.5}
-      padding={[0, 0, 2, 0]}
-      data-testid="answer-agent"
-    >
-      <AgentAvatar agent={agent} size={16} />
-      <Text
-        as="p"
-        font="secondary-action"
-        color="text-03"
-        maxLines={1}
-        overflowTooltip
-      >
-        {agent.name}
-      </Text>
-    </Section>
-  );
-}
 
 export default ChatUI;

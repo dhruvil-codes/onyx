@@ -17,18 +17,25 @@ export interface IntegrationMention {
   name: string;
 }
 
-/** What the user tagged in a message with `/`. Mirrors `Mention` in
- * `backend/onyx/chat/mention_models.py`: each kind is one member of the union
- * on `type`. */
-export type Mention = SkillMention | IntegrationMention;
+/** An agent that the user named with `@` in an existing chat. It runs as a
+ * subagent for the message. `name` is the `@name` text in the message. */
+export type NamedAgentMention = AgentMention & { name: string };
 
-/** A mention that a message sends: a `/` tag, or the agent that answers it,
- * which the composer shows as a chip and not as a tile. */
+/** What the user tagged in a message with `/` or `@`: each kind is one member
+ * of the union on `type`, and each one shows as a tile. */
+export type Mention = SkillMention | IntegrationMention | NamedAgentMention;
+
+/** A mention that a message sends. The server also takes an agent mention
+ * without its name, such as a queued one. */
 export type MessageMention = Mention | AgentMention;
 
 /** The most distinct mentions one message can send. Mirrors
  * `MAX_MENTIONS_PER_MESSAGE` in `backend/onyx/chat/mention_models.py`. */
 export const MAX_MENTIONS_PER_MESSAGE = 20;
+
+/** The most agents one message can name. Mirrors `MAX_AGENT_MENTIONS` in
+ * `backend/onyx/chat/mention_models.py`. */
+export const MAX_AGENT_MENTIONS = 5;
 
 /** A picked skill at the version the user ran when its question was
  * accepted. */
@@ -63,8 +70,8 @@ export type ComposedMention = MessageMention & { index?: number };
 export type PlacedMention = Mention & { index: number };
 
 /** A question as the user wrote it: its text and what the user tagged in it.
- * Mentions come only from the `/` menu; the text holds an `/name` for each,
- * and plain `/name` text mentions nothing. */
+ * Mentions come only from the `/` and `@` menus; the text holds an `/name` or
+ * `@name` for each, and plain text mentions nothing. */
 export interface ComposedMessage {
   message: string;
   mentions: ComposedMention[];

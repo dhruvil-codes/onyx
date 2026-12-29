@@ -11933,7 +11933,8 @@
         },
         "setUpProvider": {
           "label": "Configurer un fournisseur d’IA"
-        }
+        },
+        "agentsNeedOneModelHint": "Un message qui nomme des agents s’exécute avec un seul modèle. Retirez les autres modèles pour l’envoyer."
       },
       "baseInputBar": {
         "input": {
@@ -13155,6 +13156,12 @@
         "stopButton": {
           "tooltip": "Arrêter la lecture"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "Agent",
+        "copy": "Copier la réponse de {name}",
+        "open": "Ouvrir le travail de {name}",
+        "failed": "{name} n’a pas pu terminer sa réponse."
       }
     },
     "modals": {
@@ -14115,10 +14122,11 @@
       "previous": "Demande précédente ({position} sur {count})",
       "next": "Demande suivante ({position} sur {count})"
     },
-    "agentHandoff": {
-      "noAccess": "Vous ne pouvez pas utiliser cet agent. Choisissez Ne plus utiliser dans le menu de l’agent du titre du chat, ou demandez à son propriétaire de le partager avec vous.",
-      "projectChat": "Un chat de projet ne peut pas envoyer de message à un agent.",
-      "oneAgent": "Un message ne peut nommer qu’un seul agent."
+    "agentMention": {
+      "noAccess": "Vous ne pouvez pas utiliser un agent que ce message nomme. Demandez à son propriétaire de le partager avec vous.",
+      "projectChat": "Un chat de projet ne peut pas exécuter d’autres agents.",
+      "incognitoChat": "Un chat incognito ne peut pas exécuter d’autres agents.",
+      "tooManyAgents": "Un message peut nommer 5 agents au maximum."
     }
   },
   "common": {

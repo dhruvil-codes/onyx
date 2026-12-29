@@ -17,7 +17,7 @@ import { endIncognitoSession } from "@/app/app/services/lib";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useHeldValue } from "@opal/hooks";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { agentMentionOf, MENTION_TRIGGER } from "@/lib/chat/mentions";
+import { MENTION_TRIGGER } from "@/lib/chat/mentions";
 import { useLlmManager } from "@/lib/hooks";
 import { useFederatedConnectors } from "@/lib/connectors/hooks";
 import {
@@ -66,7 +66,6 @@ import {
   useActiveAgent,
   useAgentChip,
   useAgentLinkNotice,
-  useChatChipSeed,
   useNewChatChipLifetime,
   useSessionAgent,
 } from "@/lib/agents/hooks";
@@ -402,18 +401,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // the URL's chat one effect late, so that frame counts as loading too.
   const isFetchingChatMessages = useIsFetchingChatMessages();
   const storeSessionId = useChatSessionStore((state) => state.currentSessionId);
-  // A reopened chat's chip starts as the agent of its latest question.
   const chip = useAgentChip();
   useNewChatChipLifetime(chip.key);
   useAgentLinkNotice(chip);
-  const latestQuestion = messageHistory.findLast((m) => m.type === "user");
-  useChatChipSeed(
-    chip.key,
-    chip.key === storeSessionId && !isFetchingChatMessages,
-    latestQuestion
-      ? (agentMentionOf(latestQuestion.mentions)?.persona_id ?? null)
-      : undefined
-  );
   const showFirstOpenLoader =
     messageHistory.length === 0 &&
     (isFetchingChatMessages || storeSessionId !== currentChatSessionId);
@@ -572,7 +562,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       toolConfiguration,
       availableAgents: agents,
       activeAgent: answeringAgent,
-      sessionAgent,
       existingChatSessionId: currentChatSessionId,
       searchParams,
       resetInputBar,
@@ -843,8 +832,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     selectedModels: multiModel.isMultiModelActive
       ? multiModel.selectedModels
       : undefined,
-    agentId:
-      answeringAgent?.id !== sessionAgent?.id ? answeringAgent?.id : undefined,
   });
 
   // A stable element, so the panel's memo holds while messages stream

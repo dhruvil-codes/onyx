@@ -1,4 +1,5 @@
 import {
+  MAX_AGENT_MENTIONS,
   MAX_MENTIONS_PER_MESSAGE,
   type ComposedMention,
   type ComposedMessage,
@@ -6,19 +7,32 @@ import {
   type MessageMention,
   type PlacedMention,
 } from "@/lib/chat/types";
-import type { AgentMention } from "@onyx-ai/shared/api";
 import type { PickerSections } from "@/lib/skills/picker";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 
 /** Opens the chat's `/` menu; a picked mention shows as `/name` in the text. */
 export const MENTION_TRIGGER = "/";
 
-/** Opens the chat's `@` menu; a picked agent shows as the composer's chip. */
+/** Opens the chat's `@` menu. In a new chat, a picked agent shows as the
+ * composer's chip; in an existing chat, as an `@name` tile. */
 export const AGENT_TRIGGER = "@";
 
-/** Messages sent before `/` hold their mentions as `@name`, so placement
- * accepts both. The composer writes only `MENTION_TRIGGER`. */
+/** Messages sent before `/` hold their skill and integration mentions as
+ * `@name`, so placement accepts both for them. The composer writes only
+ * `MENTION_TRIGGER` for them, and `AGENT_TRIGGER` for an agent. */
 const PLACEABLE_TRIGGERS: readonly string[] = [MENTION_TRIGGER, "@"];
+const AGENT_TRIGGERS: readonly string[] = [AGENT_TRIGGER];
+
+/** The triggers that can start a mention's text, the one the composer
+ * writes first. */
+function triggersOf(mention: MessageMention): readonly string[] {
+  return mention.type === "agent" ? AGENT_TRIGGERS : PLACEABLE_TRIGGERS;
+}
+
+/** The text that a mention's tile holds in the message: `/name` or `@name`. */
+export function mentionText(mention: Mention): string {
+  return `${triggersOf(mention)[0]}${mention.name}`;
+}
 
 const WORD_OPENERS = `([{"'“‘`;
 
@@ -71,12 +85,15 @@ export function mentionKey(mention: MessageMention): string {
     : `integration:${mention.integration_id}`;
 }
 
-/** A mention without the fields a record or a tile adds. */
+/** A mention without the fields a record or a tile adds. An agent keeps its
+ * name, which its tile shows. */
 export function bareMention(mention: Mention): Mention;
 export function bareMention(mention: MessageMention): MessageMention;
 export function bareMention(mention: MessageMention): MessageMention {
   if (mention.type === "agent")
-    return { type: "agent", persona_id: mention.persona_id };
+    return mention.name
+      ? { type: "agent", persona_id: mention.persona_id, name: mention.name }
+      : { type: "agent", persona_id: mention.persona_id };
   return mention.type === "skill"
     ? { type: "skill", name: mention.name }
     : {
@@ -105,46 +122,60 @@ export function trimComposedMessage<T extends ComposedMessage>(composed: T): T {
   };
 }
 
-export function agentMentionOf(
+/** The distinct agents that `mentions` name. */
+export function agentMentionCount(
   mentions: readonly MessageMention[] | undefined
-): AgentMention | undefined {
-  return mentions?.find(
-    (mention): mention is AgentMention => mention.type === "agent"
+): number {
+  return new Set(
+    mentions
+      ?.filter((mention) => mention.type === "agent")
+      .map((mention) => mention.persona_id)
+  ).size;
+}
+
+/** Whether another agent fits in a message that holds `mentions`: under the
+ * agent limit and under the limit of all mentions. */
+export function agentMentionFits(mentions: readonly MessageMention[]): boolean {
+  return (
+    agentMentionCount(mentions) < MAX_AGENT_MENTIONS &&
+    new Set(mentions.map(mentionKey)).size < MAX_MENTIONS_PER_MESSAGE
   );
 }
 
-/** `mentions` and the agent that answers the message, if one does. The
- * agent goes first, so `requestMentions`' cap never drops it. */
-export function withAgentMention(
-  mentions: readonly ComposedMention[],
-  agentId: number | null | undefined
-): ComposedMention[] {
-  return agentId == null
-    ? [...mentions]
-    : [{ type: "agent", persona_id: agentId }, ...mentions];
-}
-
-/** The message for a refused agent handoff, by the server's error code. */
-export type AgentRejection = "noAccess" | "projectChat" | "oneAgent";
+/** The message for a refused agent mention, by the server's error code. */
+export type AgentRejection =
+  | "noAccess"
+  | "projectChat"
+  | "incognitoChat"
+  | "tooManyAgents";
 const AGENT_REJECTIONS: Record<string, AgentRejection | undefined> = {
   AGENT_ACCESS_DENIED: "noAccess",
   AGENT_IN_PROJECT_CHAT: "projectChat",
-  MULTIPLE_AGENT_MENTIONS: "oneAgent",
+  AGENT_IN_INCOGNITO_CHAT: "incognitoChat",
+  TOO_MANY_AGENT_MENTIONS: "tooManyAgents",
 };
 
 export function agentRejection(errorCode?: string): AgentRejection | null {
   return (errorCode && AGENT_REJECTIONS[errorCode]) || null;
 }
 
-function hasToken(text: string, name: string, index: number): boolean {
+/** Whether a mention has the name that its tile shows. */
+function hasName(
+  mention: ComposedMention
+): mention is Mention & { index?: number } {
+  return Boolean(mention.name);
+}
+
+function hasToken(text: string, mention: Mention, index: number): boolean {
   return (
-    PLACEABLE_TRIGGERS.includes(text.charAt(index)) &&
-    text.startsWith(name, index + 1)
+    triggersOf(mention).includes(text.charAt(index)) &&
+    text.startsWith(mention.name, index + 1)
   );
 }
 
 /** Where each mention's tile goes in `text`, in text order. A mention with
- * an `index` stays there when `text` has its `/name` there. Any other mention
+ * an `index` stays there when `text` has its `/name` (`@name` for an agent)
+ * there. Any other mention
  * takes the first `/name` that no other tile holds and that starts a word
  * (only opening brackets or quotes before it in its word), so a URL path or an email
  * address keeps its text. With none, it takes the first free one inside a
@@ -167,17 +198,18 @@ export function placeMentions(
     );
   const unplaced: (Mention & { index?: number })[] = [];
   for (const mention of mentions) {
-    // A mention with no text to hold, such as an agent or a pending one saved
-    // without its name, gets no tile.
-    if (mention.type === "agent" || !mention.name) continue;
-    const length = MENTION_TRIGGER.length + mention.name.length;
+    // A mention with no text to hold, such as a pending one saved without
+    // its name, gets no tile.
+    if (!hasName(mention)) continue;
+    const named = mention;
+    const length = MENTION_TRIGGER.length + named.name.length;
     if (
-      mention.index !== undefined &&
-      hasToken(text, mention.name, mention.index) &&
-      isFree(mention.index, length)
+      named.index !== undefined &&
+      hasToken(text, named, named.index) &&
+      isFree(named.index, length)
     )
-      placed.push({ ...bareMention(mention), index: mention.index });
-    else unplaced.push(mention);
+      placed.push({ ...bareMention(named), index: named.index });
+    else unplaced.push(named);
   }
   unplaced.sort((a, b) => b.name.length - a.name.length);
   // A word start has only opening brackets or quotes between it and the
@@ -187,11 +219,12 @@ export function placeMentions(
     while (start > 0 && WORD_OPENERS.includes(text.charAt(start - 1))) start--;
     return start === 0 || /\s/.test(text.charAt(start - 1));
   };
-  const recover = (name: string) => {
+  const recover = (mention: Mention) => {
+    const triggers = triggersOf(mention);
     let firstWord: number | undefined;
     let firstToken: number | undefined;
-    for (const trigger of PLACEABLE_TRIGGERS) {
-      const token = trigger + name;
+    for (const trigger of triggers) {
+      const token = trigger + mention.name;
       for (const run of prose) {
         for (
           let offset = run.text.indexOf(token);
@@ -201,7 +234,7 @@ export function placeMentions(
           const at = run.start + offset;
           if (!isFree(at, token.length)) continue;
           if (startsWord(at)) {
-            if (trigger === MENTION_TRIGGER) return at;
+            if (trigger === triggers[0]) return at;
             firstWord ??= at;
           }
           firstToken ??= at;
@@ -211,7 +244,7 @@ export function placeMentions(
     return firstWord ?? firstToken;
   };
   for (const mention of unplaced) {
-    const index = recover(mention.name);
+    const index = recover(mention);
     if (index !== undefined) placed.push({ ...bareMention(mention), index });
   }
   return placed.sort((a, b) => a.index - b.index);

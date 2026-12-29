@@ -79,6 +79,13 @@ import { getTextContent } from "@/app/app/services/packetUtils";
 import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
 import { useTranslations } from "next-intl";
 import { GALLERY_ROOT_ATTR } from "@/app/app/components/files/images/gallery";
+import MentionAnswerBlock from "@/lib/timeline/chat/renderers/agent/MentionAnswerBlock";
+import {
+  mentionAnswerText,
+  mentionedAgent,
+  readMentionAnswer,
+} from "@/lib/timeline/chat/renderers/agent/mentionAnswers";
+import AnswerAgentLabel from "@/sections/chat/AnswerAgentLabel";
 
 export type RegenerationFactory = (regenerationRequest: {
   messageId: number;
@@ -124,6 +131,8 @@ interface ResponseSection {
   /** Text that a later step of this section follows. */
   interimGroups: GroupedPacket[];
   displayGroups: GroupedPacket[];
+  /** The answers of the agents that the question named. */
+  mentionGroups: GroupedPacket[];
   outputs: PlacedOutput[];
   publishedFiles: PlacedPublishedFile[];
   authErrors: AuthError[];
@@ -213,6 +222,7 @@ const AgentMessage = React.memo(function AgentMessage({
     codeModeWorking,
     displayGroups,
     interimDisplayGroups,
+    mentionGroups,
     stopPacketSeen,
     stopReason,
     placedOutputs,
@@ -282,6 +292,7 @@ const AgentMessage = React.memo(function AgentMessage({
         toolGroups: [],
         interimGroups: [],
         displayGroups: [],
+        mentionGroups: [],
         outputs: [],
         publishedFiles: [],
         authErrors: [],
@@ -297,6 +308,7 @@ const AgentMessage = React.memo(function AgentMessage({
           toolGroups: [],
           interimGroups: [],
           displayGroups: [],
+          mentionGroups: [],
           outputs: [],
           publishedFiles: [],
           authErrors: [],
@@ -334,6 +346,7 @@ const AgentMessage = React.memo(function AgentMessage({
         displayGroups: before.displayGroups.filter(
           (group) => group.turn_index > turnIndex
         ),
+        mentionGroups: [],
         outputs: [],
         publishedFiles: [],
         authErrors: [],
@@ -359,6 +372,11 @@ const AgentMessage = React.memo(function AgentMessage({
         .findLast((section) => section.turnIndex < group.turn_index)!
         .interimGroups.push(group);
     }
+    for (const group of mentionGroups) {
+      sections
+        .findLast((section) => section.turnIndex < group.turn_index)!
+        .mentionGroups.push(group);
+    }
     for (const output of placedOutputs) {
       sections
         .findLast((section) => section.turnIndex < output.turnIndex)!
@@ -379,6 +397,7 @@ const AgentMessage = React.memo(function AgentMessage({
     pacedDisplayGroups,
     pacedTurnGroups,
     interimDisplayGroups,
+    mentionGroups,
     placedOutputs,
     publishedFiles,
     authErrors,
@@ -625,11 +644,19 @@ const AgentMessage = React.memo(function AgentMessage({
   );
   function getAnswerBlocks() {
     return renderedSections.flatMap(({ segments }) =>
-      segments.flatMap((segment) =>
-        segment.kind === "text"
-          ? [removeThinkingTokens(getTextContent(segment.group.packets))]
-          : []
-      )
+      segments.flatMap((segment) => {
+        if (segment.kind === "text")
+          return [removeThinkingTokens(getTextContent(segment.group.packets))];
+        if (segment.kind !== "mention") return [];
+        // Each named agent's answer under its name, as the saved message
+        // holds it.
+        const answer = readMentionAnswer(segment.group);
+        const text = mentionAnswerText(answer);
+        const name =
+          mentionedAgent(answer.agentId, parentMessage?.mentions, [])?.name ||
+          t("mentionAnswer.unknownAgent");
+        return text ? [`${name}:\n${text}`] : [];
+      })
     );
   }
 
@@ -659,7 +686,9 @@ const AgentMessage = React.memo(function AgentMessage({
     stopReason === StopReason.USER_CANCELLED &&
     sections.every(
       (section) =>
-        section.displayGroups.length === 0 && section.interimGroups.length === 0
+        section.displayGroups.length === 0 &&
+        section.interimGroups.length === 0 &&
+        section.mentionGroups.length === 0
     );
   const showToolbar = hasActions && (!stoppedEmpty || includeMessageSwitcher);
 
@@ -826,6 +855,36 @@ const AgentMessage = React.memo(function AgentMessage({
                               ),
                             };
                           }
+                          case "mention":
+                            return {
+                              kind: "text",
+                              key: `mention-${segment.key}`,
+                              node: (
+                                <MentionAnswerBlock
+                                  group={segment.group}
+                                  mentions={parentMessage?.mentions}
+                                  responseId={messageId}
+                                  chatState={effectiveChatState}
+                                  nodeId={nodeId}
+                                  animate={!stopPacketSeen && isLastSection}
+                                  stopPacketSeen={stopPacketSeen}
+                                  stopReason={stopReason}
+                                />
+                              ),
+                            };
+                          case "label":
+                            // The chat's agent continues after the named
+                            // agents' answers, under its own name.
+                            return {
+                              kind: "text",
+                              key: "answer-label",
+                              node: (
+                                <AnswerAgentLabel
+                                  agent={effectiveChatState.agent}
+                                  showDefault
+                                />
+                              ),
+                            };
                           case "outputs": {
                             const images = segment.outputs.filter(
                               (output) => output.kind === "image"
@@ -915,7 +974,10 @@ const AgentMessage = React.memo(function AgentMessage({
                               const working =
                                 isLastSection &&
                                 !stopPacketSeen &&
-                                !segments.some((s) => s.kind === "text") &&
+                                !segments.some(
+                                  (s) =>
+                                    s.kind === "text" || s.kind === "mention"
+                                ) &&
                                 !endsWithRun(segments);
                               return working ? responseCursorItem() : null;
                             }
@@ -1082,6 +1144,10 @@ function endsWithRun(segments: SectionSegment[]): boolean {
 type SectionSegment =
   | { kind: "run"; key: string; turnGroups: TurnGroup[] }
   | { kind: "text"; key: string; group: GroupedPacket }
+  /** A named agent's answer, which the server runs at the first step. */
+  | { kind: "mention"; key: string; group: GroupedPacket }
+  /** The chat agent's name, before its own output after the answers. */
+  | { kind: "label" }
   /** The images and visuals that one step made, right after it. */
   | { kind: "outputs"; key: string; outputs: PlacedOutput[] }
   /** Auth cards, which lead the section's answer. */
@@ -1154,10 +1220,16 @@ function buildSectionSegments(
   // At one turn, the steps come first, each before its outputs, then the
   // turn's other outputs and its text.
   type Item =
+    | { turn: number; rank: 0; mention: GroupedPacket }
     | { turn: number; rank: 0; group: TurnGroup }
     | { turn: number; rank: 1; outputs: PlacedOutput[] }
     | { turn: number; rank: 2; text: GroupedPacket };
   const items: Item[] = [
+    ...section.mentionGroups.map((mention) => ({
+      turn: mention.turn_index,
+      rank: 0 as const,
+      mention,
+    })),
     ...section.toolGroups.map((group) => ({
       turn: packetTurn(group),
       rank: 0 as const,
@@ -1177,7 +1249,13 @@ function buildSectionSegments(
 
   const segments: SectionSegment[] = [];
   for (const item of items) {
-    if ("text" in item) {
+    if ("mention" in item) {
+      segments.push({
+        kind: "mention",
+        key: getToolKey(item.mention.turn_index, item.mention.tab_index),
+        group: item.mention,
+      });
+    } else if ("text" in item) {
       segments.push({
         kind: "text",
         key: getToolKey(item.text.turn_index, item.text.tab_index),
@@ -1216,6 +1294,18 @@ function buildSectionSegments(
       }
       if (steps.length > 0) pushRun({ ...item.group, steps });
     }
+  }
+
+  const lastMention = segments.findLastIndex((s) => s.kind === "mention");
+  if (lastMention !== -1) {
+    const own = segments.findIndex(
+      (s, i) =>
+        i > lastMention &&
+        (s.kind === "text" ||
+          s.kind === "outputs" ||
+          (s.kind === "run" && s.turnGroups.length > 0))
+    );
+    if (own !== -1) segments.splice(own, 0, { kind: "label" });
   }
 
   if (section.authErrors.length > 0) {

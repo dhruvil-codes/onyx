@@ -11933,7 +11933,8 @@
         },
         "setUpProvider": {
           "label": "KI-Anbieter einrichten"
-        }
+        },
+        "agentsNeedOneModelHint": "Eine Nachricht, die Agenten nennt, läuft mit einem Modell. Entfernen Sie die anderen Modelle, um sie zu senden."
       },
       "baseInputBar": {
         "input": {
@@ -13155,6 +13156,12 @@
         "stopButton": {
           "tooltip": "Wiedergabe stoppen"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "Agent",
+        "copy": "Antwort von {name} kopieren",
+        "open": "Arbeit von {name} öffnen",
+        "failed": "{name} konnte die Antwort nicht beenden."
       }
     },
     "modals": {
@@ -14115,10 +14122,11 @@
       "previous": "Vorherige Anfrage ({position} von {count})",
       "next": "Nächste Anfrage ({position} von {count})"
     },
-    "agentHandoff": {
-      "noAccess": "Sie können diesen Agenten nicht verwenden. Wählen Sie im Agentenmenü des Chat-Titels „Nicht mehr verwenden“ oder bitten Sie den Eigentümer, ihn mit Ihnen zu teilen.",
-      "projectChat": "Ein Projekt-Chat kann keine Nachricht an einen Agenten senden.",
-      "oneAgent": "Eine Nachricht kann nur einen Agenten nennen."
+    "agentMention": {
+      "noAccess": "Sie können einen Agenten, den diese Nachricht nennt, nicht verwenden. Bitten Sie den Eigentümer des Agenten, ihn mit Ihnen zu teilen.",
+      "projectChat": "Ein Projekt-Chat kann keine anderen Agenten ausführen.",
+      "incognitoChat": "Ein Inkognito-Chat kann keine anderen Agenten ausführen.",
+      "tooManyAgents": "Eine Nachricht kann höchstens 5 Agenten nennen."
     }
   },
   "common": {

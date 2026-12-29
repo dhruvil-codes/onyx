@@ -1,5 +1,5 @@
-// An `@` pick hands the next messages to an agent in the same chat, until the
-// user stops it from the chat title.
+// `@` in a new chat picks the chat's agent. `@` in an existing chat names
+// agents that run as subagents for one message; the chat's agent stays.
 import { test, expect, type Browser } from "@tests/e2e/fixtures/base";
 import type { Page } from "@playwright/test";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
@@ -10,19 +10,26 @@ import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 
 const STARTER = "What is the travel budget?";
 
-/** Sends `message` and returns the id of the agent that its request named. */
-async function sentAgent(page: Page, message: string) {
+interface SentMention {
+  type: string;
+  persona_id?: number;
+}
+
+/** Sends `message` and returns the agents that its request named. */
+async function sentAgents(page: Page, message: string) {
   const request = page.waitForRequest(/\/api\/chat\/send-chat-message/);
   await sendMessage(page, message);
   const { mentions } = (await request).postDataJSON() as {
-    mentions: { type: string; persona_id?: number }[];
+    mentions: SentMention[];
   };
-  return mentions.find((mention) => mention.type === "agent")?.persona_id;
+  return mentions
+    .filter((mention) => mention.type === "agent")
+    .map((mention) => mention.persona_id);
 }
 
-test.describe("Agent handoff with @", () => {
+test.describe("Agent mentions with @", () => {
   let agentId: number;
-  const agentName = `E2E Handoff ${Date.now()}`;
+  const agentName = `E2E Mention ${Date.now()}`;
 
   test.beforeAll(async ({ browser }: { browser: Browser }) => {
     const context = await browser.newContext({
@@ -30,7 +37,7 @@ test.describe("Agent handoff with @", () => {
     });
     agentId = await new OnyxApiClient(context.request).createAgent(
       agentName,
-      "Answers handoff questions.",
+      "Answers mention questions.",
       { starterMessages: [STARTER] }
     );
     await context.close();
@@ -44,7 +51,7 @@ test.describe("Agent handoff with @", () => {
     await context.close();
   });
 
-  test("an @ pick answers follow-ups until the user stops it", async ({
+  test("an @ pick in a new chat starts the chat with that agent", async ({
     page,
   }) => {
     const chat = new ChatPage(page);
@@ -56,21 +63,15 @@ test.describe("Agent handoff with @", () => {
     await expect(chat.starterPrompt(STARTER)).toBeVisible();
     await chat.inputBar.expectNoText("@e2e");
 
-    expect(await sentAgent(page, "first question")).toBe(agentId);
+    const created = page.waitForRequest(/\/api\/chat\/create-chat-session/);
+    expect(await sentAgents(page, "first question")).toEqual([]);
+    const session = (await created).postDataJSON() as { persona_id: number };
+    expect(session.persona_id).toBe(agentId);
     await expect(chat.titleAgent).toContainText(agentName);
-    // A reloaded chat starts with the agent of its latest question.
-    await page.reload();
-    await expect(chat.titleAgent).toContainText(agentName);
-    expect(await sentAgent(page, "follow-up question")).toBe(agentId);
-    await chat.stopUsingAgent();
-    await expect(chat.titleAgent).toBeHidden();
-    expect(await sentAgent(page, "question for Onyx")).toBeUndefined();
 
     await page.reload();
-    await expect(chat.titleAgent).toBeHidden();
-    await expect(chat.answerAgent(1)).toContainText(agentName);
-    await expect(chat.aiMessage(2)).toBeVisible();
-    await expect(chat.answerAgent(2)).toBeHidden();
+    await expect(chat.titleAgent).toContainText(agentName);
+    await expect(chat.answerAgent(0)).toContainText(agentName);
   });
 
   test("New Session after an @ pick opens an Onyx chat", async ({ page }) => {
@@ -84,24 +85,47 @@ test.describe("Agent handoff with @", () => {
     await expect(chat.agentWelcome).toBeHidden();
   });
 
-  test("/app?agentId=N opens an Onyx chat that agent N answers", async ({
-    page,
-  }) => {
+  test("/app?agentId=N creates a chat whose agent is N", async ({ page }) => {
     const chat = new ChatPage(page);
     await page.goto(`/app?agentId=${agentId}`);
     await expect(chat.agentWelcome).toContainText(agentName);
     await expect(chat.starterPrompt(STARTER)).toBeVisible();
 
     const created = page.waitForRequest(/\/api\/chat\/create-chat-session/);
-    expect(await sentAgent(page, "bookmark question")).toBe(agentId);
+    expect(await sentAgents(page, "bookmark question")).toEqual([]);
     const session = (await created).postDataJSON() as { persona_id: number };
-    expect(session.persona_id).toBe(0);
+    expect(session.persona_id).toBe(agentId);
     await expect(chat.answerAgent(0)).toContainText(agentName);
+  });
+
+  test("@ in an existing chat runs the agent for one message", async ({
+    page,
+  }) => {
+    const chat = new ChatPage(page);
+    await chat.goto();
+    expect(await sentAgents(page, "question for Onyx")).toEqual([]);
+    await expect(chat.aiMessage(0)).toBeVisible();
+
+    await chat.inputBar.pickAgent("e2e", agentId);
+    await expect(chat.inputBar.agentMentionTiles).toHaveCount(1);
+    await expect(chat.inputBar.agentMentionTiles).toContainText(agentName);
+    expect(await sentAgents(page, "what do you think?")).toEqual([agentId]);
+
+    await expect(chat.mentionAnswers).toHaveCount(1);
+    await expect(chat.mentionAnswers).toContainText(agentName);
+    await expect(chat.inputBar.agentMentionTiles).toHaveCount(0);
+    // The chat's own agent stays the chat's agent.
+    await expect(chat.titleAgent).toBeHidden();
+    expect(await sentAgents(page, "and Onyx again")).toEqual([]);
+
+    await page.reload();
+    await expect(chat.mentionAnswers).toHaveCount(1);
+    await expect(chat.mentionAnswers).toContainText(agentName);
   });
 
   test("a project chat offers no agents", async ({ page }) => {
     const api = new OnyxApiClient(page.request);
-    const projectId = await api.createProject(`E2E Handoff ${Date.now()}`);
+    const projectId = await api.createProject(`E2E Mention ${Date.now()}`);
     try {
       const chat = new ChatPage(page);
       const agentCatalog = page.waitForResponse(

@@ -76,7 +76,10 @@ jest.mock("next/navigation", () => ({
   ).nextNavigationMock,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
-jest.mock("@/lib/agents/hooks", () => ({ useActiveAgent: () => agent }));
+jest.mock("@/lib/agents/hooks", () => ({
+  useActiveAgent: () => agent,
+  useAgent: () => ({ agent: null }),
+}));
 const worker: ChatSubagent = {
   id: "agent-1",
   path: "/root/worker",

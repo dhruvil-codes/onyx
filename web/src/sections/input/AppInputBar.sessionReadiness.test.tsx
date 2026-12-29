@@ -1,5 +1,4 @@
 import { mutate, type ScopedMutator, useSWRConfig } from "swr";
-import { setAgentChip } from "@/lib/agents/hooks";
 import {
   ChatFileType,
   ChatSessionSharedStatus,
@@ -95,11 +94,8 @@ jest.mock("@/lib/navigation/hooks", () => ({
     agent: () => null,
   }),
 }));
-let mockChip: { key: string | null; agent?: { id: number; name: string } } = {
-  key: null,
-};
 jest.mock("@/lib/agents/hooks", () => ({
-  useAgentChip: () => mockChip,
+  useAgentChip: () => ({ key: null }),
   useSessionAgent: () => ({ id: 0, name: "Onyx" }),
   useAgentStates: () => ({ isLoading: false, error: undefined }),
   useAgents: () => ({ agents: [] }),
@@ -107,6 +103,12 @@ jest.mock("@/lib/agents/hooks", () => ({
 }));
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({ appName: "Onyx" }),
+}));
+jest.mock("@/lib/projects/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/projects/hooks")>(
+    "@/lib/projects/hooks"
+  ),
+  useActiveProject: () => null,
 }));
 jest.mock("@/lib/projects/providers", () => ({
   useProjectsContext: () => ({
@@ -1521,68 +1523,38 @@ test("an edited queued message keeps its picks, and a send carries them into the
   });
 });
 
-test("a message for the chip's agent waits for its own turn", async () => {
-  mockChip = { key: "session", agent: { id: 5, name: "Budget" } };
-  try {
-    const user = setupUser();
-    render(<ChatInput {...props("streaming")} />);
-    await user.click(screen.getByRole("textbox", { name: "Message input" }));
-    await user.keyboard("{Enter}");
-    await waitFor(() => expect(pending).toHaveLength(2));
-    expect(pending[1]).toMatchObject({
-      message: "Keep this draft",
-      delivery: "queue",
-      mentions: [{ type: "agent", persona_id: 5 }],
-    });
-  } finally {
-    mockChip = { key: null };
-  }
-});
-
-test("the hint says a message for the chip's agent waits for this response", async () => {
-  mockChip = { key: "session", agent: { id: 5, name: "Budget" } };
-  try {
-    const user = setupUser();
-    render(<ChatInput {...props("streaming")} />);
-    await user.click(screen.getByRole("textbox", { name: "Message input" }));
-    // The send button's tooltip carries the hint while a message can wait.
-    await user.hover(document.getElementById("onyx-chat-input-send-button")!);
-    expect(
-      await screen.findAllByText("Send after this response finishes")
-    ).not.toHaveLength(0);
-  } finally {
-    mockChip = { key: null };
-  }
-});
-
-test("a message after the chip's removal waits for the chip agent's answer to end", async () => {
-  const store = useChatSessionStore.getState();
-  const tree = new Map(store.sessions.get("session")!.messageTree);
-  tree.set(1, {
-    ...tree.get(1)!,
-    mentions: [{ type: "agent", persona_id: 5 }],
+test("a message that names an agent waits for its own turn", async () => {
+  const user = setupUser();
+  render(
+    <ChatInput
+      {...props("streaming")}
+      initialContent={{
+        message: "@Budget check this",
+        mentions: [{ type: "agent", persona_id: 5, name: "Budget" }],
+      }}
+    />
+  );
+  const textbox = screen.getByRole("textbox", { name: "Message input" });
+  await waitFor(() =>
+    expect(textbox.querySelector('[data-mention-type="agent"]')).not.toBeNull()
+  );
+  await user.click(textbox);
+  // The send button's tooltip carries the hint while a message can wait.
+  await user.hover(document.getElementById("onyx-chat-input-send-button")!);
+  expect(
+    await screen.findAllByText("Send after this response finishes")
+  ).not.toHaveLength(0);
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(pending).toHaveLength(2));
+  expect(pending[1]).toMatchObject({
+    message: "@Budget check this",
+    delivery: "queue",
+    mentions: [{ type: "agent", persona_id: 5, name: "Budget" }],
   });
-  store.updateSessionMessageTree("session", tree);
-  mockChip = { key: "session" };
-  try {
-    const user = setupUser();
-    render(<ChatInput {...props("streaming")} />);
-    await user.click(screen.getByRole("textbox", { name: "Message input" }));
-    await user.keyboard("{Enter}");
-    await waitFor(() => expect(pending).toHaveLength(2));
-    expect(pending[1]).toMatchObject({
-      message: "Keep this draft",
-      delivery: "queue",
-      mentions: [],
-    });
-  } finally {
-    mockChip = { key: null };
-  }
 });
 
 test("an edit that finishes after a chat switch returns its text to its own chat", async () => {
   const user = setupUser();
-  jest.mocked(setAgentChip).mockClear();
   const withdrawal = deferred<Response>();
   fetchSpy.mockImplementation(async (url, init) =>
     init?.method === "DELETE" ? withdrawal.promise : readResponse(url)
@@ -1612,8 +1584,6 @@ test("an edit that finishes after a chat switch returns its text to its own chat
     )
   );
   expect(textbox).toHaveTextContent(/^$/);
-  // The open chat keeps its own chip.
-  expect(setAgentChip).not.toHaveBeenCalled();
 });
 
 test.each([

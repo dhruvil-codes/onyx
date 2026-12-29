@@ -11933,7 +11933,8 @@
         },
         "setUpProvider": {
           "label": "Set Up AI Provider"
-        }
+        },
+        "agentsNeedOneModelHint": "A message that names agents runs with one model. Remove the other models to send it."
       },
       "baseInputBar": {
         "input": {
@@ -13155,6 +13156,12 @@
         "stopButton": {
           "tooltip": "Stop playback"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "Agent",
+        "copy": "Copy the answer of {name}",
+        "open": "Open the work of {name}",
+        "failed": "{name} could not finish its answer."
       }
     },
     "modals": {
@@ -14115,10 +14122,11 @@
       "previous": "Previous request ({position} of {count})",
       "next": "Next request ({position} of {count})"
     },
-    "agentHandoff": {
-      "noAccess": "You cannot use this agent. Select Stop Using in the agent menu of the chat title, or ask the agent's owner to share it with you.",
-      "projectChat": "A project chat cannot send a message to an agent.",
-      "oneAgent": "A message can name only one agent."
+    "agentMention": {
+      "noAccess": "You cannot use an agent that this message names. Ask the agent's owner to share it with you.",
+      "projectChat": "A project chat cannot run other agents.",
+      "incognitoChat": "An incognito chat cannot run other agents.",
+      "tooManyAgents": "A message can name at most 5 agents."
     }
   },
   "common": {

@@ -12,7 +12,7 @@ import { ChatMessageLoader } from "@opal/loaders";
 import { formatDurationSeconds } from "@opal/time";
 import { cn } from "@opal/utils";
 import type { MinimalOnyxDocument } from "@/lib/search/types";
-import { useActiveAgent } from "@/lib/agents/hooks";
+import { useActiveAgent, useAgent } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import {
   useChatSubagents,
@@ -84,7 +84,8 @@ interface SubagentViewProps {
   parentTitle: string | null;
   setPresentingDocument: (document: MinimalOnyxDocument) => void;
   /** The chat's agent, when the page has it: a shared chat's reader may have
-   *  no agent of their own. Otherwise the user's active agent. */
+   *  no agent of their own. Otherwise the user's active agent. A subagent
+   *  that runs another agent shows that agent when the viewer can load it. */
   persona?: MinimalAgent;
 }
 
@@ -111,7 +112,8 @@ export function SubagentView({
     agent?.latest_run_id ?? null
   );
   const activeAgent = useActiveAgent();
-  const persona = chatPersona ?? activeAgent;
+  const { agent: subagentPersona } = useAgent(agent?.persona_id ?? null);
+  const persona = subagentPersona ?? chatPersona ?? activeAgent;
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);

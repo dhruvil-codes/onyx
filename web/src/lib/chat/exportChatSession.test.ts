@@ -157,6 +157,60 @@ describe("exportChatSession", () => {
     }
   });
 
+  it("exports each named agent's answer under its name, then the chat agent's text", async () => {
+    const session = makeSession([
+      makeMessage("user", "@Budget @Travel plan it", {
+        mentions: [
+          { type: "agent", persona_id: 7, name: "Budget" },
+          { type: "agent", persona_id: 8, name: "Travel" },
+        ],
+      }),
+      makeMessage(
+        "assistant",
+        "Budget:\nAt most 500.\n\nTravel:\nGo in May.\n\nPlan."
+      ),
+    ]);
+    const call = (tab: number, agentId: number, answer: string): Packet[] => [
+      {
+        placement: { turn_index: 0, tab_index: tab },
+        obj: {
+          type: "custom_tool_start",
+          tool_name: "ask_mentioned_agent",
+          display_name: "Ask agent",
+        },
+      },
+      {
+        placement: { turn_index: 0, tab_index: tab },
+        obj: {
+          type: "custom_tool_args",
+          tool_name: "ask_mentioned_agent",
+          tool_args: { agent_id: agentId },
+        },
+      },
+      {
+        placement: { turn_index: 0, tab_index: tab, sub_turn_index: 0 },
+        obj: { type: "message_delta", content: answer },
+      },
+    ];
+    session.packets = [
+      [
+        ...call(0, 7, "At most 500."),
+        ...call(1, 8, "Go in May."),
+        {
+          placement: { turn_index: 1, tab_index: 0 },
+          obj: { type: "message_delta", content: "Plan." },
+        },
+      ],
+    ];
+    mockFetchOk(session);
+
+    await exportChatSession("session-1", "Trip", "markdown");
+
+    expect(lastDownload().content).toBe(
+      "# Trip\n\n## User\n\n@Budget @Travel plan it\n\n## Budget\n\nAt most 500.\n\n## Travel\n\nGo in May.\n\n## Assistant\n\nPlan.\n"
+    );
+  });
+
   it("omits system, tool-call, reminder, agent-results, and empty messages", async () => {
     mockFetchOk(
       makeSession([

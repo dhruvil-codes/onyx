@@ -3,14 +3,12 @@ import { SeedContext } from "@/lib/dev/hooks";
 import { toast } from "@opal/layouts";
 import { agents as examples } from "@/lib/dev/catalogExamples";
 import {
-  agentChipChoice,
   setAgentChip,
   useActiveAgent,
   useAgentChip,
   useAgentFileIds,
   useAgentLinkNotice,
   useAgents,
-  useChatChipSeed,
   useNewChatChipLifetime,
   usePinnedAgents,
   useSessionAgent,
@@ -44,7 +42,9 @@ jest.mock("swr", () => ({
         ? mockStatesLoading
           ? undefined
           : mockStates
-        : agents,
+        : key === "/api/user/projects"
+          ? []
+          : agents,
     error: undefined,
     isLoading: key === "/api/persona/states" && mockStatesLoading,
     mutate: jest.fn(),
@@ -285,10 +285,15 @@ it("limits example agents to preview lists and never saves example pins", async 
 
 let mockAgentPath = "/app";
 let mockAgentParam = String(examples[1]!.id);
+let mockChatParam = "";
 let mockPageShown = true;
 jest.mock("@opal/navigation", () => ({
   ...jest.requireActual("@opal/navigation"),
-  useSearchParams: () => new URLSearchParams({ agentId: mockAgentParam }),
+  useSearchParams: () =>
+    new URLSearchParams({
+      agentId: mockAgentParam,
+      ...(mockChatParam ? { chatId: mockChatParam } : {}),
+    }),
   usePathname: () => mockAgentPath,
   useKeptPageShown: () => mockPageShown,
 }));
@@ -591,53 +596,21 @@ it("with no pins, waits for the agent states before choosing", () => {
   }
 });
 
-describe("useChatChipSeed", () => {
-  const choice = () =>
-    agentChipChoice() as { key: string | null; agentId: number | null };
-
-  // A hook of the test before stays mounted until cleanup, so the store is
-  // reset before each test, not after.
-  beforeEach(() => act(() => setAgentChip(null, null)));
-
-  test("a seeded chip follows the refreshed history's latest question", () => {
-    const { rerender } = renderHook(
-      ({ agentId }: { agentId: number | null }) =>
-        useChatChipSeed("chat", true, agentId),
-      { initialProps: { agentId: 5 as number | null } }
-    );
-    expect(choice()).toEqual({ key: "chat", agentId: 5 });
-
-    // The refresh found a newer question for another agent.
-    rerender({ agentId: 7 });
-    expect(choice()).toEqual({ key: "chat", agentId: 7 });
-  });
-
-  test("a chip that the user set stays when the history refreshes", () => {
-    const { rerender } = renderHook(
-      ({ agentId }: { agentId: number | null }) =>
-        useChatChipSeed("chat", true, agentId),
-      { initialProps: { agentId: 5 as number | null } }
-    );
-    act(() => setAgentChip("chat", 9));
-    rerender({ agentId: 7 });
-    expect(choice()).toEqual({ key: "chat", agentId: 9 });
-  });
-
-  test("a user's pick of the seeded agent again stays when the history refreshes", () => {
-    const { rerender } = renderHook(
-      ({ agentId }: { agentId: number | null }) =>
-        useChatChipSeed("chat", true, agentId),
-      { initialProps: { agentId: 5 as number | null } }
-    );
-    act(() => setAgentChip("chat", 9));
-    act(() => setAgentChip("chat", 5));
-    // The refresh found the question sent to agent 9.
-    rerender({ agentId: 9 });
-    expect(choice()).toEqual({ key: "chat", agentId: 5 });
-  });
-
-  test("nothing is seeded before the chat's first fetch ends", () => {
-    renderHook(() => useChatChipSeed("other", false, 5));
-    expect(choice()).toEqual({ key: null, agentId: null });
-  });
+it("offers no chip in an existing chat, so the chat's own agent answers", () => {
+  signedIn("resolved", []);
+  const [session, a] = agents;
+  mockChatParam = "chat-1";
+  try {
+    const { result } = renderHook(() => ({
+      chip: useAgentChip(),
+      current: useActiveAgent(),
+    }));
+    expect(result.current.chip.key).toBeNull();
+    act(() => setAgentChip("chat-1", a!.id));
+    expect(result.current.chip.agent).toBeUndefined();
+    expect(result.current.current).toBe(session);
+  } finally {
+    mockChatParam = "";
+    act(() => setAgentChip(null, null));
+  }
 });

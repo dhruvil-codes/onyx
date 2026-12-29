@@ -55,19 +55,19 @@ import {
   useAgents,
   useSessionAgent,
 } from "@/lib/agents/hooks";
-import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import type { CaretText } from "@/lib/contentEditable";
 import {
   AGENT_TRIGGER,
-  agentMentionOf,
+  agentMentionCount,
+  agentMentionFits,
   filterMentionEntries,
   MENTION_TRIGGER,
   mentionKey,
   placeMentions,
   trimComposedMessage,
-  withAgentMention,
 } from "@/lib/chat/mentions";
+import { useActiveProject } from "@/lib/projects/hooks";
 import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { cn, markdown } from "@opal/utils";
@@ -213,8 +213,6 @@ interface ChatDraft extends ComposedMessage {
 interface DraftEdit {
   messageId: number;
   stash: ChatDraft;
-  /** The agent that the edited question named; the edit names it again. */
-  agentId?: number;
 }
 
 // Older drafts are plain text, or have mentions without an `index`.
@@ -243,7 +241,6 @@ function toStoredChatDraft(
     draft.edit = {
       messageId: edit.messageId,
       stash: toStoredChatDraft(edit.stash, edit.stash.files ?? []),
-      agentId: edit.agentId,
     };
   return draft;
 }
@@ -418,8 +415,8 @@ const AppInputBar = React.memo(function AppInputBar({
   const appMode = state.phase === "idle" ? state.appMode : undefined;
   const isSearchMode = (isNewSession && appMode === "search") || isSearchActive;
 
-  // The `@` menu sets the chip: the agent that answers the next messages. The
-  // greeting or the chat title shows it, not the composer.
+  // In a new chat, the `@` menu sets the chip: the agent that the chat starts
+  // with. The greeting shows it, not the composer.
   const { key: chipKey, agent: chipAgent } = useAgentChip();
   const sessionAgent = useSessionAgent();
   const { agents } = useAgents();
@@ -428,15 +425,22 @@ const AppInputBar = React.memo(function AppInputBar({
   const agentStates = useAgentStates();
   const agentPending =
     !activeAgent && agentStates.isLoading && !agentStates.error;
-  // An edit names its question's agent, so it offers no other.
-  const agentsOffered =
+  const chipOffered =
     chipKey !== null && !incognitoEnabled && !isSearchMode && !editing;
-  const sentChipAgent = agentsOffered ? chipAgent : undefined;
-  // A message names one agent at most, and its mention counts toward the
-  // limit, so the `/` menu keeps a place for it.
-  const mentionLimit =
-    MAX_MENTIONS_PER_MESSAGE -
-    (sentChipAgent !== undefined || editing?.agentId != null ? 1 : 0);
+  const shownChipAgent = chipOffered ? chipAgent : undefined;
+  // In an existing chat, the `@` menu puts an agent's tile in the text: the
+  // agent runs as a subagent for that message. The server refuses agents in
+  // a project chat and in an incognito chat.
+  const activeProject = useActiveProject();
+  const agentTilesOffered =
+    appPosition.chat() !== null &&
+    activeProject === null &&
+    !incognitoEnabled &&
+    !isSearchMode;
+  const namesAgents = agentMentionCount(mentions) > 0;
+  // The server refuses a message that names agents with several models.
+  const agentsNeedOneModel = Boolean(isMultiModelActive) && namesAgents;
+  const mentionLimit = MAX_MENTIONS_PER_MESSAGE;
 
   // These turns get no sandbox tools, which most built-ins need. The menu
   // also leaves out deep research there, though the server still lists it.
@@ -514,29 +518,48 @@ const AppInputBar = React.memo(function AppInputBar({
   const filesWrapperRef = useRef<HTMLDivElement>(null);
   const filesContentRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  // An agent's mention needs a place under the limit too.
-  const agentFits =
-    new Set(mentions.map(mentionKey)).size < MAX_MENTIONS_PER_MESSAGE;
-  const agentEntries = useMemo(
-    (): PickerSections => ({
+  // At the agent limit, the `@` menu offers no agent and stays closed. It
+  // leaves out the chat's own agent and each agent the text names already.
+  const agentEntries = useMemo((): PickerSections => {
+    const named = new Set(
+      mentions.flatMap((mention) =>
+        mention.type === "agent" ? [mention.persona_id] : []
+      )
+    );
+    const offered = chipOffered
+      ? agents.filter((agent) => agent.id !== DEFAULT_AGENT_ID)
+      : agentTilesOffered && agentMentionFits(mentions)
+        ? agents.filter(
+            (agent) =>
+              agent.id !== DEFAULT_AGENT_ID &&
+              agent.id !== sessionAgent?.id &&
+              !named.has(agent.id)
+          )
+        : [];
+    return {
       skills: [],
       integrations: [],
-      agents:
-        agentsOffered && agentFits
-          ? agents
-              .filter((agent) => agent.id !== DEFAULT_AGENT_ID)
-              .map((agent) => ({ kind: "agent", agent }))
-          : [],
-    }),
-    [agentsOffered, agentFits, agents]
-  );
+      agents: offered.map((agent) => ({ kind: "agent", agent })),
+    };
+  }, [chipOffered, agentTilesOffered, mentions, agents, sessionAgent?.id]);
   const pickAgent = useCallback(
     (entry: PickerEntry, token: CaretText) => {
       if (entry.kind !== "agent") return;
-      deleteToken(token);
-      setAgentChip(chipKey, entry.agent.id);
+      if (chipKey !== null) {
+        deleteToken(token);
+        setAgentChip(chipKey, entry.agent.id);
+        return;
+      }
+      insertMentionTile(
+        {
+          type: "agent",
+          persona_id: entry.agent.id,
+          name: entry.agent.name,
+        },
+        token
+      );
     },
-    [chipKey, deleteToken]
+    [chipKey, deleteToken, insertMentionTile]
   );
   const agentPicker = useEntryPicker({
     trigger: AGENT_TRIGGER,
@@ -786,7 +809,6 @@ const AppInputBar = React.memo(function AppInputBar({
         ...(composerHistory.heldDraft ?? composedRef.current),
         files: currentMessageFiles,
       },
-      agentId: agentMentionOf(edited.mentions)?.persona_id,
     });
     setMessage(edited.message, edited.mentions);
     setCurrentMessageFiles(files);
@@ -884,6 +906,7 @@ const AppInputBar = React.memo(function AppInputBar({
 
   function submitMessage(composed: ComposedMessage) {
     if (!composed.message.trim() && !sendsFilesAlone) return;
+    if (isMultiModelActive && agentMentionCount(composed.mentions) > 0) return;
     const submitted = trimComposedMessage(composed);
     // An edit resends its message, so it waits for the chat to be idle.
     const route = editing
@@ -903,11 +926,7 @@ const AppInputBar = React.memo(function AppInputBar({
     // Stop TTS first to prevent overlapping voices.
     stopTTS();
     if (editing) {
-      onSubmit({
-        ...submitted,
-        mentions: withAgentMention(submitted.mentions, editing.agentId),
-        messageIdToResend: editing.messageId,
-      });
+      onSubmit({ ...submitted, messageIdToResend: editing.messageId });
       endEdit(editing.stash);
       return;
     }
@@ -1061,21 +1080,6 @@ const AppInputBar = React.memo(function AppInputBar({
   const canSubmitPending =
     !isSearchMode && userText.route(currentMessageFiles.length > 0) === "queue";
 
-  const latestQuestion = useMemo(
-    () =>
-      messageTree
-        ? getLatestMessageChain(messageTree).findLast(
-            (message) => message.type === "user"
-          )
-        : undefined,
-    [messageTree]
-  );
-  // The running response would read the message as its own, so a message
-  // for another agent waits for its own turn.
-  const forAnotherAgent =
-    sentChipAgent !== undefined ||
-    (agentMentionOf(latestQuestion?.mentions)?.persona_id ??
-      sessionAgent?.id) !== sessionAgent?.id;
   const pendingMessageHint = t(
     incognitoEnabled
       ? "appInputBar.pendingMessages.incognitoHint"
@@ -1089,7 +1093,7 @@ const AppInputBar = React.memo(function AppInputBar({
               ? "appInputBar.pendingMessages.multiModelHint"
               : sendDelivery === "interrupt"
                 ? "appInputBar.pendingMessages.interruptHint"
-                : forAnotherAgent
+                : namesAgents
                   ? "appInputBar.pendingMessages.queueHint"
                   : "appInputBar.pendingMessages.sendHint"
   );
@@ -1163,17 +1167,12 @@ const AppInputBar = React.memo(function AppInputBar({
     if (delivery === "interrupt") stopTTS({ manual: true });
     clearMessage();
     clearChatDraft();
-    const agentId = sentChipAgent?.id;
+    // The named agents start at a turn's first step, so the message waits
+    // for a turn of its own.
     if (
-      await userText.submit(
-        trimComposedMessage({
-          ...composed,
-          mentions: withAgentMention(composed.mentions, agentId),
-        }),
-        {
-          delivery: forAnotherAgent && delivery === "send" ? "queue" : delivery,
-        }
-      )
+      await userText.submit(trimComposedMessage(composed), {
+        delivery: namesAgents && delivery === "send" ? "queue" : delivery,
+      })
     )
       return;
     returnText(sessionId, composed);
@@ -1199,13 +1198,6 @@ const AppInputBar = React.memo(function AppInputBar({
         message: withdrawn.message,
         mentions: withdrawn.mentions,
       });
-      // The chip holds the returned message's agent, as it was sent, while
-      // its chat is still open.
-      if (useChatSessionStore.getState().currentSessionId === sessionId)
-        setAgentChip(
-          chipKey,
-          agentMentionOf(withdrawn.mentions)?.persona_id ?? null
-        );
     }
   }
 
@@ -1435,7 +1427,9 @@ const AppInputBar = React.memo(function AppInputBar({
       </div>
 
       {/* One row, so the hints cannot overlap. */}
-      {((hasPendingInput && !canSubmitPending) || questionRefusesFiles) && (
+      {((hasPendingInput && !canSubmitPending) ||
+        questionRefusesFiles ||
+        agentsNeedOneModel) && (
         <Section
           flexDirection="row"
           justifyContent="end"
@@ -1445,6 +1439,17 @@ const AppInputBar = React.memo(function AppInputBar({
           padding={1}
           className="min-w-0 flex-1"
         >
+          {agentsNeedOneModel && (
+            <Text
+              font="secondary-body"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip
+              data-testid="agents-one-model-hint"
+            >
+              {t("appInputBar.agentsNeedOneModelHint")}
+            </Text>
+          )}
           {questionRefusesFiles && (
             <Text
               font="secondary-body"
@@ -1569,18 +1574,21 @@ const AppInputBar = React.memo(function AppInputBar({
             hasPendingFiles ||
             isClassifying ||
             (hasPendingInput && !canSubmitPending) ||
-            (questionRefusesFiles && Boolean(message.trim()))
+            (questionRefusesFiles && Boolean(message.trim())) ||
+            (agentsNeedOneModel && chatState === "input")
           }
           tooltip={
             chatState === "cancelling"
               ? t("appInputBar.sendButton.stoppingLabel")
               : hasPendingFiles
                 ? t("appInputBar.sendButton.processingFilesTooltip")
-                : questionRefusesFiles
-                  ? t("appInputBar.questionAttachmentsHint")
-                  : hasPendingInput
-                    ? pendingMessageHint
-                    : undefined
+                : agentsNeedOneModel && chatState === "input"
+                  ? t("appInputBar.agentsNeedOneModelHint")
+                  : questionRefusesFiles
+                    ? t("appInputBar.questionAttachmentsHint")
+                    : hasPendingInput
+                      ? pendingMessageHint
+                      : undefined
           }
           aria-label={
             !hasPendingInput
@@ -1832,8 +1840,8 @@ const AppInputBar = React.memo(function AppInputBar({
                       !message &&
                       currentMessageFiles.length === 0 &&
                       !pickerOpen &&
-                      chipKey?.startsWith("new:") &&
-                      sentChipAgent
+                      chipKey !== null &&
+                      shownChipAgent
                     ) {
                       event.preventDefault();
                       setAgentChip(chipKey, null);
