@@ -24,6 +24,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
     ApprovalRecheck,
+    KnownAgent,
     current_chat_action_policies,
     recheck_approval,
 )
@@ -105,7 +106,7 @@ def _command_policies(
         action_ids=action_ids,
         user_id=user_id,
         chat_session_id=chat_session_id,
-        agent_id=agent_id,
+        agent=KnownAgent(agent_id),
     )
 
 

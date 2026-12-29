@@ -30,6 +30,7 @@ The user's Blocked still blocks it.
 
 from collections.abc import Collection, Hashable, Mapping, Sequence
 from enum import Enum
+from typing import NamedTuple
 from uuid import UUID
 
 from pydantic import BaseModel, InstanceOf
@@ -519,19 +520,35 @@ def with_chat_auto(
     }
 
 
+class AgentOfResponse(NamedTuple):
+    """The agent that wrote saved response `response_id`: the chat's own
+    response, or one of its subagents'."""
+
+    response_id: int
+
+
+class KnownAgent(NamedTuple):
+    """An agent that the caller knows: the agent of a VM command or of a
+    run that saves no response."""
+
+    agent_id: int
+
+
+# Whose policies a call or request takes. A lookup always names one agent.
+CallAgent = AgentOfResponse | KnownAgent
+
+
 def chat_session_integrations(
     db_session: Session,
     user_id: UUID,
     chat_session_id: UUID,
+    agent: CallAgent,
     tool_options: ToolOptions | None = None,
-    response_id: int | None = None,
-    agent_id: int | None = None,
 ) -> dict[int, AgentIntegration] | None:
-    """``chat_integrations`` of one agent: agent `agent_id` (a request from a
-    command in the chat's VM, which that agent started), else the agent that
-    wrote response `response_id` of the chat or of one of its subagents. The
-    response is saved, so a decision after a restart or on another server
-    finds the same agent. Each agent has only its own integrations.
+    """``chat_integrations`` of one agent, `agent`: a known agent, or the
+    agent that wrote a saved response of the chat or of one of its
+    subagents, so a decision after a restart or on another server finds the
+    same agent. Each agent has only its own integrations.
     When that agent is the chat's own agent, the chat's saved tool
     options narrow them as they narrow its tools, or `tool_options` for a turn
     that saves none (usage-only incognito).
@@ -543,8 +560,11 @@ def chat_session_integrations(
     chat_session = get_chat_session_for_user(db_session, chat_session_id, user_id)
     if chat_session is None:
         return None
-    if agent_id is None and response_id is not None:
-        agent_id = get_responding_agent_id(db_session, chat_session, response_id)
+    agent_id = (
+        agent.agent_id
+        if isinstance(agent, KnownAgent)
+        else get_responding_agent_id(db_session, chat_session, agent.response_id)
+    )
     if agent_id is None:
         return {}
     if agent_id != DEFAULT_PERSONA_ID and not user_can_access_persona(
@@ -576,12 +596,11 @@ def resolve_chat_action_policies(
     action_ids: Collection[int | None],
     user_id: UUID,
     chat_session_id: UUID,
+    agent: CallAgent,
     tool_options: ToolOptions | None = None,
-    response_id: int | None = None,
-    agent_id: int | None = None,
 ) -> dict[int | None, EffectivePolicy]:
-    """The current policy of each action for agent `agent_id` or the agent
-    of a chat's response (`chat_session_integrations`), before the chat
+    """The current policy of each action for `agent`
+    (`chat_session_integrations`), before the chat
     grants and with no run mode: an Ask stays Ask. The approval check uses it to see that an action
     is not Blocked now, and the sandbox proxy uses it for a request from the
     VM of the chat. It reads the integrations that chat tool construction
@@ -591,9 +610,8 @@ def resolve_chat_action_policies(
             db_session,
             user_id,
             chat_session_id,
+            agent,
             tool_options,
-            response_id,
-            agent_id=agent_id,
         )
         or {}
     ).get(integration.id)
@@ -617,9 +635,8 @@ def current_chat_action_policies(
     action_ids: Collection[int | None],
     user_id: UUID,
     chat_session_id: UUID,
+    agent: CallAgent,
     tool_options: ToolOptions | None = None,
-    response_id: int | None = None,
-    agent_id: int | None = None,
 ) -> dict[int | None, EffectivePolicy] | None:
     """`resolve_chat_action_policies` for a decision on a waiting request, or
     None when the integration is gone (a deleted one leaves the request
@@ -637,9 +654,8 @@ def current_chat_action_policies(
         action_ids=action_ids,
         user_id=user_id,
         chat_session_id=chat_session_id,
+        agent=agent,
         tool_options=tool_options,
-        response_id=response_id,
-        agent_id=agent_id,
     )
 
 

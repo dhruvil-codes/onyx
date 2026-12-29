@@ -849,6 +849,7 @@ class ChatTurnExecution:
                         tenant_id=get_current_tenant_id(),
                         user_id=self.user.id,
                         chat_session_id=self.setup.chat_session_id,
+                        agent_id=self.setup.persona_id,
                         auto_approval_llm=partial(
                             get_auto_approval_client,
                             additional_headers=self.setup.litellm_additional_headers,

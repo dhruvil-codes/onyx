@@ -1332,9 +1332,12 @@ waiting response (`db/chat.py:get_responding_agent_id` with its
 response, or the delegated agent for a delegated child), so a handoff's
 approval checks the mentioned agent ([[core-chat-loop#turn-agent]]). That
 agent's integrations alone apply: no merge with the other agents that Onyx
-called in the chat. A response that the user does not have, or no response,
-names no agent, and each action is Blocked. The command re-check uses the
-agent that started the command (`approval_cache.command_agent`). It reads the agent links that construction reads
+called in the chat. Each caller names the agent
+(`integrations/policy.py:CallAgent`): the agent of a saved response, or a
+known agent, such as the run's agent in a run with no store
+(`StorelessAutoApprovals`). A response that the user does not have names no
+agent, and each action is Blocked. The command re-check uses the agent that
+started the command (`approval_cache.command_agent`). It reads the agent links that construction reads
 (`integrations/policy.py:agent_link_settings_by_integration`), so an
 integration that the user has no access to, or that the user turned off on the
 default agent, is Blocked.

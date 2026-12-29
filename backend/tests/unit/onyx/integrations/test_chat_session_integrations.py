@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 from onyx.integrations import policy
+from onyx.integrations.policy import AgentOfResponse, KnownAgent
 from onyx.tools.models import ChatApprovalMode, IntegrationEntry, ToolOptions
 
 CHAT_AGENT_ID = 1
@@ -40,7 +41,11 @@ def test_saved_options_narrow_only_the_chats_own_agent(
         patch.object(policy, "with_chat_auto", return_value={}) as with_auto,
     ):
         policy.chat_session_integrations(
-            MagicMock(), uuid4(), uuid4(), tool_options=SAVED, response_id=5
+            MagicMock(),
+            uuid4(),
+            uuid4(),
+            AgentOfResponse(5),
+            tool_options=SAVED,
         )
 
     allowed = apply.call_args.args[1]
@@ -63,7 +68,7 @@ def test_a_vm_command_takes_only_its_agents_integrations() -> None:
         patch.object(policy, "with_chat_auto", side_effect=lambda held, _auto: held),
     ):
         held = policy.chat_session_integrations(
-            MagicMock(), uuid4(), uuid4(), agent_id=OTHER_AGENT_ID
+            MagicMock(), uuid4(), uuid4(), KnownAgent(OTHER_AGENT_ID)
         )
 
     assert held == {7: own}
@@ -71,19 +76,18 @@ def test_a_vm_command_takes_only_its_agents_integrations() -> None:
     responding.assert_not_called()
 
 
-def test_a_lookup_with_no_agent_blocks_everything() -> None:
-    """No command agent and no response (or a response the user does not
-    have): no agent is known, so no integration applies."""
+def test_a_response_that_names_no_agent_blocks_everything() -> None:
+    """A response that the user does not have names no agent, so no
+    integration applies."""
     chat_session = MagicMock(persona_id=CHAT_AGENT_ID, tool_options=None)
     with (
         patch.object(policy, "get_chat_session_for_user", return_value=chat_session),
         patch.object(policy, "get_responding_agent_id", return_value=None),
         patch.object(policy, "chat_integrations") as held_by,
     ):
-        assert policy.chat_session_integrations(MagicMock(), uuid4(), uuid4()) == {}
         assert (
             policy.chat_session_integrations(
-                MagicMock(), uuid4(), uuid4(), response_id=5
+                MagicMock(), uuid4(), uuid4(), AgentOfResponse(5)
             )
             == {}
         )
@@ -98,7 +102,7 @@ def test_a_vm_command_of_an_agent_the_user_lost_gets_nothing() -> None:
         patch.object(policy, "chat_integrations") as held_by,
     ):
         held = policy.chat_session_integrations(
-            MagicMock(), uuid4(), uuid4(), agent_id=OTHER_AGENT_ID
+            MagicMock(), uuid4(), uuid4(), KnownAgent(OTHER_AGENT_ID)
         )
 
     assert held == {}

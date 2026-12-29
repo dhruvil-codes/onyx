@@ -219,7 +219,7 @@ from onyx.file_store.serving import (
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.integrations.actions import resolve_action_names
 from onyx.integrations.models import ApprovalMode
-from onyx.integrations.policy import action_always_asks
+from onyx.integrations.policy import AgentOfResponse, action_always_asks
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -2671,7 +2671,7 @@ def decide_approval(
                     scope=approval_scope(approval),
                     user_id=user.id,
                     chat_session_id=approval.chat_session_id,
-                    response_id=approval.chat_message_id,
+                    agent=AgentOfResponse(approval.chat_message_id),
                 )
             ),
         )

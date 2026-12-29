@@ -46,6 +46,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import OTHER_REQUEST_ACTION_KEY, EffectivePolicy
 from onyx.integrations.policy import (
+    KnownAgent,
     always_asks,
     chat_session_integrations,
     resolve_chat_action_policies,
@@ -160,11 +161,11 @@ def resolve_gate_policies(
         action_ids=set(action_ids.values()),
         user_id=user_id,
         chat_session_id=chat_session_id,
-        agent_id=agent_id,
+        agent=KnownAgent(agent_id),
     )
     held = (
         chat_session_integrations(
-            db_session, user_id, chat_session_id, agent_id=agent_id
+            db_session, user_id, chat_session_id, KnownAgent(agent_id)
         )
         or {}
     ).get(integration.id)

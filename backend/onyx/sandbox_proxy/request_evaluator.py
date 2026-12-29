@@ -24,7 +24,7 @@ from onyx.db.models import Integration
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import RequestMatch
-from onyx.integrations.policy import chat_session_integrations
+from onyx.integrations.policy import KnownAgent, chat_session_integrations
 from onyx.integrations.registry import get_kind_handler
 from onyx.sandbox_proxy.matching import (
     AllMatchedActions,
@@ -213,7 +213,7 @@ class IntegrationRequestEvaluator(RequestEvaluator):
             chat_session_id, agent_id = chat_command
             with get_session_with_tenant(tenant_id=tenant_id) as db:
                 held = chat_session_integrations(
-                    db, user_id, chat_session_id, agent_id=agent_id
+                    db, user_id, chat_session_id, KnownAgent(agent_id)
                 )
             if held is not None:
                 return held.keys()

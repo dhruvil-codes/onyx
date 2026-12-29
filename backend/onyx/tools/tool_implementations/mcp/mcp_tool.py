@@ -39,6 +39,7 @@ from onyx.integrations.models import (
     CallCredentials,
     McpToolFileFields,
 )
+from onyx.integrations.policy import AgentOfResponse
 from onyx.llm.cancellation import AgentCancelled
 from onyx.llm.models import ToolCall, ToolDefinition, ToolResult
 from onyx.server.features.mcp.client import (
@@ -457,21 +458,22 @@ class MCPTool(Tool):
         ):
             return ToolResult(content=UNAVAILABLE_CALL_MESSAGE, is_error=True)
         if self._acting_user_id is not None and self._chat_session_id is not None:
-            with get_session_with_current_tenant() as db_session:
-                blocked = action_now_blocked(
-                    db_session,
-                    scope=ToolApprovalScope(
-                        integration_id=self._integration_id,
-                        integration_action_id=self.integration_action.action_id,
-                    ),
-                    user_id=self._acting_user_id,
-                    chat_session_id=self._chat_session_id,
-                    # A chat run's ID is its response's, whose agent may
-                    # differ from the chat's latest answer.
-                    response_id=int(invocation.run_id)
-                    if invocation.run_id is not None and invocation.run_id.isdecimal()
-                    else None,
-                )
+            # Only a run with a store takes a form answer, and its ID is its
+            # saved response's, which names the agent that made the call.
+            # Any other run ID names no agent, so the action is Blocked.
+            blocked = invocation.run_id is None or not invocation.run_id.isdecimal()
+            if not blocked:
+                with get_session_with_current_tenant() as db_session:
+                    blocked = action_now_blocked(
+                        db_session,
+                        scope=ToolApprovalScope(
+                            integration_id=self._integration_id,
+                            integration_action_id=self.integration_action.action_id,
+                        ),
+                        user_id=self._acting_user_id,
+                        chat_session_id=self._chat_session_id,
+                        agent=AgentOfResponse(int(invocation.run_id or 0)),
+                    )
             if blocked:
                 return disabled_result(self._display_name)
         content: dict[str, JsonValue] | None = None

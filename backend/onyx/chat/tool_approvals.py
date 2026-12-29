@@ -65,7 +65,10 @@ from onyx.db.integration_policy import (
 )
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
+    AgentOfResponse,
     ApprovalRecheck,
+    CallAgent,
+    KnownAgent,
     action_always_asks,
     current_chat_action_policies,
     recheck_approval,
@@ -126,7 +129,7 @@ def open_tool_approval(
                 scope=scope,
                 user_id=user_id,
                 chat_session_id=chat_session_id,
-                response_id=response_id,
+                agent=AgentOfResponse(response_id),
             ):
                 return None
             return disabled_result(details.display_name or tool_name)
@@ -197,8 +200,8 @@ def record_auto_approval(
             scope=scope,
             user_id=user_id,
             chat_session_id=chat_session_id,
+            agent=AgentOfResponse(response_id),
             tool_options=tool_options,
-            response_id=response_id,
         )
         if policy is EffectivePolicy.BLOCKED:
             return disabled_result(call.name)
@@ -257,10 +260,14 @@ class StorelessAutoApprovals(ToolApprovals):
         tenant_id: str,
         user_id: UUID,
         chat_session_id: UUID,
+        agent_id: int,
         auto_approval_llm: AutoApprovalClientFactory,
         tool_options: ToolOptions | None,
     ) -> None:
+        """`agent_id`: the run's agent. A run with no store has no
+        subagents and saves no response to find it by."""
         self._tenant_id = tenant_id
+        self._agent_id = agent_id
         # The turn's options: this chat saves none.
         self._tool_options = tool_options
         self._user_id = user_id
@@ -304,6 +311,7 @@ class StorelessAutoApprovals(ToolApprovals):
                 scope=scope,
                 user_id=self._user_id,
                 chat_session_id=self._chat_session_id,
+                agent=KnownAgent(self._agent_id),
                 tool_options=self._tool_options,
             )
         if policy is EffectivePolicy.BLOCKED:
@@ -346,15 +354,15 @@ def current_auto_policy(
     scope: ToolApprovalScope,
     user_id: UUID,
     chat_session_id: UUID,
+    agent: CallAgent,
     tool_options: ToolOptions | None = None,
-    response_id: int | None = None,
 ) -> EffectivePolicy:
     """The action's policy when the Auto Approve Model has answered, because
     an admin can change it while the model decides. Blocked when the
     integration is gone or turned off. No policy covers a built-in action: it
     follows the chat's approval mode, which the user can change while the
     model decides. `tool_options` are the turn's, for a chat that saves
-    none. `response_id` is as for `action_now_blocked`."""
+    none. `agent` is the agent that made the call."""
     options = chat_approval_options(
         get_saved_tool_options(db_session, chat_session_id), tool_options
     )
@@ -367,8 +375,8 @@ def current_auto_policy(
         action_ids=[scope.integration_action_id],
         user_id=user_id,
         chat_session_id=chat_session_id,
+        agent=agent,
         tool_options=options,
-        response_id=response_id,
     )
     if policies is None:
         return EffectivePolicy.BLOCKED
@@ -381,12 +389,11 @@ def action_now_blocked(
     scope: ToolApprovalScope | None,
     user_id: UUID,
     chat_session_id: UUID,
-    response_id: int | None,
+    agent: CallAgent,
 ) -> bool:
-    """True when the current policies block the action for the agent of the
-    chat's response `response_id` (None: its latest response), or its action
-    or integration is gone (``scope`` None) or turned off. No policy covers a
-    built-in action."""
+    """True when the current policies block the action for `agent`, the
+    agent that made the call, or its action or integration is gone
+    (``scope`` None) or turned off. No policy covers a built-in action."""
     if scope is None:
         return True
     if scope.builtin_action is not None:
@@ -398,7 +405,7 @@ def action_now_blocked(
         action_ids=action_ids,
         user_id=user_id,
         chat_session_id=chat_session_id,
-        response_id=response_id,
+        agent=agent,
     )
     return (
         recheck_approval(policies, action_ids, asked=action_ids)

@@ -17,6 +17,7 @@ from onyx.db.enums import IntegrationActionPolicyValue, LinkValue
 from onyx.db.models import ChatMessage, ChatSession, Integration, Persona
 from onyx.db.persona_access import write_persona_preferences__no_commit
 from onyx.integrations.models import ActionSettings, EffectivePolicy
+from onyx.integrations.policy import AgentOfResponse
 from onyx.skills.naming import DELEGATED_AGENT_PREFIX
 from onyx.tools.models import ChatApprovalMode, ToolApprovalScope, ToolOptions
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
@@ -157,7 +158,7 @@ def _blocked(chat: _Chat, scope: ToolApprovalScope, response_id: int) -> bool:
             scope=scope,
             user_id=chat.user_id,
             chat_session_id=chat.chat_session_id,
-            response_id=response_id,
+            agent=AgentOfResponse(response_id),
         )
 
 
@@ -168,8 +169,8 @@ def _auto(chat: _Chat, scope: ToolApprovalScope, response_id: int) -> EffectiveP
             scope=scope,
             user_id=chat.user_id,
             chat_session_id=chat.chat_session_id,
+            agent=AgentOfResponse(response_id),
             tool_options=AUTO,
-            response_id=response_id,
         )
 
 
@@ -211,7 +212,7 @@ def test_the_roots_call_cannot_use_an_integration_that_only_a_subagent_has(
 def test_a_call_whose_agent_is_not_found_is_blocked(
     chat: _Chat, make_test_user: MakeTestUser
 ) -> None:
-    """A response of another user, or no response, names no agent."""
+    """A response of another user names no agent of this chat."""
     other = make_test_user("subagent_call_policies_other")
     with get_session_with_tenant(tenant_id=POSTGRES_DEFAULT_SCHEMA) as db_session:
         foreign = ChatSession(id=uuid4(), user_id=other.id, persona_id=chat.agent_b)
@@ -221,11 +222,4 @@ def test_a_call_whose_agent_is_not_found_is_blocked(
         db_session.commit()
 
     assert _blocked(chat, chat.only_b, foreign_response)
-    with get_session_with_tenant(tenant_id=POSTGRES_DEFAULT_SCHEMA) as db_session:
-        assert action_now_blocked(
-            db_session,
-            scope=chat.shared,
-            user_id=chat.user_id,
-            chat_session_id=chat.chat_session_id,
-            response_id=None,
-        )
+    assert _auto(chat, chat.only_b, foreign_response) is EffectivePolicy.BLOCKED
