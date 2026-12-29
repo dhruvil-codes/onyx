@@ -14,7 +14,6 @@ import {
   makeAccess,
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
-import { toast } from "@opal/layouts";
 import CustomizeAgentPage from "@/sections/customize/CustomizeAgentPage";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
