@@ -107,8 +107,25 @@ interface PinnedAgentsSectionProps {
   sensors: SensorDescriptor<SensorOptions>[];
 }
 
-/** The pinned agents, then the current agent when it is not pinned. The
- * Assistant (id 0) never shows. */
+/** Whether a pin must turn the agent on first: when it is off, and while
+ * its state loads or after that load failed, as it may be off. */
+export function needsTurningOn(
+  state: { active: boolean } | undefined
+): boolean {
+  return state?.active !== true;
+}
+
+/** Runs `task` after the tasks queued on `queue` before it, so the tasks
+ * write in the order they were made. */
+export function inOrder(
+  queue: { current: Promise<unknown> },
+  task: () => Promise<void>
+): Promise<void> {
+  const run = queue.current.then(task);
+  queue.current = run.catch(() => undefined);
+  return run;
+}
+
 /** The pins of a drag, in its order, from the pins as they are now: a pin
  * removed while the drag's agent was being turned on stays removed, and one
  * added meanwhile stays, last. */
@@ -125,6 +142,8 @@ export function pinsAfterDrag(
   return [...kept, ...current.filter((agent) => !keptIds.has(agent.id))];
 }
 
+/** The pinned agents, then the current agent when it is not pinned. The
+ * Assistant (id 0) never shows. */
 export default function PinnedAgentsSection({
   sensors,
 }: PinnedAgentsSectionProps) {
@@ -140,6 +159,7 @@ export default function PinnedAgentsSection({
   } = usePinnedAgents();
   // A pointer drop fires one click on the link under it; this swallows it.
   const dragged = useRef(false);
+  const drags = useRef<Promise<void>>(Promise.resolve());
   // The pins as they are now, for a drag that waits to turn its agent on.
   const latestPins = useRef(pinnedAgents);
   useEffect(() => {
@@ -152,7 +172,7 @@ export default function PinnedAgentsSection({
   // here adds it first, as the agent's own Pin does. A reorder of agents that
   // are pinned already never turns one on.
   async function addIfOff(agent: MinimalAgent) {
-    if (stateOf(agent.id)?.active !== false) return;
+    if (!needsTurningOn(stateOf(agent.id))) return;
     await setAgentEnabled(agent.id, true);
     await refreshStates();
   }
@@ -187,13 +207,14 @@ export default function PinnedAgentsSection({
     );
     const pinsCurrent =
       unpinnedCurrent !== undefined && unpinnedCurrent.id === active.id;
-    (pinsCurrent ? addIfOff(unpinnedCurrent) : Promise.resolve())
-      .then(() =>
-        updatePinnedAgents(
-          pinsAfterDrag(newPins, latestPins.current, Number(active.id))
-        )
-      )
-      .catch(pinFailed);
+    // Drags write one at a time, in order, so a drag that waits to turn its
+    // agent on cannot write after a newer reorder.
+    void inOrder(drags, async () => {
+      if (pinsCurrent) await addIfOff(unpinnedCurrent);
+      await updatePinnedAgents(
+        pinsAfterDrag(newPins, latestPins.current, Number(active.id))
+      );
+    }).catch(pinFailed);
   }
 
   if (!isLoading && visibleAgents.length === 0) return null;

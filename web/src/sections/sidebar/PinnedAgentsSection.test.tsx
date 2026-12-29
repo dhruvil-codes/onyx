@@ -11,6 +11,8 @@ import { SidebarStateProvider, toast } from "@opal/layouts";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { agents } from "@/lib/dev/catalogExamples";
 import PinnedAgentsSection, {
+  inOrder,
+  needsTurningOn,
   pinsAfterDrag,
 } from "@/sections/sidebar/PinnedAgentsSection";
 
@@ -36,6 +38,7 @@ const mockUpdatePins = jest.fn();
 const mockTogglePin = jest.fn();
 const mockLinkClick = jest.fn();
 const mockOff = new Set<number>();
+
 const mockSetEnabled = jest.fn(
   async (_id: number, _enabled: boolean) => undefined
 );
@@ -185,6 +188,29 @@ test("a pinned current agent can be unpinned; its temporary row cannot", () => {
   rowNames([first], current);
   // Only First's row is a pin.
   expect(unpinButtons()).toHaveLength(1);
+});
+
+test("a pin turns its agent on unless the agent is known to be on", () => {
+  expect(needsTurningOn(undefined)).toBe(true);
+  expect(needsTurningOn({ active: false })).toBe(true);
+  expect(needsTurningOn({ active: true })).toBe(false);
+});
+
+test("drag writes run in the order the drags were made", async () => {
+  const queue = { current: Promise.resolve() as Promise<unknown> };
+  const order: string[] = [];
+  const slow = Promise.withResolvers<void>();
+  const first = inOrder(queue, async () => {
+    await slow.promise;
+    order.push("first");
+  });
+  const second = inOrder(queue, async () => {
+    order.push("second");
+  });
+
+  slow.resolve();
+  await Promise.all([first, second]);
+  expect(order).toEqual(["first", "second"]);
 });
 
 test("a drag that waited keeps an unpin made meanwhile", () => {
