@@ -193,6 +193,40 @@ def expand_mention_answers(
     return answers, rest
 
 
+def mention_results_as_input(
+    messages: Sequence[Message], *, token_counter: Callable[[str], int]
+) -> list[Message]:
+    """The root's messages as its model reads them in the turn of its named
+    agents: the scripted call leaves, and each result, its note and the
+    agent's answer, is a user message. Code mode calls tools only from
+    programs, so a direct call in the model's history leads it to call
+    program functions directly. The saved messages do not change."""
+    calls: set[str] = set()
+    assembled: list[Message] = []
+    for message in messages:
+        if (
+            isinstance(message, AssistantMessage)
+            and message.tool_calls
+            and all(
+                call.name == ASK_MENTIONED_AGENT_TOOL_NAME
+                for call in message.tool_calls
+            )
+        ):
+            calls.update(call.id for call in message.tool_calls)
+            continue
+        if isinstance(message, ToolResultMessage) and message.tool_call_id in calls:
+            assembled.append(
+                UserMessage(
+                    id=message.id,
+                    content=message.content,
+                    metadata=PromptMetadata(token_count=token_counter(message.content)),
+                )
+            )
+            continue
+        assembled.append(message)
+    return assembled
+
+
 def mention_answers_text(
     calls: Sequence[tuple[str, Mapping[str, object] | None, str | None]],
 ) -> str:

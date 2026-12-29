@@ -16,6 +16,7 @@ from onyx.agents.models import (
 from onyx.chat import agent_mentions
 from onyx.chat.agent_mentions import (
     expand_mention_answers,
+    mention_results_as_input,
     mention_task_text,
     mentioned_agent_ids,
     question_attachments,
@@ -298,3 +299,27 @@ def test_a_named_agent_gets_the_questions_files_and_images() -> None:
     assert isinstance(metadata, PromptMetadata)
     assert metadata.image_files == [image]
     assert metadata.image_token_count == 10
+
+
+def test_in_its_turn_the_root_reads_each_named_answer_as_a_user_message() -> None:
+    """The root's model sees no direct call of its own: code mode calls tools
+    only from programs, and a direct call in its history leads it to call
+    program functions directly."""
+    call = ToolCall(
+        id="onyx_mention_0", name=ASK_MENTIONED_AGENT_TOOL_NAME, arguments={}
+    )
+    messages = [
+        UserMessage(id="q", content="@Reviewer check this, then file it"),
+        AssistantMessage(content=[call]),
+        ToolResultMessage(
+            id="r",
+            tool_call_id="onyx_mention_0",
+            tool_name=ASK_MENTIONED_AGENT_TOOL_NAME,
+            content="note\n\nIt is fine.",
+        ),
+    ]
+
+    assembled = mention_results_as_input(messages, token_counter=len)
+
+    assert [type(message) for message in assembled] == [UserMessage, UserMessage]
+    assert assembled[1].content == "note\n\nIt is fine."

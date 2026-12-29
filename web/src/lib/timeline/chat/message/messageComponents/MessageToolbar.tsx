@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { type ReactNode, useState, useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { FeedbackType, Message } from "@/app/app/types";
 import { TooltipGroup } from "@/components/tooltip/CustomTooltip";
@@ -41,6 +41,15 @@ export interface MessageToolbarProps {
   getSpokenText: () => string;
   /** Show only the switch between versions: the answer has no content. */
   navigationOnly?: boolean;
+  /** Show only the turn's controls, the switch and Regenerate: the named
+   * agents' answers have their own toolbars, and the chat agent wrote
+   * nothing of its own. */
+  turnOnly?: boolean;
+  /** Called with the feedback once the server saves it, for an answer that
+   * the chat's message tree does not hold, such as a named agent's. */
+  onFeedbackSaved?: (feedback: FeedbackType | null) => void;
+  /** Controls after the toolbar's own, such as a link to an agent's work. */
+  trailing?: ReactNode;
 
   currentFeedback?: FeedbackType | null;
 
@@ -65,6 +74,9 @@ export default function MessageToolbar({
   getCopyContent,
   getSpokenText,
   navigationOnly = false,
+  turnOnly = false,
+  onFeedbackSaved,
+  trailing,
   currentFeedback,
   onRegenerate,
   parentMessage,
@@ -133,7 +145,8 @@ export default function MessageToolbar({
       }
 
       if (currentFeedback === clickedFeedback) {
-        await handleFeedbackChange(messageId, null);
+        if (await handleFeedbackChange(messageId, null))
+          onFeedbackSaved?.(null);
       } else if (clickedFeedback === "like") {
         setFeedbackModalProps({
           feedbackType: "like",
@@ -154,7 +167,7 @@ export default function MessageToolbar({
   return (
     <>
       <modal.Provider>
-        <FeedbackModal {...feedbackModalProps!} />
+        <FeedbackModal {...feedbackModalProps!} onSaved={onFeedbackSaved} />
       </modal.Provider>
 
       <TooltipGroup>
@@ -189,7 +202,7 @@ export default function MessageToolbar({
             </div>
           )}
 
-          {!navigationOnly && (
+          {!navigationOnly && !turnOnly && (
             <>
               <CopyButton
                 getCopyContent={getCopyContent}
@@ -251,7 +264,10 @@ export default function MessageToolbar({
                   {readOnlyModelName}
                 </SelectButton>
               )}
-
+            </>
+          )}
+          {!navigationOnly && (
+            <>
               {onRegenerate &&
                 messageId !== undefined &&
                 parentMessage &&
@@ -270,6 +286,7 @@ export default function MessageToolbar({
                 )}
             </>
           )}
+          {trailing}
         </Section>
       </TooltipGroup>
     </>

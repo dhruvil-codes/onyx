@@ -35,6 +35,15 @@
   flex-shrink: 0;
 }
 
+[data-agent-avatar],
+.rich-input-tile-avatar {
+  display: inline-flex;
+}
+
+[data-agent-avatar]:has(> .rich-input-tile-avatar) > svg {
+  display: none;
+}
+
 .rich-input-tile-icon,
 .rich-input-tile-remove {
   align-self: center;

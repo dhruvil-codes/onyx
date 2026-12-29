@@ -195,6 +195,9 @@ export function setRichTileText(
   }
 }
 
+/** The attribute of an agent tile's icon host: the agent's id. */
+export const AGENT_AVATAR_HOST_ATTR = "data-agent-avatar";
+
 export interface RichTileConfig extends RichTileText {
   type: string;
   /** Set for mention tiles. Stored as data-mention-type,
@@ -253,9 +256,19 @@ export function createRichInputTileNode(
     spec.icon.strokeWidth,
     spec.icon.strokeLinecap
   );
-  icon.classList.add("rich-input-tile-icon");
   icon.classList.add(...textClass.split(" "));
-  tile.appendChild(icon);
+  if (mention.type === "agent") {
+    // `AgentTileAvatars` renders the agent's avatar here; the icon shows
+    // until it does.
+    const host = document.createElement("span");
+    host.className = "rich-input-tile-icon";
+    host.setAttribute(AGENT_AVATAR_HOST_ATTR, String(mention.persona_id));
+    host.appendChild(icon);
+    tile.appendChild(host);
+  } else {
+    icon.classList.add("rich-input-tile-icon");
+    tile.appendChild(icon);
+  }
 
   const previewSpan = document.createElement("span");
   previewSpan.className = "rich-input-tile-preview";

@@ -184,3 +184,28 @@ test("feedback exposes the saved vote and the branch endpoints disable only the 
   expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
 });
+
+test("a turn whose named agents answered keeps only its own controls", () => {
+  renderToolbar({
+    messageId: 2,
+    parentMessage: QUESTION,
+    onRegenerate: () => async () => {},
+    llmManager: createLlmManager(),
+    turnOnly: true,
+  });
+  expect(toolbarButtons()).toEqual([
+    screen.getByTestId("AgentMessage/regenerate"),
+  ]);
+});
+
+test("a named agent's toolbar ends with the link to its work", () => {
+  renderToolbar({
+    messageId: 9,
+    llmManager: createLlmManager(),
+    trailing: <button type="button">Open its work</button>,
+  });
+  const buttons = toolbarButtons();
+  expect(buttons[0]).toBe(screen.getByTestId("AgentMessage/copy-button"));
+  expect(screen.getByTestId("AgentMessage/like-button")).toBeVisible();
+  expect(buttons.at(-1)).toHaveTextContent("Open its work");
+});

@@ -1,8 +1,8 @@
 "use client";
 
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, CopyButton, Text } from "@opal/components";
+import { Button, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgArrowUpRight } from "@opal/icons";
 import { StopReason } from "@/app/app/services/streamingModels";
@@ -16,7 +16,14 @@ import type { MessageMention } from "@/lib/chat/types";
 import type { GroupedPacket } from "@/lib/timeline/chat/hooks/packetProcessor";
 import type { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import { RendererComponent } from "@/lib/timeline/chat/message/messageComponents/renderMessageComponent";
-import { handleCopy } from "@/lib/timeline/chat/message/copyingUtils";
+import {
+  answerToClipboard,
+  handleCopy,
+} from "@/lib/timeline/chat/message/copyingUtils";
+import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
+import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/MessageToolbar";
+import type { FeedbackType } from "@/app/app/types";
+import type { LlmManager } from "@/lib/hooks";
 import {
   mentionAnswerText,
   mentionedAgent,
@@ -28,6 +35,8 @@ import AnswerAgentLabel, {
 
 const NO_CALLS: never[] = [];
 const DONE = () => {};
+const NO_MESSAGE = () => undefined;
+const NO_CITATION = () => null;
 
 interface MentionAnswerBlockProps {
   /** The call that ran the agent, with the agent's steps nested. */
@@ -41,6 +50,11 @@ interface MentionAnswerBlockProps {
   animate: boolean;
   stopPacketSeen: boolean;
   stopReason?: StopReason;
+  /** The chat's model control: without it (a subagent's view) the answer
+   * takes no feedback, as the toolbar of every answer. */
+  llmManager: LlmManager | null;
+  /** Shows the toolbar at rest, as on the latest answer. */
+  alwaysShowFooter?: boolean;
 }
 
 /**
@@ -58,6 +72,8 @@ export default function MentionAnswerBlock({
   animate,
   stopPacketSeen,
   stopReason,
+  llmManager,
+  alwaysShowFooter,
 }: MentionAnswerBlockProps) {
   const t = useTranslations("chat.messages.mentionAnswer");
   const tStatus = useTranslations("chat.subagents.status");
@@ -84,35 +100,19 @@ export default function MentionAnswerBlock({
   const text = mentionAnswerText(answer);
   const ended = answer.complete || stopPacketSeen;
 
-  const actions = (
-    <Section
-      flexDirection="row"
-      justifyContent="start"
-      alignItems="center"
-      width="fit"
-      height="fit"
-      gap={0.25}
-    >
-      {text && ended && (
-        <CopyButton
-          getCopyText={() => text}
-          prominence="tertiary"
-          size="sm"
-          tooltip={t("copy", { name: agent.name })}
-          data-testid="mention-answer-copy"
-        />
-      )}
-      {links && subagent !== undefined && (
-        <Button
-          icon={SvgArrowUpRight}
-          prominence="tertiary"
-          size="sm"
-          tooltip={t("open", { name: agent.name })}
-          aria-label={t("open", { name: agent.name })}
-          onClick={() => open(subagent)}
-        />
-      )}
-    </Section>
+  // Feedback goes to the agent's own answer, which the chat's message tree
+  // does not hold, so the toolbar keeps it here.
+  const [feedback, setFeedback] = useState<FeedbackType | null>(null);
+  const openWork = links && subagent !== undefined && (
+    <Button
+      icon={SvgArrowUpRight}
+      prominence="tertiary"
+      size="md"
+      tooltip={t("open", { name: agent.name })}
+      aria-label={t("open", { name: agent.name })}
+      onClick={() => open(subagent)}
+      data-testid="mention-answer-open"
+    />
   );
 
   return (
@@ -124,7 +124,7 @@ export default function MentionAnswerBlock({
       data-testid="mention-answer"
       data-agent-id={answer.agentId ?? undefined}
     >
-      <AnswerAgentLabel agent={agent} actions={actions} />
+      <AnswerAgentLabel agent={agent} />
       {answer.textCalls.map((call) => (
         <div
           key={call.subTurnIndex}
@@ -172,6 +172,31 @@ export default function MentionAnswerBlock({
             )}
           </Text>
         )
+      )}
+      {ended && (text || openWork) && (
+        <MessageFooter
+          alwaysShow={alwaysShowFooter}
+          // The answer's text is inset in the turn; its toolbar lines up
+          // with the turn's own.
+          className="-ms-1"
+          data-testid="mention-answer-footer"
+        >
+          <MessageToolbar
+            nodeId={nodeId}
+            messageId={subagent?.latest_run_id ?? undefined}
+            includeMessageSwitcher={false}
+            currentMessageInd={null}
+            getPreviousMessage={NO_MESSAGE}
+            getNextMessage={NO_MESSAGE}
+            getCopyContent={() => answerToClipboard([text], NO_CITATION)}
+            getSpokenText={() => text}
+            navigationOnly={!text}
+            currentFeedback={feedback}
+            onFeedbackSaved={setFeedback}
+            llmManager={subagent === undefined ? null : llmManager}
+            trailing={openWork}
+          />
+        </MessageFooter>
       )}
     </Section>
   );

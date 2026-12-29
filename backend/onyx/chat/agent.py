@@ -20,6 +20,7 @@ from onyx.agents.models import (
     ToolResultContext,
 )
 from onyx.agents.runtime import Agent, AgentFeature
+from onyx.chat.agent_mentions import mention_results_as_input
 from onyx.chat.citation_processor import DynamicCitationProcessor
 from onyx.chat.citation_utils import (
     build_context_file_citation_mapping,
@@ -1074,27 +1075,32 @@ class ChatFeature(AgentFeature):
                 elapsed_seconds=time.monotonic() - self.started,
                 context=context.change,
             ),
-            assemble_messages=partial(
-                prepare_prompt,
-                search_passage_cache=self.search_passage_cache,
-                agent_instructions=self.agent_instructions,
-                system_prompt=prompt.system_prompt,
-                user_info_prompt=prompt.user_info_prompt,
-                context=context,
-                custom_agent_prompt=prompt.custom_prompt,
-                session_files_message=self.session_files_message,
-                reminder_message=prompt.reminder,
-                request_context_message=request_context_message,
-                context_files=self.context_files,
-                context_file_citations={
-                    doc.document_id: number
-                    for number, doc in self.initial_citations.items()
-                },
-                token_counter=estimate_text_tokens,
-                all_injected_file_metadata=all_injected_file_metadata,
-                llm_config=self.llm.config,
-                available_tool_names=available_tool_names,
-                step_replay=step_replay,
+            assemble_messages=_compose(
+                partial(mention_results_as_input, token_counter=estimate_text_tokens)
+                if self.mention_calls is not None
+                else None,
+                partial(
+                    prepare_prompt,
+                    search_passage_cache=self.search_passage_cache,
+                    agent_instructions=self.agent_instructions,
+                    system_prompt=prompt.system_prompt,
+                    user_info_prompt=prompt.user_info_prompt,
+                    context=context,
+                    custom_agent_prompt=prompt.custom_prompt,
+                    session_files_message=self.session_files_message,
+                    reminder_message=prompt.reminder,
+                    request_context_message=request_context_message,
+                    context_files=self.context_files,
+                    context_file_citations={
+                        doc.document_id: number
+                        for number, doc in self.initial_citations.items()
+                    },
+                    token_counter=estimate_text_tokens,
+                    all_injected_file_metadata=all_injected_file_metadata,
+                    llm_config=self.llm.config,
+                    available_tool_names=available_tool_names,
+                    step_replay=step_replay,
+                ),
             ),
         )
 
@@ -1310,6 +1316,16 @@ def build_chat_agent(
         on_drained=on_drained,
     )
     return agent, feature
+
+
+def _compose(
+    first: Callable[[Sequence[Message]], list[Message]] | None,
+    then: Callable[[Sequence[Message]], list[Message]],
+) -> Callable[[Sequence[Message]], list[Message]]:
+    """`then` after `first`, or `then` alone."""
+    if first is None:
+        return then
+    return lambda messages: then(first(messages))
 
 
 def ended_normally(message: AssistantMessage) -> bool:

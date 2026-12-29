@@ -690,6 +690,17 @@ const AgentMessage = React.memo(function AgentMessage({
         section.interimGroups.length === 0 &&
         section.mentionGroups.length === 0
     );
+  // Named agents answered and the chat's agent wrote nothing of its own: each
+  // answer has its own toolbar, and the turn's keeps only its controls.
+  const rootSilent =
+    sections.some((section) => section.mentionGroups.length > 0) &&
+    renderedSections.every(({ segments }) =>
+      segments.every(
+        (segment) =>
+          segment.kind === "mention" ||
+          (segment.kind === "run" && segment.turnGroups.length === 0)
+      )
+    );
   const showToolbar = hasActions && (!stoppedEmpty || includeMessageSwitcher);
 
   // The toolbar band, right under the answer's items.
@@ -728,6 +739,7 @@ const AgentMessage = React.memo(function AgentMessage({
           }
           getSpokenText={() => getAnswerBlocks().join("\n\n")}
           navigationOnly={stoppedEmpty}
+          turnOnly={rootSilent}
           currentFeedback={currentFeedback}
           onRegenerate={onRegenerate}
           parentMessage={parentMessage}
@@ -860,16 +872,20 @@ const AgentMessage = React.memo(function AgentMessage({
                               kind: "text",
                               key: `mention-${segment.key}`,
                               node: (
-                                <MentionAnswerBlock
-                                  group={segment.group}
-                                  mentions={parentMessage?.mentions}
-                                  responseId={messageId}
-                                  chatState={effectiveChatState}
-                                  nodeId={nodeId}
-                                  animate={!stopPacketSeen && isLastSection}
-                                  stopPacketSeen={stopPacketSeen}
-                                  stopReason={stopReason}
-                                />
+                                <div className={cn(index > 0 && ANSWER_GAP)}>
+                                  <MentionAnswerBlock
+                                    group={segment.group}
+                                    mentions={parentMessage?.mentions}
+                                    responseId={messageId}
+                                    chatState={effectiveChatState}
+                                    nodeId={nodeId}
+                                    animate={!stopPacketSeen && isLastSection}
+                                    stopPacketSeen={stopPacketSeen}
+                                    stopReason={stopReason}
+                                    llmManager={llmManager}
+                                    alwaysShowFooter={alwaysShowFooter}
+                                  />
+                                </div>
                               ),
                             };
                           case "label":
@@ -879,10 +895,12 @@ const AgentMessage = React.memo(function AgentMessage({
                               kind: "text",
                               key: "answer-label",
                               node: (
-                                <AnswerAgentLabel
-                                  agent={effectiveChatState.agent}
-                                  showDefault
-                                />
+                                <div className={ANSWER_GAP}>
+                                  <AnswerAgentLabel
+                                    agent={effectiveChatState.agent}
+                                    showDefault
+                                  />
+                                </div>
                               ),
                             };
                           case "outputs": {
@@ -1155,17 +1173,22 @@ type SectionSegment =
   /** Files from every publishing call, after the ended section's answer. */
   | { kind: "files" };
 
+/** Above an answer under an agent's name that follows other items: with the
+ * column's 0.5rem gap, the 2rem that separates one answer from the next
+ * message. */
+const ANSWER_GAP = "mt-6";
+
 /** A turn whose steps only think: no tool call, no text. */
+const REASONING_PACKET_TYPES: ReadonlySet<string> = new Set([
+  PacketType.REASONING_START,
+  PacketType.REASONING_DELTA,
+  PacketType.REASONING_DONE,
+  PacketType.SECTION_END,
+]);
+
 function isReasoningOnly(group: TurnGroup): boolean {
   return group.steps.every((step) =>
-    step.packets.every((packet) =>
-      [
-        PacketType.REASONING_START,
-        PacketType.REASONING_DELTA,
-        PacketType.REASONING_DONE,
-        PacketType.SECTION_END,
-      ].includes(packet.obj.type as PacketType)
-    )
+    step.packets.every((packet) => REASONING_PACKET_TYPES.has(packet.obj.type))
   );
 }
 

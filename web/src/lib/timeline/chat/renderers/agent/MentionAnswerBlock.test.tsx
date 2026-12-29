@@ -265,3 +265,19 @@ test("a chat agent that thinks and then answers shows its thought under its name
   expect(labelNames()).toEqual(["Budget", "Planner"]);
   expect(screen.getByText("And book the hotel.")).toBeInTheDocument();
 });
+
+test("a named agent's answer has the toolbar of an answer under its text", async () => {
+  await renderAnswer(
+    [...mentionCall(0, 7, "Spend at most 500 dollars."), STOP],
+    [BUDGET]
+  );
+  const [block] = blocks();
+  const footer = within(block!).getByTestId("mention-answer-footer");
+  expect(
+    within(footer).getByTestId("AgentMessage/copy-button")
+  ).toBeInTheDocument();
+  // The name has no controls of its own.
+  expect(
+    within(within(block!).getByTestId("answer-agent")).queryAllByRole("button")
+  ).toHaveLength(0);
+});

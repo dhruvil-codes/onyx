@@ -44,7 +44,7 @@ import {
   getChatDraftGeneration,
 } from "@/hooks/useDraft";
 import { getPastedFilesIfNoText } from "@/lib/clipboard";
-import { PasteTiles, TaskBoxes } from "@/lib/chat/components";
+import { AgentTileAvatars, PasteTiles, TaskBoxes } from "@/lib/chat/components";
 import EntryPickerPopover from "@/sections/input/EntryPickerPopover";
 import { useChatSkills, useEntryPicker } from "@/lib/skills/hooks";
 import type { PickerEntry, PickerSections } from "@/lib/skills/picker";
@@ -1933,6 +1933,9 @@ const AppInputBar = React.memo(function AppInputBar({
 
             {chatControls}
 
+            {mentions.some((mention) => mention.type === "agent") && (
+              <AgentTileAvatars rootRef={inputRef} mentions={mentions} />
+            )}
             <PasteTiles
               tiles={pasteTiles}
               openTile={tilePopover?.tile ?? null}
