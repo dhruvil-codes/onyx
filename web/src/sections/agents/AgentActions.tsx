@@ -77,9 +77,8 @@ export function useAgentActions(
       setSaving(false);
     }
   }
-  // Starting a chat pins the agent.
+  // Only Pin pins; a chat leaves the user's pins and agent states alone.
   function startChat() {
-    if (canWritePins && !pinned) void setPinned(true);
     appPosition.openAgent(agent.id);
   }
   const action = (
