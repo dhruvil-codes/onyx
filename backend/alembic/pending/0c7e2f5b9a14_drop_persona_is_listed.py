@@ -21,20 +21,21 @@ _UNLISTED = "SELECT id FROM persona WHERE is_listed IS FALSE"
 
 
 def upgrade() -> None:
-    # The sharing save locks the agent before its files; lock the agents
-    # first too, so the two cannot deadlock.
-    op.execute(sa.text(f"{_UNLISTED} ORDER BY id FOR UPDATE"))
-    op.execute(
-        sa.text(
+    bind = op.get_bind()
+    # The agents unlisted now, read once and locked; the sharing save locks
+    # the agent before its files, so locking the agents first cannot
+    # deadlock with it.
+    ids = list(bind.execute(sa.text(f"{_UNLISTED} ORDER BY id FOR UPDATE")).scalars())
+    if ids:
+        for statement in (
             "UPDATE user_file SET needs_persona_sync = true WHERE id IN "
-            f"(SELECT user_file_id FROM persona__user_file WHERE persona_id IN ({_UNLISTED}))"
-        )
-    )
-    op.execute(sa.text(f"DELETE FROM persona__user WHERE persona_id IN ({_UNLISTED})"))
-    op.execute(
-        sa.text(f"DELETE FROM persona__user_group WHERE persona_id IN ({_UNLISTED})")
-    )
-    op.execute(sa.text("UPDATE persona SET is_public = false WHERE is_listed IS FALSE"))
+            "(SELECT user_file_id FROM persona__user_file "
+            "WHERE persona_id = ANY(:ids))",
+            "DELETE FROM persona__user WHERE persona_id = ANY(:ids)",
+            "DELETE FROM persona__user_group WHERE persona_id = ANY(:ids)",
+            "UPDATE persona SET is_public = false WHERE id = ANY(:ids)",
+        ):
+            bind.execute(sa.text(statement), {"ids": ids})
     with_bounded_lock_wait(
         op.get_bind(),
         lambda: op.drop_column("persona", "is_listed"),
