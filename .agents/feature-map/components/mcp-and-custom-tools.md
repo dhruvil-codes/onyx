@@ -1329,8 +1329,9 @@ the chat's current approval mode decides Auto),
 with no chat grant. For a tool approval, the agent is the one that wrote the
 waiting response (`db/chat.py:get_responding_agent_id` with its
 `response_id`; a subagent's conversation has the agent of its root
-response, or the delegated agent for a delegated child), so a handoff's
-approval checks the mentioned agent ([[core-chat-loop#turn-agent]]). That
+response, or the agent that Onyx called or that the user named), so the
+approval of an agent that the user named with `@` checks that agent
+([[core-chat-loop#mentioned-agents]]). That
 agent's integrations alone apply: no merge with the other agents that Onyx
 called in the chat. Each caller names the agent
 (`integrations/policy.py:CallAgent`): the agent of a saved response, or a

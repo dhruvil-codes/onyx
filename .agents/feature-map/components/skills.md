@@ -678,9 +678,10 @@ and the integrations that they need and the user cannot use now). A pick is stru
 as in Codex's mentions: a mention (`chat/mention_models.py`) is a
 discriminated union on `type` with three kinds: a skill (`SkillMention`,
 `{type: "skill", name}`), an integration of the agent
-(`IntegrationMention`, `{type: "integration", integration_id}`), and the
-agent that answers the turn (`AgentMention`, `{type: "agent", persona_id,
-name}`, at most one per message; [[core-chat-loop#turn-agent]]). The request
+(`IntegrationMention`, `{type: "integration", integration_id}`), and an
+agent that runs as a subagent for the message (`AgentMention`, `{type:
+"agent", persona_id, name}`, at most five per message;
+[[core-chat-loop#mentioned-agents]]). The request
 rejects a kind it does not know. The client sends the
 mentions in `SendMessageRequest.mentions`, or in
 `PendingChatMessageRequest.mentions`, which `ChatInput.mentions` keeps for

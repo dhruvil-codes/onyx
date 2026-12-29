@@ -132,7 +132,7 @@ An Agent's action policies cannot override stricter admin rules. If an admin blo
 
 ### Let Onyx Call This Agent
 
-When this option is on, Onyx can start the Agent as a subagent to do part of a task. The option is off by default. It needs a description, because Onyx reads the description to decide when to call the Agent. If a tool that does not send this option, such as Terraform, clears the description, Onyx turns the option off. To have the Agent answer a message yourself, type **@** and pick it.
+When this option is on, Onyx can start the Agent as a subagent to do part of a task. The option is off by default. It needs a description, because Onyx reads the description to decide when to call the Agent. If a tool that does not send this option, such as Terraform, clears the description, Onyx turns the option off. To ask the Agent about one message yourself, type **@** in a chat and pick it. See [Chat](/overview/core_features/chat).
 
 - Only Onyx calls the Agent, only in a chat that is not in a project, and only for users who added the Agent or for whom it is on by default.
 - The Agent gets the task from Onyx, not the chat. It uses its own instructions, model, knowledge, and actions.

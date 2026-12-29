@@ -26,9 +26,9 @@
   response to target yet; it stays an untargeted `send`, and the turn's
   response reservation (`db/chat.py:reserve_chat_response_ids`) takes it. Any
   other `send` that its response no longer reads, including one to an idle
-  session, is stored as `queue` and never refused. A `send` with an agent
-  mention is stored as `queue` too, because a running response keeps its
-  agent (`[[#turn-agent]]`). `queue` starts a
+  session, is stored as `queue` and never refused. A `send` that names
+  agents is stored as `queue` too, because the named agents start in a
+  turn's first step (`[[#mentioned-agents]]`). `queue` starts a
   new turn after normal completion or the step limit. `interrupt` requests Stop,
   then starts a new turn after execution and saves drain. Stop and failure
   leave ordinary queued text pending. The main-chat frontend uses this API; Craft has a
@@ -457,29 +457,45 @@ termination grace period is much shorter, so it ends running turns first
     Image generation does not remove tools, even when the image call fails.
     The default cap is 100 cycles, including the final answer cycle. The
     extra step can make it 101.
-17. `turn-agent` **The agent belongs to the turn, not the session.**
-    `prepare_chat_turn` picks the question's agent mention (`AgentMention`),
-    a regenerated question's saved one, or for a turn that continues a
-    response, that response's `chat_message.persona_id`; else
-    `ChatSession.persona_id`. That agent feeds the prompt, model, tools,
-    search and files. `require_handoff_access` refuses another agent, for an
-    existing chat before the send and pending routes write or stream: `AGENT_ACCESS_DENIED` (403),
-    `AGENT_IN_PROJECT_CHAT` (400); `mentioned_agent_id` refuses two with
-    `MULTIPLE_AGENT_MENTIONS` (422). There is no "current agent": the client
-    sends the mention on each message. Work that outlives the turn keeps its
-    agent: a subagent's `ChatSession.persona_id` is the root response's agent,
-    or the agent that Onyx delegated to for a delegated child
-    (`db/chat_response.py`), approval re-checks read the agent of the waiting
-    response (`db/chat.py:get_responding_agent_id`), and a parked run or an
-    idle child's work starts only in a host of its agent
-    (`ParkedRun.persona_id`, `AgentInboxWork.persona_id`, the `host_persona_id`
-    of `prepare_chat_turn`). The chat's saved tool choices
-    (`ChatSession.tool_options`) belong to the chat's agent: a turn that the
-    server starts for another agent keeps all of its own tools, while a
-    parked run keeps its checkpoint's options. Approval rechecks follow the
-    same rule (`integrations/policy.py:chat_session_integrations`); the
-    chat's approval mode applies to every agent. A restricted API key's agent list also checks a
-    saved agent that a regeneration, resume or results turn takes.
+17. `turn-agent` **The chat's agent answers each turn.** `prepare_chat_turn`
+    uses `ChatSession.persona_id`, or for a turn that continues a response,
+    that response's `chat_message.persona_id`. A new chat that the user starts
+    with `@` or `?agentId=` is created with that agent. Work that outlives the
+    turn keeps its agent: a subagent's `ChatSession.persona_id` is the root
+    response's agent, or the agent that Onyx called (`agent:<id>`) or that the
+    user named (`mention:<id>`) (`db/chat_response.py`, `skills/naming.py:called_persona_id`),
+    approval re-checks read the agent of the waiting response
+    (`db/chat.py:get_responding_agent_id`), and a parked run or an idle
+    child's work starts only in a host of its agent (`ParkedRun.persona_id`,
+    `AgentInboxWork.persona_id`, the `host_persona_id` of `prepare_chat_turn`).
+    The chat's saved tool choices (`ChatSession.tool_options`) belong to the
+    chat's agent; another agent keeps all of its own tools. The chat's
+    approval mode applies to every agent.
+18. `mentioned-agents` **`@` in an existing chat runs each named agent as a
+    subagent for that message.** `chat/agent_mentions.py:resolve_agent_mentions`
+    checks the question's `AgentMention`s before the send and pending routes
+    write or stream: at most `MAX_AGENT_MENTIONS` (5, `TOO_MANY_AGENT_MENTIONS`
+    422), not in a project (`AGENT_IN_PROJECT_CHAT` 400) or an incognito chat
+    (`AGENT_IN_INCOGNITO_CHAT` 400), the user's access (`AGENT_ACCESS_DENIED`
+    403) and a restricted key's agent list. A message that names agents runs
+    with one model. The question records them (`RecordedAgentMention`); a
+    regeneration and a resumed response take them again. The root's first
+    step is scripted (`PreparedStep.scripted_tool_calls`): one call of
+    `ask_mentioned_agent` per agent, in order
+    (`tools/tool_implementations/subagents/mention_tools.py`). Each call starts
+    a foreground child of type `mention:<id>` that runs the agent's own setup
+    (`chat/delegation.py:delegated_child_setup`, which checks only the user's
+    access for a mention) with the conversation labelled for it
+    (`ChatTurnSetup.agent_mentions`; `chat/mention_history.py:with_mention_thread`
+    rebuilds it when the child parks or runs again). The root reads each
+    answer as the call's result after `MENTION_RESULT_NOTE`, and may end with
+    no text. Later history turns each answer back into an answer of its agent
+    (`chat/agent_mentions.py:expand_mention_answers`), so every agent reads it
+    once. The saved response text holds the answers under the agents' names
+    before the root's own text (`with_mention_answers`): search, exports,
+    clients that read only text and the non-streaming `answer` read it, and
+    usage is not charged again. Feedback on an answer goes to the child's
+    response (`get_chat_message(mention_answers=True)`).
 
 
 ---

@@ -1070,12 +1070,9 @@ copy. `flushToolOptions` resolves when the chat's save loop ends, so a caller
 can wait for the saved choice. A send that creates a chat hands its
 configuration to that chat's composer, which saves it. Session storage keeps
 the configuration of a chat that does not exist yet, until that chat reads it.
-It also keeps the choices for an agent picked with `@` in an existing chat
-(`lib/tools/hooks.ts:chipChatKey`, `onyx:tools:agent:<agentId>:chat:<chatId>`):
-the server saves one tool list per chat, for the chat's own agent, so the
-choices for another agent stay in the tab. The approval mode is the chat's for
-every agent: under a chip it reads and saves the chat's options, and a send
-that creates a chat under a chip saves the chosen mode on the new chat.
+The approval mode is the chat's for every agent, also for the agents that
+a message names with `@`, and a send that creates a chat under a new chat's
+agent pick saves the chosen mode on the new chat.
 
 ---
 

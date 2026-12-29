@@ -60,34 +60,43 @@
   ([[skills]]): sent into the running response, they apply to that response.
   Pending submission takes no attached files and is unavailable in incognito
   and for anonymous users.
-- **A user hands messages to an agent with `@`.** A second `useEntryPicker`
-  in `sections/input/AppInputBar.tsx` (`AGENT_TRIGGER`) sets the chat's agent
-  chip (`useAgentChip`). The composer shows no chip. Each message sends an
-  `agent` mention until the user stops the agent. The chip's agent, else the
-  session's, is the one current agent (`useActiveAgent`): the new chat's
-  greeting, the chat title, starter prompts and model follow it, after an `@`
-  pick and after `/app?agentId=N`. The empty new chat names the agent only in
-  its greeting, with a Stop Using control
+- **`@` picks a new chat's agent, and names subagents in an existing chat.**
+  A second `useEntryPicker` in `sections/input/AppInputBar.tsx`
+  (`AGENT_TRIGGER`) opens the agent list. On a new chat page it sets the new
+  chat's agent chip (`useAgentChip`, key `new:<agentId>`); the composer shows
+  no chip. The chip's agent, else the session's, is the one current agent
+  (`useActiveAgent`): the new chat's greeting, starter prompts and model
+  follow it, after an `@` pick and after `/app?agentId=N`, and the chat is
+  created with that agent and sends no agent mention. The empty new chat names
+  the agent only in its greeting, with a Stop Using control
   (`app/app/components/WelcomeMessage.tsx`); Backspace in the empty composer
   (no text, no files, not during IME composition), New Session and leaving
   the page (a kept page that another page hides) also drop the pick. A `/app?agentId=N` link to an agent
   that the user cannot read sets no chip: the session's agent answers, and a
   toast gives the agent page's not-available words, which do not tell whether
   the agent exists (`useAgentLinkNotice`). It waits for the agent list and
-  shows nothing when that list fails. A chat with messages names the
+  shows nothing when that list fails. In a chat with messages, a pick inserts
+  an inline agent tile (`@name`, `lib/chat/mentions.ts`, `NamedAgentMention`)
+  that sends an `agent` mention, at most `MAX_AGENT_MENTIONS` (5); the list
+  leaves out the chat's agent and agents already named, and is not offered in
+  incognito, project chats or search mode. With several models picked, a
+  message with an agent tile shows a hint and does not send. Each named
+  agent's answer renders inline, in full and streaming, under its name and
+  avatar, with copy and a link into its subagent view
+  (`lib/timeline/chat/renderers/agent/MentionAnswerBlock.tsx`, from the
+  `ask_mentioned_agent` calls' nested packets), before the chat agent's own
+  text ([[core-chat-loop#mentioned-agents]]). A chat with messages names the
   agent in its title, `agent / chat`
-  (`layouts/chromes/ChatTitle.tsx:AgentCrumb`). The agent crumb opens a menu:
-  a new chat with the agent, and Stop Using, which clears the chip. The chat's
-  own agent offers no Stop Using. Under the greeting,
+  (`layouts/chromes/ChatTitle.tsx:AgentCrumb`), whose menu opens a new chat
+  with the agent. Under the greeting,
   `app/app/components/AgentDescription.tsx` shows the agent's description and
   its integrations as logo tags, from the composer's
-  `useAgentChatIntegrations` list. An answer by an agent
-  shows its name and avatar: a saved answer from
-  `ChatMessageDetail.persona_name`, a live one from its question's agent
-  mention. Onyx answers show no label. A message for an agent sent during a
-  response waits in the queue for its own turn. Projects, edits, incognito,
-  search and pages outside chat (the extension's new tab) offer no agents. Refusals map by error code
-  (`lib/chat/mentions.ts:agentRejection`).
+  `useAgentChatIntegrations` list. An answer of a custom chat agent shows its
+  name and avatar (`sections/chat/AnswerAgentLabel.tsx`); Onyx answers show no
+  label, except before the chat agent's own text after named agents' answers.
+  A message that names agents, sent during a response, waits in the queue for
+  its own turn. Pages outside chat (the extension's new tab) offer no agents.
+  Refusals map by error code (`lib/chat/mentions.ts:agentRejection`).
 - **A user drives the chat from the keyboard.** Cmd/Ctrl+Shift+O starts a
   new session, Cmd/Ctrl+Shift+S folds the sidebar, Cmd/Ctrl+Shift+E opens or closes the shown chat's right panel (only while a chat is shown: the store keeps the last chat on other windows), Cmd/Ctrl+/ opens or closes the
   model picker, Alt+Up and Alt+Down open the previous or next Recents chat,
@@ -2067,27 +2076,14 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     them from loaded rows only, so a switch never waits on the network. Rows
     use `lib/chat/rowIds.ts:messageRowId`.
 
-16. `agent-chip-is-composer-state` **The chip is composer state
-    (`web/src/lib/agents/hooks.ts:useAgentChip`).** The server keeps no
-    current agent. The store holds one chat's chip; the first send moves it
-    to the new chat id, and a reopened chat starts with its latest
-    question's agent (`AppPage`). A new chat's choice ends when its page
+16. `agent-chip-is-composer-state` **The new chat's agent pick is composer
+    state (`web/src/lib/agents/hooks.ts:useAgentChip`).** The server keeps no
+    current agent. Only a new chat page has a chip; it ends when its page
     closes or the user selects New Session (`useNewChatChipLifetime`), so
     each visit to `/app?agentId=N` starts with N and plain `/app` starts with
-    Onyx. A new chat is created with `useSessionAgent`, never
-    the chip's agent. An edit or a regeneration resends its question's own
-    agent mention. Under a chip, a resent question of the chat's own agent
-    sends the chat's saved model (`LlmManager.chatLlm`), which the server does
-    not read for a request; a third agent's sends none. A handoff turn does
-    not save the chat's model. The chat's
-    saved tool list belongs to its own agent: a chip agent keeps its tool
-    choices in the tab (`lib/tools/hooks.ts:chipChatKey`), and a send to any
-    other agent carries no allow-list. A resent question of the chat's own
-    agent under a chip carries the chat's saved choices
-    (`ToolConfigurationHandle.chatToolOptions`), since the server reads them
-    only for a turn that it starts. The approval mode is the chat's
-    whichever agent the chip names: it reads and saves the chat's options. A late chat creation moves the chip
-    only if no composer picked an agent since the send.
+    Onyx. A new chat is created with the picked agent. In a chat with
+    messages, the current agent is the chat's, and agents named with `@` run
+    as subagents of that message only.
 
 ---
 
