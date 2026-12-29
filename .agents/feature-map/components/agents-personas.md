@@ -146,6 +146,9 @@ and per-agent usage stats.
   editor in the admin panel; no admin control links to `/app/customize`. A
   global `MANAGE_AGENTS` holder can edit every agent: the persona endpoints
   stamp `edit` and `PATCH /persona/{id}` skips the user filter for them.
+- **Shared note.** The list responses carry `is_shared` (a user or group
+  share) for the owner and editors only, null for others, so Customize notes
+  an own agent as shared when it is public or shared.
 - **Admins** unlist, reorder, delete and restore agents, and set the install
   setting in the agent's Share dialog
   (`web/src/lib/agents/components/ShareAgentModal.tsx`): Required, On by

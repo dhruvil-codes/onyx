@@ -333,7 +333,9 @@ function placeAgent(
   const required = state?.installation_policy === "REQUIRED";
   const notes: PlacementNote[] = [
     ...(required ? [{ kind: "required" as const }] : []),
-    ...(mine && agent.is_public ? [{ kind: "shared" as const }] : []),
+    ...(mine && (agent.is_public || agent.is_shared)
+      ? [{ kind: "shared" as const }]
+      : []),
     ...(mine && !active ? [{ kind: "off" as const }] : []),
   ];
   const section: PlacementSection =

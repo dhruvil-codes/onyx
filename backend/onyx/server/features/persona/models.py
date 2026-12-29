@@ -234,6 +234,10 @@ class MinimalPersonaSnapshot(BaseModel):
     owner: MinimalUserSnapshot | None
     owner_group: PersonaOwnerGroupSnapshot | None
     user_permission: PersonaAccessLevel | None = None
+    # Whether the agent has a user or group share. Only the owner and editors
+    # see it, since who an agent is shared with is theirs to know; None for
+    # everyone else.
+    is_shared: bool | None = None
     # Per-action affordance map for the requesting user; empty on paths that don't
     # stamp it (fail-closed on the client). List endpoints stamp it so each card
     # doesn't refetch the full agent just to gate its icons.
@@ -290,6 +294,12 @@ class MinimalPersonaSnapshot(BaseModel):
             icon_name=persona.icon_name,
             is_public=persona.is_public,
             is_listed=persona.is_listed,
+            is_shared=(
+                bool(persona.user_shares or persona.group_shares)
+                if user_permission
+                in (PersonaAccessLevel.OWNER, PersonaAccessLevel.EDITOR)
+                else None
+            ),
             display_priority=persona.display_priority,
             installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,

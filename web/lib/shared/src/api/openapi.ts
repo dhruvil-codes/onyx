@@ -10104,7 +10104,8 @@ export interface paths {
          * List Minimal User Groups
          * @description ``manageable_for``: only the groups whose shares the user can change
          *     with that permission. A scoped manager gets the groups they manage, and a
-         *     user without the permission gets none.
+         *     user without the permission gets none. For agents, a global groups admin
+         *     sets any group's shares too (`_assert_group_share_within_scope`).
          */
         get: operations["list_minimal_user_groups"];
         put?: never;
@@ -21252,6 +21253,8 @@ export interface components {
             owner: components["schemas"]["MinimalUserSnapshot"] | null;
             owner_group: components["schemas"]["PersonaOwnerGroupSnapshot"] | null;
             user_permission?: components["schemas"]["PersonaAccessLevel"] | null;
+            /** Is Shared */
+            is_shared?: boolean | null;
             /** Permissions */
             permissions?: {
                 [key: string]: boolean;

@@ -90,6 +90,9 @@ export interface MinimalAgent {
   icon_name?: string;
   is_public: boolean;
   is_listed: boolean;
+  /** Whether a user or group share exists; null unless the user owns or
+   * edits the agent. */
+  is_shared?: boolean | null;
   display_priority: number | null;
   /** The organization setting of a public agent. */
   installation_policy: PluginInstallationPolicy;

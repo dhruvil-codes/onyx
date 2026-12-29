@@ -518,6 +518,20 @@ describe("agents", () => {
     expect(place({ owner: colleague }, false, undefined)).toBeNull();
   });
 
+  test("an own agent shared with users or groups notes that it is shared", () => {
+    const notes = (over: Partial<MinimalAgent>) =>
+      place(over, true, state("AVAILABLE", true))?.notes ?? [];
+    expect(notes({ is_public: false, is_shared: true })).toContainEqual({
+      kind: "shared",
+    });
+    expect(notes({ is_public: false, is_shared: false })).not.toContainEqual({
+      kind: "shared",
+    });
+    expect(notes({ is_public: false, is_shared: null })).not.toContainEqual({
+      kind: "shared",
+    });
+  });
+
   test("a guest sees each agent in its From section, with no action or note", () => {
     const guestPlace = (over: Partial<MinimalAgent>) =>
       placeItem({
