@@ -247,3 +247,21 @@ test("Knowledge off after a save that turned search on removes search", () => {
 
   expect(second.remove_tool_ids).toEqual([1]);
 });
+
+test("Knowledge on after a save that removed an unavailable search tool adds nothing stale", () => {
+  const off = { ...stored, enable_knowledge: false };
+  const first = agentPatch(off, stored, {}, true);
+  expect(first.remove_tool_ids).toEqual([1]);
+
+  // Edit mode stayed open, so the next save compares against this save.
+  const after = savedValues(off, stored, first, {});
+  expect(after.kept_tools.map((tool) => tool.id)).toEqual([9]);
+  const second = agentPatch(
+    { ...after, enable_knowledge: true },
+    after,
+    {},
+    true
+  );
+
+  expect(second.add_tool_ids ?? []).not.toContain(1);
+});

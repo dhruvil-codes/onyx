@@ -325,31 +325,36 @@ function integrationLinks(
   }));
 }
 
-/**
- * The fields that a save sends: only those that changed since the edit
- * started, on every tab, so a save never writes back a field that the editor
- * cannot read, such as a model hidden from the viewer. One request saves them
- * all, so they go live together.
- */
 /** The values after a successful `patch` from `initial`: the sent values,
- * with the search tool that the patch added or removed. */
+ * without the kept tools that the patch removed, and with the search tool
+ * that the patch added or removed. */
 export function savedValues(
   values: AgentFormValues,
   initial: AgentFormValues,
   patch: PersonaPatchRequest,
   tools: BuiltInTools
 ): AgentFormValues {
-  const search = tools.search?.id;
-  if (search === undefined) return values;
-  return {
+  const removed = new Set(patch.remove_tool_ids ?? []);
+  const saved = {
     ...values,
+    kept_tools: values.kept_tools.filter((tool) => !removed.has(tool.id)),
+  };
+  const search = tools.search?.id;
+  if (search === undefined) return saved;
+  return {
+    ...saved,
     has_search_tool:
       (patch.add_tool_ids?.includes(search) ?? false) ||
-      (initial.has_search_tool &&
-        !(patch.remove_tool_ids?.includes(search) ?? false)),
+      (initial.has_search_tool && !removed.has(search)),
   };
 }
 
+/**
+ * The fields that a save sends: only those that changed since the edit
+ * started, on every tab, so a save never writes back a field that the editor
+ * cannot read, such as a model hidden from the viewer. One request saves them
+ * all, so they go live together.
+ */
 export function agentPatch(
   values: AgentFormValues,
   initial: AgentFormValues,
