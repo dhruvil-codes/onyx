@@ -1319,10 +1319,13 @@ the command approval re-check
 `integrations/policy.py:current_chat_action_policies` and `recheck_approval`
 (Blocked, or an action that asks or is Auto now but did not ask before;
 the chat's current approval mode decides Auto),
-with no chat grant. The agent is the one that wrote the waiting response
-(`db/chat.py:get_responding_agent_id`; a subagent's conversation has the
-agent of its root response), so a handoff's approval checks the mentioned
-agent ([[core-chat-loop#turn-agent]]). It reads the agent links that construction reads
+with no chat grant. For a tool approval, the agent is the one that wrote the
+waiting response (`db/chat.py:get_responding_agent_id` with its
+`response_id`; a subagent's conversation has the agent of its root
+response), so a handoff's approval checks the mentioned agent
+([[core-chat-loop#turn-agent]]). A command approval passes no response, so
+it checks the agent of the chat's latest response, as the sandbox proxy does
+([TECH-DEBT](../TECH-DEBT.md#vm-requests-use-the-policies-of-the-chats-latest-agent)). It reads the agent links that construction reads
 (`integrations/policy.py:agent_link_settings_by_integration`), so an
 integration that the user has no access to, or that the user turned off on the
 default agent, is Blocked.
