@@ -290,9 +290,13 @@ function AgentPanel({
         marker: draft?.changed.has(tab) ? editCopy("unsaved") : undefined,
         keepMounted: !!draft,
         content: draft ? (
-          <Section gap={2} alignItems="stretch" height="auto">
-            {fields}
-          </Section>
+          // A running save sends the draft as it was, so nothing in it can
+          // change until the save ends. The tabs stay open for reading.
+          <div inert={draft.saving} data-testid="agent-edit-fields">
+            <Section gap={2} alignItems="stretch" height="auto">
+              {fields}
+            </Section>
+          </div>
         ) : (
           view
         ),
@@ -412,6 +416,7 @@ function AgentPanel({
         label: editCopy("save"),
         onClick: draft.save,
         pending: draft.saving || draft.uploading,
+        focusRef: draft.saveRef,
         tooltip: draft.uploading ? editCopy("uploading") : undefined,
       },
     };

@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useTranslations } from "next-intl";
 import { Formik, setNestedObjectValues, useFormikContext } from "formik";
 import { toast } from "@opal/layouts";
@@ -12,7 +18,6 @@ import {
   agentFormValues,
   agentPatch,
   changedTabs,
-  draftAfterSave,
   firstError,
   useAgentFormSchema,
   type AgentFormValues,
@@ -28,10 +33,13 @@ import {
 export interface AgentDraft {
   /** The tabs whose values differ from the stored agent. */
   changed: Set<AgentEditableTab>;
+  /** A save runs: the fields cannot change until it ends. */
   saving: boolean;
   /** Files still upload; Save waits for them. */
   uploading: boolean;
   save: () => void;
+  /** Goes around Save, which takes focus back after a failed save. */
+  saveRef: RefObject<HTMLSpanElement | null>;
   cancel: () => void;
 }
 
@@ -113,28 +121,16 @@ function AgentDraftState({
   const { vectorDbEnabled } = useSettings();
   const {
     values,
-    // The stored values: the values when edit mode opened, then those of the
-    // last save. A reload of the agent during edit mode does not change them.
+    // The values when edit mode opened. A reload of the agent during edit
+    // mode does not change them.
     initialValues: initial,
     dirty,
     validateForm,
     setTouched,
-    resetForm,
-    setValues,
   } = useFormikContext<AgentFormValues>();
   const { uploading } = useFileStatus(values.user_file_ids);
   const [saving, setSaving] = useState(false);
-  // The values that a finished save sent, and the agent's values after it.
-  const [saved, setSaved] = useState<{
-    sent: AgentFormValues;
-    after: AgentFormValues;
-  } | null>(null);
-  // The values that a running save sends. A value set back to its stored one
-  // meanwhile is not saved yet, so the form still has unsaved changes.
-  const [sending, setSending] = useState<AgentFormValues | null>(null);
-  const unsaved =
-    dirty ||
-    (sending !== null && JSON.stringify(values) !== JSON.stringify(sending));
+  const saveRef = useRef<HTMLSpanElement>(null);
   // A save that ends after its edit session closed, also after the user
   // opened edit mode again, must not close the new session.
   const [session] = useState(() => (sessionCount += 1));
@@ -145,8 +141,8 @@ function AgentDraftState({
     };
   }, [session]);
   useEffect(() => {
-    onDirtyChange(unsaved);
-  }, [unsaved, onDirtyChange]);
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
 
   async function save(): Promise<void> {
@@ -173,11 +169,12 @@ function AgentDraftState({
       close();
       return;
     }
+    // The fields cannot change while the save runs (`AgentDraft.saving`),
+    // so the save sends the whole draft, and the next edit session starts
+    // from the reloaded agent.
     setSaving(true);
-    setSending(values);
-    let stored: FullAgent;
     try {
-      stored = await patchAgent(agent.id, patch);
+      await patchAgent(agent.id, patch);
     } catch (error) {
       // Edit mode stays open with the draft, so the user can try again.
       toast.error(
@@ -186,37 +183,17 @@ function AgentDraftState({
         })
       );
       setSaving(false);
-      setSending(null);
+      saveRef.current?.querySelector("button")?.focus();
       return;
     }
     const reloaded = await onSaved().catch(() => false);
     toast.success(t("saved"));
     if (!reloaded) toast.warning(t("reloadFailed"));
     if (openSession !== session) return;
-    setSaving(false);
-    setSending(null);
-    // The values that this save sent; the effect below closes edit mode only
-    // when the user changed nothing while it ran.
-    // The next save compares against the agent as the server stored it,
-    // with what the server derives (such as delegation that an empty
-    // description turned off) and the tools that it kept.
-    setSaved({ sent: values, after: agentFormValues(stored, tools) });
-  }
-
-  useEffect(() => {
-    if (saved === null) return;
-    setSaved(null);
-    if (JSON.stringify(values) !== JSON.stringify(saved.sent)) {
-      // The user changed a field while the save ran: edit mode stays, and
-      // the saved values become what the next save compares against.
-      resetForm({ values: saved.after });
-      void setValues(draftAfterSave(saved.after, saved.sent, values), false);
-      return;
-    }
     // Edit mode closes, so its unsaved state goes with it.
     onDirtyChange(false);
     close();
-  }, [saved, values, onDirtyChange, close, resetForm, setValues]);
+  }
 
   return (
     <>
@@ -226,6 +203,7 @@ function AgentDraftState({
         saving,
         uploading,
         save: () => void save(),
+        saveRef,
         cancel: () => confirmLeave(close),
       })}
     </>
