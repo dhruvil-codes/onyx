@@ -86,22 +86,6 @@ export async function createAgent(
 }
 
 /**
- * Updates an existing agent. Returns the raw Response so the caller can
- * inspect the updated fields.
- */
-export async function updateAgent(
-  id: number,
-  params: AgentUpsertParameters
-): Promise<Response> {
-  return fetch(`/api/persona/${id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(buildAgentUpsertRequest(params)),
-    credentials: "include",
-  });
-}
-
-/**
  * Saves some fields of an agent; the others keep their stored values, also
  * those that the agent as the viewer reads it lacks, such as a model the
  * viewer cannot use. Throws on failure with the server's message.

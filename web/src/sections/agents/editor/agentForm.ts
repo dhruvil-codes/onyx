@@ -30,7 +30,7 @@ import {
 import { useAvailableTools } from "@/lib/tools/hooks";
 
 /** The number of conversation starter fields. */
-export const STARTER_MESSAGES_COUNT = 4;
+const STARTER_MESSAGES_COUNT = 4;
 
 type AvailableTool = ReturnType<typeof useAvailableTools>["tools"][number];
 

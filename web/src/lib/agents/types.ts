@@ -44,7 +44,7 @@ export type PersonaSharePermission = "EDITOR" | "VIEWER";
 
 export type PersonaAccessLevel = "OWNER" | "EDITOR" | "VIEWER";
 
-export type PersonaSharingStatus = "PRIVATE" | "SHARED" | "PUBLIC";
+type PersonaSharingStatus = "PRIVATE" | "SHARED" | "PUBLIC";
 
 export interface PersonaUserShare {
   user: MinimalUserSnapshot;
