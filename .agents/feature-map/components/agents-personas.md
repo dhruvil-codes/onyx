@@ -97,8 +97,9 @@ adds group shares, group ownership and per-agent usage stats.
   (`web/src/sections/customize/CustomizeAgentsPage.tsx` on `CustomizeCatalog`),
   placed by `lib/customize/placement.ts:placeItem` like the other tabs: a pin
   adds an agent, as Enable adds a skill. Your agents holds the pinned agents
-  and the user's own (an unpinned own one is Not active, reads Not pinned, and
-  has a "+" that pins it; a local example agent cannot be pinned); From your organization holds the other agents with an owner or an
+  and the user's own (an unpinned own one is under Not active, reads By you,
+  as the heading already says it is not pinned, and has a "+" that pins it; a
+  local example agent cannot be pinned); From your organization holds the other agents with an owner or an
   owner group; From Onyx those with neither. A featured agent has a badge and
   leads its section. An
   agent's page (`web/src/sections/customize/CustomizeAgentPage.tsx`, a
