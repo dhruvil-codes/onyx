@@ -177,7 +177,14 @@ export function useAgentOverviewFacts() {
 function TextFact({ text }: { text: string }) {
   const t = useTranslations("agents.page");
   return (
-    <Text as="p" font="main-ui-body" color={text ? "text-04" : "text-03"}>
+    <Text
+      as="p"
+      font="main-ui-body"
+      color={text ? "text-04" : "text-03"}
+      // Instructions and reminders keep the paragraphs and lists they were
+      // written with.
+      wordWrap="whitespace-pre-wrap"
+    >
       {text || t("none")}
     </Text>
   );

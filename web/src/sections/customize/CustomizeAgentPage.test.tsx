@@ -885,6 +885,22 @@ test("the Settings tab says when the agent's model did not load", async () => {
   expect(await screen.findByText(copy.settings.modelLoadFailed)).toBeVisible();
 });
 
+test("the Instructions tab keeps the instructions' line breaks", async () => {
+  mockSearch = "tab=instructions";
+  mockFetch({
+    "/api/persona/7": {
+      ...agent,
+      system_prompt: "First rule.\n\n- Second rule",
+    },
+    "/api/integrations": linear,
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const text = await screen.findByText(/First rule\./);
+  expect(text).toHaveClass("whitespace-pre-wrap");
+  expect(text.textContent).toBe("First rule.\n\n- Second rule");
+});
+
 test("the Settings tab names the agent's labels while the label list fails", async () => {
   mockSearch = "tab=settings";
   mockFetch({
