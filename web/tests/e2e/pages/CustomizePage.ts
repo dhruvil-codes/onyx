@@ -292,8 +292,7 @@ export class CustomizePage {
     await this.page.keyboard.press("Escape");
   }
 
-  /** The gear of an agent's page opens its editor. */
-  /** The gear: opens the editor of the tab on show. */
+  /** The gear of an agent's page: opens the editor of the tab on show. */
   async editAgent(): Promise<void> {
     await this.page
       .getByRole("button", { name: "Edit agent", exact: true })

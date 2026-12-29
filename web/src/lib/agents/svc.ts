@@ -105,9 +105,9 @@ export async function updateAgent(
 /**
  * Saves some fields of an agent; the others keep their stored values, also
  * those that the agent as the viewer reads it lacks, such as a model the
- * viewer cannot use. Throws on failure with the server's message.
+ * viewer cannot use. Resolves to the agent as the server stored it. Throws on
+ * failure with the server's message.
  */
-/** Saves the sent fields and gives the agent as the server stored it. */
 export async function patchAgent(
   agentId: number,
   fields: PersonaPatchRequest
@@ -403,9 +403,9 @@ export async function updateAgentDisplayPriorities(
 
 /**
  * Replaces the user's full ordered list of pinned agents. The order of the
- * array determines sidebar display order. Throws on failure.
+ * array determines sidebar display order. Resolves to the ids the server
+ * kept. Throws on failure.
  */
-/** Saves the pins and resolves to the ids the server kept. */
 export async function pinAgents(pinnedAgentIds: number[]): Promise<number[]> {
   const res = await fetch(`/api/user/pinned-assistants`, {
     method: "PATCH",

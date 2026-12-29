@@ -55,8 +55,7 @@ export class AdminAgentsPage {
     ).toBeVisible();
   }
 
-  /** The gear of an agent's admin page, which opens its editor. */
-  /** The gear: opens the editor of the tab on show. */
+  /** The gear of an agent's admin page: opens the editor of the tab on show. */
   get editAgentButton(): Locator {
     return this.page.getByRole("button", { name: "Edit agent", exact: true });
   }
