@@ -914,6 +914,36 @@ test("the Settings tab names the agent's labels while the label list fails", asy
   expect(await screen.findByText("Finance")).toBeVisible();
 });
 
+test("a value set back while a save runs still asks before leaving", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/agents/7?tab=instructions&edit=1"
+  );
+  const fetchMock = mockEditor({}, () => new Promise(() => undefined));
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const textarea = field<HTMLTextAreaElement>(
+    await shownTab(),
+    "textarea[name='instructions']"
+  );
+  await userEvent.type(textarea, " more");
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+  await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(1));
+  // Set back to the stored value: the running save sends " more".
+  await userEvent.clear(textarea);
+  await userEvent.type(textarea, "Old instructions");
+
+  const link = document.createElement("a");
+  link.href = "/app/customize/agents";
+  document.body.append(link);
+  await userEvent.click(link);
+
+  expect(await screen.findByRole("dialog")).toBeVisible();
+  link.remove();
+});
+
 test("a value set back while a save runs is saved by the next save", async () => {
   mockSearch = "tab=instructions&edit=1";
   window.history.replaceState(

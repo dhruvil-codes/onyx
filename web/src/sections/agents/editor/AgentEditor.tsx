@@ -124,6 +124,12 @@ function AgentDraftState({
   const { uploading } = useFileStatus(values.user_file_ids);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<AgentFormValues | null>(null);
+  // The values that a running save sends. A value set back to its stored one
+  // meanwhile is not saved yet, so the form still has unsaved changes.
+  const [sending, setSending] = useState<AgentFormValues | null>(null);
+  const unsaved =
+    dirty ||
+    (sending !== null && JSON.stringify(values) !== JSON.stringify(sending));
   // A save that ends after its edit session closed, also after the user
   // opened edit mode again, must not close the new session.
   const [session] = useState(() => (sessionCount += 1));
@@ -134,8 +140,8 @@ function AgentDraftState({
     };
   }, [session]);
   useEffect(() => {
-    onDirtyChange(dirty);
-  }, [dirty, onDirtyChange]);
+    onDirtyChange(unsaved);
+  }, [unsaved, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
 
   async function save(): Promise<void> {
@@ -163,6 +169,7 @@ function AgentDraftState({
       return;
     }
     setSaving(true);
+    setSending(values);
     try {
       await patchAgent(agent.id, patch);
     } catch (error) {
@@ -173,6 +180,7 @@ function AgentDraftState({
         })
       );
       setSaving(false);
+      setSending(null);
       return;
     }
     const reloaded = await onSaved().catch(() => false);
@@ -180,6 +188,7 @@ function AgentDraftState({
     if (!reloaded) toast.warning(t("reloadFailed"));
     if (openSession !== session) return;
     setSaving(false);
+    setSending(null);
     // The values that this save sent; the effect below closes edit mode only
     // when the user changed nothing while it ran.
     setSaved(values);
