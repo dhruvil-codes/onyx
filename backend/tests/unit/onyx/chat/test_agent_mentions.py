@@ -363,9 +363,9 @@ def test_a_named_answer_in_the_saved_text_keeps_no_citation_markers() -> None:
 def test_removing_citation_markers_keeps_code_and_indexes() -> None:
     text = (
         "The cap is 500 [1] and May [2, 3]. Use `items[1]` or values[0].\n"
-        "```python\nprint(items[1], [1, 2])\n```\nDone [4]."
+        "```python\nprint(items[1], [1, 2])\n```\nDone [4][5] and [[6]][7]."
     )
     assert remove_citation_markers(text) == (
         "The cap is 500  and May . Use `items[1]` or values[0].\n"
-        "```python\nprint(items[1], [1, 2])\n```\nDone ."
+        "```python\nprint(items[1], [1, 2])\n```\nDone  and ."
     )

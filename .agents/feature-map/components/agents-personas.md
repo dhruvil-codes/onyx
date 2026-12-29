@@ -426,11 +426,14 @@ Disable.
 - **Agents use the plugin install settings, and pins stay.** Customize treats
   agents, skills and plugins alike, so one rule and one set of labels serve
   all of them. Pins stay as the sidebar order; they are not the on state.
-- **An agent mention hands off one turn** ([[core-chat-loop]] `turn-agent`).
-  The session's `persona_id` answers messages without one. The web sends the
-  mention from its `@` chip ([[chat-frontend]] `agent-chip-is-composer-state`).
+- **`@` picks the agent of a new chat and names a subagent in an existing
+  one** ([[core-chat-loop]] `mentioned-agents`). A new chat is created with
+  the picked agent; in an existing chat, each agent that a message names
+  answers that message as a subagent, and the session's `persona_id` stays
+  the agent that answers. There is no mid-chat handoff.
 - **Delegation is opt-in**, and only Onyx turns outside projects delegate.
-  `@` handoff stays the main path.
+  An agent that the user names with `@` runs whatever its delegation
+  setting.
 
 ---
 

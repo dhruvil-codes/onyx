@@ -47,10 +47,10 @@ CITATION_MARKER_PATTERN = re.compile(
 )
 
 
-# A marker in prose: not right after a word or a closing bracket, as in
-# `values[0]` or `f(x)[1]`.
+# A run of markers in prose, such as `[1][2]`: not right after a word or a
+# closing bracket, as in `values[0]` or `f(x)[1]`.
 _PROSE_CITATION_MARKER = re.compile(
-    r"(?<![\w\])])(?:" + CITATION_MARKER_PATTERN.pattern + ")"
+    r"(?<![\w\])])(?:" + CITATION_MARKER_PATTERN.pattern + ")+"
 )
 # Fenced code blocks and inline code spans, which keep their brackets.
 _CODE = re.compile(

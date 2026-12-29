@@ -34,13 +34,10 @@ export default function AnswerAgentLabel({
   actions,
   showDefault = false,
 }: AnswerAgentLabelProps) {
-  const { enterprise } = useSettings();
+  const { appName } = useSettings();
   if (agent.id === DEFAULT_AGENT_ID && !showDefault) return null;
   // The Assistant answers as the product, as approval cards name it.
-  const name =
-    agent.id === DEFAULT_AGENT_ID
-      ? (enterprise?.application_name ?? "Onyx")
-      : agent.name;
+  const name = agent.id === DEFAULT_AGENT_ID ? appName : agent.name;
   return (
     <Section
       flexDirection="row"
