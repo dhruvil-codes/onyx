@@ -187,7 +187,9 @@ and per-agent usage stats.
 - **No unlisting.** Sharing and availability replaced `is_listed`
   (migration `6f859e35489c` made each unlisted agent private, deleted its
   shares and marked its files for a search permission sync). The persona responses keep `is_listed`, always true and
-  deprecated, for the released CLI and Terraform provider; nothing reads it.
+  deprecated, for the released CLI and Terraform provider. Only the CLI
+  reads it, to leave out an agent that an older server unlisted
+  (`cli/internal/api/client.go:ListAgents`; only an explicit `false`).
   `PATCH /admin/persona/{id}/listed` stays, deprecated, for Terraform
   provider 0.3.0 and 0.4.0, which write `is_public = true` and then call it
   for `is_listed = false`: `false` makes the agent private and deletes its
