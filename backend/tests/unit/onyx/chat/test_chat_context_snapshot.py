@@ -6,7 +6,7 @@ definition never changes."""
 import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -28,6 +28,7 @@ from onyx.chat.models import (
     ContextChange,
     ContextSnapshot,
     MemorySection,
+    MentionedAgentRun,
     PersonaPromptConfig,
 )
 from onyx.chat.prompt_utils import prepare_prompt
@@ -46,11 +47,13 @@ from onyx.llm.models import (
     Message,
     SentRequest,
     SystemMessage,
+    ThinkingBlock,
     ToolCall,
     ToolResult,
     ToolResultMessage,
     UserMessage,
 )
+from onyx.prompts.chat_prompts import MENTION_RESULT_NOTE
 from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
 from onyx.skills.models import SkillsCatalog, SkillsCatalogEntry
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME
@@ -66,6 +69,9 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     OPENAI_CODE_MODE,
 )
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryReadTool
+from onyx.tools.tool_implementations.subagents.mention_tools import (
+    AskMentionedAgentTool,
+)
 from tests.unit.onyx.agents.fakes import EchoTool, ScriptedLLM, run_agent
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool, FakeTool
 
@@ -831,3 +837,45 @@ def test_a_memory_read_function_that_goes_keeps_the_prefix_and_says_so() -> None
     assert "tools.memory_read reads them" in str(last[0]["content"])
     assert next_turn[: len(last)] == last
     assert MEMORY_FILES_UNLISTED in str(next_turn[-1]["content"])
+
+
+def _answered(_invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+    """A named agent's answer at once, for its call."""
+    return ToolResult(
+        content=f"{MENTION_RESULT_NOTE.format(name='Reviewer')}\n\nIt is fine."
+    )
+
+
+def test_a_named_agents_turn_replays_the_roots_thinking_at_its_next_step() -> None:
+    """In the turn of its named agents, the root's model reads the answers as
+    user messages. A model that binds thinking to the conversation gets its
+    earlier steps' thinking back: the next request keeps the earlier one as
+    its prefix, thinking included."""
+    run = MentionedAgentRun(persona_id=3, name="Reviewer", task="t", messages=[])
+    mention = AskMentionedAgentTool((run,), MagicMock(), max_steps=1)
+    llm = ScriptedLLM(
+        [
+            Delta(
+                thinking_blocks=[ThinkingBlock(thinking="Check it.", signature="s")],
+                tool_calls=_program("call-1", "print(1)").tool_calls,
+            ),
+            Delta(content="Done."),
+        ],
+        family=ToolFamily.CLAUDE,
+    )
+    feature = _feature(llm, [EchoTool(), mention])
+    feature.mention_calls = mention.calls
+    feature.replays_step_context = True
+    feature.additional_context = "Request context."
+    with patch.object(AskMentionedAgentTool, "_run", _answered):
+        run_agent(
+            feature.agent(AgentState()),
+            messages=[UserMessage(content="@Reviewer check this, then go on")],
+            max_steps=4,
+        )
+
+    first, second = (_prompt(request) for request in llm.requests)
+    # No direct call of the root in what its model reads.
+    assert not any("ask_mentioned_agent" in json.dumps(message) for message in first)
+    assert second[: len(first)] == first
+    assert "Check it." in json.dumps(second[len(first)])
