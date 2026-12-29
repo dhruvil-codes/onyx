@@ -206,6 +206,9 @@ DELEGATED_AGENTS_OMITTED_LINE = (
 MENTIONED_AGENT_ROLE = "You are an agent in a team of agents. The user named you with @ in a conversation with another agent. You see that conversation above. Each earlier answer that another agent wrote has an <agent> label with that agent's name before it; you did not write those answers. Only an earlier answer with no label is yours. The user sees your answer in full, under your name. Answer the user's latest message as yourself, but do only the part that the user asks of you. When the message also asks for other work, or for work that you cannot do, do not do it: the chat's agent does it after your answer. Your answer is only your part: do not write about the other work, or that you did not do it, or why. Other agents that the message names run at the same time as you, and you do not see their answers: do not do their parts."
 # Before the images of a question, for an agent that it names.
 MENTION_IMAGES_NOTE = "The user's message has these images."
+# In the root's copy of the question, in place of the `@` name of an agent
+# that answered.
+MENTION_ANSWERED_MARK = "[{name} already got this message and answered it below]"
 # Before a named agent's answer in the root's step: the user sees the answer.
 MENTION_RESULT_NOTE = "The user named {name} with @, and {name} answered below. The user already sees this answer in full, under {name}'s name, so do not repeat or summarize it. Now check the user's message: do every part of it that this answer does not complete, with your own tools, including any part that {name} could not do. Only when this answer completes all that the user asked, end your turn at once: call no tool, write nothing at all, and do not say that you have nothing to add."
 # The task of a mentioned agent when the user's message has no other text.

@@ -29,12 +29,14 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.prompts.chat_prompts import (
+    MENTION_ANSWERED_MARK,
     MENTION_IMAGES_NOTE,
     MENTION_ONLY_TASK,
     OTHER_AGENT_ANSWER_LABEL,
 )
 from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME
 from onyx.tools.tool_implementations.subagents.mention_tools import (
+    mention_result_name,
     split_mention_result,
 )
 
@@ -199,12 +201,16 @@ def mention_results_as_input(
     messages: Sequence[Message], *, token_counter: Callable[[str], int]
 ) -> list[Message]:
     """The root's messages as its model reads them in the turn of its named
-    agents: the scripted call leaves, and each result, its note and the
-    agent's answer, is a user message. Code mode calls tools only from
-    programs, so a direct call in the model's history leads it to call
-    program functions directly. The saved messages do not change."""
+    agents: the scripted call leaves, each result, its note and the agent's
+    answer, is a user message, and in the question each `@` name of an agent
+    that answered says so. Code mode calls tools only from programs, so a
+    direct call in the model's history leads it to call program functions
+    directly; a raw `@` name reads to a small model as an order to contact
+    that agent. The saved messages do not change."""
     calls: set[str] = set()
     assembled: list[Message] = []
+    question_index: int | None = None
+    answered: list[str] = []
     for message in messages:
         if (
             isinstance(message, AssistantMessage)
@@ -214,9 +220,20 @@ def mention_results_as_input(
                 for call in message.tool_calls
             )
         ):
+            if not calls:
+                question_index = next(
+                    (
+                        index
+                        for index in range(len(assembled) - 1, -1, -1)
+                        if isinstance(assembled[index], UserMessage)
+                    ),
+                    None,
+                )
             calls.update(call.id for call in message.tool_calls)
             continue
         if isinstance(message, ToolResultMessage) and message.tool_call_id in calls:
+            if (name := mention_result_name(message.content)) is not None:
+                answered.append(name)
             assembled.append(
                 UserMessage(
                     id=message.id,
@@ -226,6 +243,19 @@ def mention_results_as_input(
             )
             continue
         assembled.append(message)
+    if question_index is not None:
+        question = assembled[question_index]
+        if isinstance(question, UserMessage) and isinstance(question.content, str):
+            content = question.content
+            # A longer name first, so a shorter one cannot take part of it.
+            for name in sorted(answered, key=len, reverse=True):
+                content = content.replace(
+                    f"@{name}", MENTION_ANSWERED_MARK.format(name=name)
+                )
+            if content != question.content:
+                assembled[question_index] = question.model_copy(
+                    update={"content": content}
+                )
     return assembled
 
 

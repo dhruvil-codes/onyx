@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from onyx.agents.models import (
+    AgentInfo,
     ExecutionStatus,
     RunFailure,
     RunFailureKind,
@@ -42,6 +43,7 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.prompts.chat_prompts import (
+    MENTION_ANSWERED_MARK,
     MENTION_IMAGES_NOTE,
     MENTION_ONLY_TASK,
     MENTION_RESULT_NOTE,
@@ -54,6 +56,7 @@ from onyx.tools.tool_implementations.subagents.mention_tools import (
     mention_calls,
     split_mention_result,
 )
+from onyx.tools.tool_implementations.subagents.subagent_tools import named_agent_of_run
 
 CHAT_AGENT = 1
 
@@ -369,3 +372,56 @@ def test_removing_citation_markers_keeps_code_and_indexes() -> None:
         "The cap is 500  and May . Use `items[1]` or values[0].\n"
         "```python\nprint(items[1], [1, 2])\n```\nDone  and ."
     )
+
+
+def test_in_its_turn_the_roots_question_says_that_the_named_agents_answered() -> None:
+    """A small model reads a raw `@` name as an order to contact that agent:
+    the root's copy of the question says that the agent already answered."""
+    note = MENTION_RESULT_NOTE.format(name="Admin Private Notes")
+    call = ToolCall(
+        id="onyx_mention_0", name=ASK_MENTIONED_AGENT_TOOL_NAME, arguments={}
+    )
+    messages = [
+        UserMessage(id="q", content="@Admin Private Notes say hi in three words."),
+        AssistantMessage(content=[call]),
+        ToolResultMessage(
+            id="r",
+            tool_call_id="onyx_mention_0",
+            tool_name=ASK_MENTIONED_AGENT_TOOL_NAME,
+            content=f"{note}\n\nHi there, friend.",
+        ),
+    ]
+
+    assembled = mention_results_as_input(messages, token_counter=len)
+
+    assert assembled[0].content == (
+        f"{MENTION_ANSWERED_MARK.format(name='Admin Private Notes')} "
+        "say hi in three words."
+    )
+    # The saved question does not change.
+    assert messages[0].content == "@Admin Private Notes say hi in three words."
+
+
+def test_send_message_finds_a_named_agent_of_this_message_by_its_name() -> None:
+    """A small model sends a message to the agent that the user named; the
+    agent already answered, so send_message says so instead of failing."""
+
+    def info(path: str, description: str) -> AgentInfo:
+        return AgentInfo(
+            id=path,
+            path=path,
+            parent_id=None,
+            description=description,
+            restoration_config=None,
+        )
+
+    agents = [
+        info("/root/agent-7-run-1", "Admin Private Notes"),
+        info("/root/agent-7-run-0", "Admin Private Notes"),
+        info("/root/greeter", "Greets people"),
+    ]
+    found = named_agent_of_run(agents, "@Admin Private Notes", "run-1")
+    assert found is not None and found.path == "/root/agent-7-run-1"
+    # Another turn's named agent and an agent that Onyx started are not.
+    assert named_agent_of_run(agents, "Greets people", "run-1") is None
+    assert named_agent_of_run(agents, "Admin Private Notes", "run-2") is None

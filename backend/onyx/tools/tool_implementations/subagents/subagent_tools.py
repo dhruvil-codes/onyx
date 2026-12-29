@@ -43,6 +43,37 @@ from onyx.tools.tool_implementations.subagents.shapes import (
 MAX_AGENT_NAME_BYTES = 256
 
 
+NAMED_AGENT_ANSWERED = (
+    "{name} already received the user's message and answered it; its answer is "
+    "above. Do not message it. Do only the parts of the message that its answer "
+    "does not complete, or end your turn with no text."
+)
+
+
+def named_agent_of_run(
+    agents: list[AgentInfo], target: str, run_id: str
+) -> AgentInfo | None:
+    """The agent that the user named with `@` in the message of run `run_id`
+    and that `target` means: its path, its ID or its agent's name. A named
+    agent runs at `agent-<agent id>-<run id>` (`AskMentionedAgentTool`)."""
+    wanted = target.strip().lstrip("@").casefold()
+    return next(
+        (
+            agent
+            for agent in agents
+            if agent.path.rsplit("/", 1)[-1].startswith("agent-")
+            and agent.path.endswith(f"-{run_id}")
+            and wanted
+            in (
+                agent.path.casefold(),
+                agent.id.casefold(),
+                agent.description.casefold(),
+            )
+        ),
+        None,
+    )
+
+
 def _find_agent(agents: list[AgentInfo], caller_id: str, target: str) -> AgentInfo:
     """The agent at `target`: a path, `..` for the caller's parent, or an agent ID.
 
@@ -256,8 +287,20 @@ class SendMessageTool(SubagentTool):
             self.shape.send_arguments, invocation.arguments
         ).request()
         control = invocation.agents
+        agents = control.discover_agents()
+        # An agent that the user named in this message already answered it; a
+        # weak model reads the `@` name as an order to contact that agent.
+        named = (
+            named_agent_of_run(agents, request.target, invocation.run_id)
+            if invocation.run_id is not None
+            else None
+        )
+        if named is not None:
+            return ToolResult(
+                content=NAMED_AGENT_ANSWERED.format(name=named.description)
+            )
         receipt = control.send_message(
-            _find_agent(control.discover_agents(), control.agent_id, request.target).id,
+            _find_agent(agents, control.agent_id, request.target).id,
             message=request.message,
             delivery=request.delivery,
             max_steps=self.max_steps,

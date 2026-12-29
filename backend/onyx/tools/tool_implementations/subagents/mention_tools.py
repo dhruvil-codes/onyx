@@ -58,12 +58,23 @@ def mention_answer(child: RunState) -> str:
 
 # The note before an answer, with any agent name: an agent renamed since its
 # answer keeps the note of its old name.
+_NOTE_PARTS = MENTION_RESULT_NOTE.split("{name}")
 _NOTE_PREFIX = re.compile(
     "^"
-    + ".+?".join(re.escape(part) for part in MENTION_RESULT_NOTE.split("{name}"))
+    + re.escape(_NOTE_PARTS[0])
+    + "(?P<name>.+?)"
+    + "".join(re.escape(part) + "(?P=name)" for part in _NOTE_PARTS[1:-1])
+    + re.escape(_NOTE_PARTS[-1])
     + "\n\n",
     re.DOTALL,
 )
+
+
+def mention_result_name(content: str) -> str | None:
+    """The name of the agent whose answer the result holds, or None for a
+    result without the note, such as an agent's failure."""
+    match = _NOTE_PREFIX.match(content)
+    return match.group("name") if match else None
 
 
 def split_mention_result(content: str) -> str:
