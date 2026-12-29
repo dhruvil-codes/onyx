@@ -7,7 +7,8 @@ search permission sync, so former recipients stop finding them in search.
 Each of them is then marked listed, so a downgrade and a second upgrade
 change nothing. The ORM no longer maps the column. It stays, with a server
 default, for the old pods of a rolling deploy; alembic/pending/0c7e2f5b9a14
-drops it.
+makes an agent that such a pod unlisted after this revision private in the
+same way, then drops it.
 
 Downgrade does not restore the deleted shares or the old is_public values.
 
@@ -32,6 +33,9 @@ _UNLISTED = "SELECT id FROM persona WHERE is_listed IS FALSE"
 
 
 def upgrade() -> None:
+    # The sharing save locks the agent before its files; lock the agents
+    # first too, so the two cannot deadlock during a rolling deploy.
+    op.execute(sa.text(f"{_UNLISTED} ORDER BY id FOR UPDATE"))
     op.execute(
         sa.text(
             "UPDATE user_file SET needs_persona_sync = true WHERE id IN "

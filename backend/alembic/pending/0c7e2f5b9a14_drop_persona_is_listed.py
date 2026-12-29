@@ -1,8 +1,11 @@
 """Drop persona.is_listed.
 
 Sharing replaced agent unlisting in 6f859e35489c, which made each unlisted
-agent private. The ORM no longer maps the column, so nothing reads or writes
-it. Downgrade restores it with every agent listed.
+agent private and marked it listed. An old pod of that rolling deploy could
+still unlist an agent after it ran, so an agent that is unlisted now becomes
+private in the same way: it loses its user and group shares, and its files
+are marked for a search permission sync. Then the column goes. Downgrade
+restores it with every agent listed.
 """
 
 from alembic import op
@@ -14,7 +17,24 @@ revision = "0c7e2f5b9a14"
 down_revision = None
 
 
+_UNLISTED = "SELECT id FROM persona WHERE is_listed IS FALSE"
+
+
 def upgrade() -> None:
+    # The sharing save locks the agent before its files; lock the agents
+    # first too, so the two cannot deadlock.
+    op.execute(sa.text(f"{_UNLISTED} ORDER BY id FOR UPDATE"))
+    op.execute(
+        sa.text(
+            "UPDATE user_file SET needs_persona_sync = true WHERE id IN "
+            f"(SELECT user_file_id FROM persona__user_file WHERE persona_id IN ({_UNLISTED}))"
+        )
+    )
+    op.execute(sa.text(f"DELETE FROM persona__user WHERE persona_id IN ({_UNLISTED})"))
+    op.execute(
+        sa.text(f"DELETE FROM persona__user_group WHERE persona_id IN ({_UNLISTED})")
+    )
+    op.execute(sa.text("UPDATE persona SET is_public = false WHERE is_listed IS FALSE"))
     with_bounded_lock_wait(
         op.get_bind(),
         lambda: op.drop_column("persona", "is_listed"),
