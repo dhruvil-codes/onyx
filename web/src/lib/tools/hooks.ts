@@ -933,20 +933,28 @@ export function useToolConfiguration(
 
   useEffect(() => {
     if (
-      key === null ||
-      chatSessionId === null ||
+      existingChatId === null ||
       activeAgent === undefined ||
       integrationIds === null
     ) {
       return;
     }
-    const handedOff = handedOffConfigurations.get(key);
-    if (handedOff === undefined) return;
-    handedOffConfigurations.delete(key);
+    const ownKey = chatKey(existingChatId);
+    const handedOff = handedOffConfigurations.get(ownKey);
+    // Tool choices name the chat agent's tools, so they wait for it. The
+    // neutral options of a chat that a chip send created hold none, so they
+    // apply under the chip too: the chat's options are then known.
+    if (
+      handedOff === undefined ||
+      (chipAgentId !== null && !isNeutralConfiguration(handedOff))
+    ) {
+      return;
+    }
+    handedOffConfigurations.delete(ownKey);
     const store = useChatSessionStore.getState();
-    store.updateSessionData(chatSessionId, {
+    store.updateSessionData(existingChatId, {
       toolOptionsEdits: {
-        ...store.sessions.get(chatSessionId)?.toolOptionsEdits,
+        ...store.sessions.get(existingChatId)?.toolOptionsEdits,
         ...toolFields(handedOff, activeAgent, integrationIds),
         ...filterFields(handedOff.filters),
         ...(handedOff.approvalMode !== "default" && {
@@ -954,7 +962,7 @@ export function useToolConfiguration(
         }),
       },
     });
-  }, [key, chatSessionId, activeAgent, integrationIds]);
+  }, [existingChatId, chipAgentId, activeAgent, integrationIds]);
 
   useEffect(() => {
     if (existingChatId === null) return;
@@ -1226,7 +1234,10 @@ export function useToolConfiguration(
       ready,
       // The allow-list names the agent's integrations, so a send also waits
       // for them: without them it would leave each integration out.
+      // The approval mode is the chat's under a chip too, so an existing
+      // chat's options must have loaded.
       optionsLoaded:
+        (existingChatId === null || chatOptions !== undefined) &&
         (!isChat || chatConfiguration !== null) &&
         (activeAgent === undefined || integrationIds !== null),
       filters: configuration.filters,

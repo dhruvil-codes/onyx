@@ -1149,7 +1149,52 @@ describe("useToolConfiguration: the approval mode is the chat's", () => {
     await waitFor(() => expect(patchesOf(fetchSpy)).toHaveLength(1));
     const [url, init] = patchesOf(fetchSpy)[0]!;
     expect(url).toBe("/api/chat/chat-session/created/tool-options");
-    expect(JSON.parse(String(init.body))).toEqual({ approval_mode: "auto" });
+    // The chat's own agent starts neutral; the mode is the chat's.
+    expect(JSON.parse(String(init.body))).toEqual({
+      allowed: null,
+      preferred: null,
+      internal_search_filters: NO_FILTERS,
+      approval_mode: "auto",
+    });
+  });
+
+  test("a send waits for the chat's options under a chip too", () => {
+    openSavedChats({});
+    mockSessionAgent = OWN_AGENT;
+    const { result, rerender } = renderHook(() => useToolConfiguration());
+    expect(result.current.optionsLoaded).toBe(false);
+
+    act(() =>
+      useChatSessionStore.getState().createSession("abc", {
+        incognito: false,
+        toolOptions: savedWith("default"),
+      })
+    );
+    rerender();
+    expect(result.current.optionsLoaded).toBe(true);
+    expect(result.current.approvalMode).toBe("default");
+  });
+
+  test("a chat that a chip send created takes sends while the chip stays", async () => {
+    openSavedChats({});
+    mockChatId = null;
+    mockSessionAgent = OWN_AGENT;
+    const { result, rerender } = renderHook(() => useToolConfiguration());
+    act(() => result.current.handOffTo("created"));
+    act(() =>
+      useChatSessionStore
+        .getState()
+        .createSession("created", { incognito: false, isLoaded: true })
+    );
+    mockChatId = "created";
+    rerender();
+
+    expect(result.current.optionsLoaded).toBe(true);
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("created")?.toolOptionsEdits
+      ).toBeUndefined()
+    );
   });
 });
 
