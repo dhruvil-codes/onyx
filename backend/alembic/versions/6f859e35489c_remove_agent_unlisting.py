@@ -34,25 +34,32 @@ _UNLISTED = "SELECT id FROM persona WHERE is_listed IS FALSE"
 
 def upgrade() -> None:
     bind = op.get_bind()
+
     # The agents that are unlisted now, read once and locked: an old pod can
     # still unlist another agent while this runs, and that agent stays
     # unlisted for alembic/pending/0c7e2f5b9a14. The sharing save locks the
     # agent before its files, so locking the agents first cannot deadlock
-    # with it.
-    ids = list(bind.execute(sa.text(f"{_UNLISTED} ORDER BY id FOR UPDATE")).scalars())
-    if ids:
-        for statement in (
-            "UPDATE user_file SET needs_persona_sync = true WHERE id IN "
-            "(SELECT user_file_id FROM persona__user_file "
-            "WHERE persona_id = ANY(:ids))",
-            "DELETE FROM persona__user WHERE persona_id = ANY(:ids)",
-            "DELETE FROM persona__user_group WHERE persona_id = ANY(:ids)",
-            "UPDATE persona SET is_public = false WHERE id = ANY(:ids)",
-            # Marked listed, so a later downgrade and upgrade finds them no
-            # more and keeps shares added since.
-            "UPDATE persona SET is_listed = true WHERE id = ANY(:ids)",
-        ):
-            bind.execute(sa.text(statement), {"ids": ids})
+    # with it, and the bounded lock wait retries the whole conversion, so a
+    # long sharing save cannot hang the deploy.
+    def convert() -> None:
+        ids = list(
+            bind.execute(sa.text(f"{_UNLISTED} ORDER BY id FOR UPDATE")).scalars()
+        )
+        if ids:
+            for statement in (
+                "UPDATE user_file SET needs_persona_sync = true WHERE id IN "
+                "(SELECT user_file_id FROM persona__user_file "
+                "WHERE persona_id = ANY(:ids))",
+                "DELETE FROM persona__user WHERE persona_id = ANY(:ids)",
+                "DELETE FROM persona__user_group WHERE persona_id = ANY(:ids)",
+                "UPDATE persona SET is_public = false WHERE id = ANY(:ids)",
+                # Marked listed, so a later downgrade and upgrade finds them no
+                # more and keeps shares added since.
+                "UPDATE persona SET is_listed = true WHERE id = ANY(:ids)",
+            ):
+                bind.execute(sa.text(statement), {"ids": ids})
+
+    with_bounded_lock_wait(bind, convert, "Converting unlisted agents")
     with_bounded_lock_wait(
         op.get_bind(),
         lambda: op.alter_column("persona", "is_listed", server_default=sa.true()),
