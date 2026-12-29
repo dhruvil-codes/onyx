@@ -110,11 +110,12 @@ export default function WelcomeMessage({
             title={agent.name}
           />
         </Section>
+        {/* The default size is one title line tall, so the control sits
+            centered on the name's last line. */}
         {onStop && (
           <Button
             icon={SvgX}
             prominence="tertiary"
-            size="sm"
             tooltip={tAgentMenu("stop", { agent: agent.name })}
             aria-label={tAgentMenu("stop", { agent: agent.name })}
             onClick={onStop}
