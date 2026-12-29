@@ -87,17 +87,18 @@ export function useAgentOverviewFacts() {
     source: string,
     unusable: string[]
   ): DetailFact[] {
-    const shared = agent.users.length > 0 || agent.groups.length > 0;
     const starters = agent.starter_messages ?? [];
     const result: DetailFact[] = [
       { label: sourceCopy("label"), value: source },
       {
         label: skills("adminTable.columns.audience"),
-        value: agent.is_public
-          ? policyCopy.label(agent.installation_policy)
-          : shared
-            ? skills("adminTable.shared")
-            : skills("adminTable.private"),
+        // The sharing status also counts an owner group.
+        value:
+          agent.sharing_status === "PUBLIC"
+            ? policyCopy.label(agent.installation_policy)
+            : agent.sharing_status === "SHARED"
+              ? skills("adminTable.shared")
+              : skills("adminTable.private"),
       },
     ];
     if (agent.group_shares.length > 0)
