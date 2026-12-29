@@ -63,6 +63,40 @@ describe("filterMentionEntries", () => {
   it("keeps every skill for an empty query", () => {
     expect(matches("")).toHaveLength(entries.skills.length);
   });
+
+  it("matches a name of several words from the start of any word", () => {
+    const named: PickerSections = {
+      skills: [],
+      integrations: [
+        {
+          kind: "integration",
+          integration: makeMemberIntegration({
+            id: 1,
+            name: "Google Calendar",
+          }),
+        },
+      ],
+      agents: [
+        { kind: "agent", agent: { id: 7, name: "Data Analyst" } },
+      ] as PickerSections["agents"],
+    };
+    const found = (query: string) => {
+      const sections = filterMentionEntries(named, query);
+      return [
+        ...sections.integrations.map(({ integration }) => integration.name),
+        ...(sections.agents ?? []).map(({ agent }) => agent.name),
+      ];
+    };
+
+    expect(found("Data An")).toEqual(["Data Analyst"]);
+    expect(found("data   analyst")).toEqual(["Data Analyst"]);
+    expect(found("analyst")).toEqual(["Data Analyst"]);
+    expect(found("google cal")).toEqual(["Google Calendar"]);
+    // After the whole name and a space, the user writes the message.
+    expect(found("Data Analyst ")).toEqual([]);
+    expect(found("ata")).toEqual([]);
+    expect(found("data x")).toEqual([]);
+  });
 });
 
 describe("placeMentions", () => {

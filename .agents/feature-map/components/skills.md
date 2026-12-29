@@ -490,7 +490,11 @@
   window focus does not fetch the list. A message mentions at most 20 skills: at that
   limit, the picker offers only the skills already picked, and each request
   sends only the first 20 (`lib/chat/mentions.ts:requestMentions`). The query
-  is the whole word, from the `/` through the caret to the next whitespace.
+  runs from the `/` (or `@`) through the caret to the next whitespace; before
+  the caret it can hold spaces, so `/google cal` and `@Data An` match names of
+  several words, and the picker stays open across a space only while
+  something matches. A trigger followed by a space, or a new line in the
+  query, opens nothing.
   Typing or deleting opens the picker or changes its query. Skills or
   integrations that load after the user typed a `/` word match that word too,
   while the input keeps the focus and the caret and the picker was not
@@ -753,8 +757,9 @@ the composer writes only `/name`. A mention is identified by
 `lib/chat/mentions.ts:mentionKey`: a skill by name, an integration or agent by
 id; an integration's `/name` is its display name and can hold spaces. The `/` menu
 (`lib/skills/picker.ts:PickerSections`) lists the skills, then the agent's
-connected integrations (`useAgentChatIntegrations`), each matched by a word
-of its name. A click on a row of the input bar's Integrations menu
+connected integrations (`useAgentChatIntegrations`), each matched when its
+name, read from the start of any word, starts with the query (case and
+repeated spaces ignored). A click on a row of the input bar's Integrations menu
 (`lib/integrations/hooks.tsx:useChatIntegrationsView`) appends the same mention. The picker opens at
 a word start (`lib/skills/picker.ts:detectPickerTrigger`), but a tile can sit
 against any text. An edit sends the recorded mentions that its text still

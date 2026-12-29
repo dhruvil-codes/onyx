@@ -23,11 +23,12 @@ const PLACEABLE_TRIGGERS: readonly string[] = [MENTION_TRIGGER, "@"];
 const WORD_OPENERS = `([{"'“‘`;
 
 /** The `/` menu's match, ignoring case: the skills whose name, read from the
- * start of any `:` segment, starts with the query, and the integrations with
- * a word of the name that does. A plugin command's last segment also matches
- * without its `command-` prefix. `/deep`, `/run` and `/onyx:deep` all find
- * `onyx:deep-research:run`, `/rev` finds `kit:command-review`, and `/cal`
- * finds Google Calendar. */
+ * start of any `:` segment, starts with the query, and the integrations and
+ * agents whose name, read from the start of any word, does. A plugin
+ * command's last segment also matches without its `command-` prefix.
+ * `/deep`, `/run` and `/onyx:deep` all find `onyx:deep-research:run`, `/rev`
+ * finds `kit:command-review`, and `/cal` and `/google cal` find Google
+ * Calendar. */
 export function filterMentionEntries(
   entries: PickerSections,
   query: string
@@ -43,18 +44,23 @@ export function filterMentionEntries(
       );
     }),
     integrations: entries.integrations.filter(({ integration }) =>
-      integration.name
-        .toLowerCase()
-        .split(/\s+/)
-        .some((word) => word.startsWith(prefix))
+      matchesFromAnyWord(integration.name, query)
     ),
     agents: entries.agents?.filter(({ agent }) =>
-      agent.name
-        .toLowerCase()
-        .split(/\s+/)
-        .some((word) => word.startsWith(prefix))
+      matchesFromAnyWord(agent.name, query)
     ),
   };
+}
+
+/** Whether `name`, read from the start of any of its words, starts with
+ * `query`, ignoring case and repeated spaces: `data an` finds Data Analyst,
+ * and `an` finds it too. */
+function matchesFromAnyWord(name: string, query: string): boolean {
+  const words = name.toLowerCase().split(/\s+/).filter(Boolean);
+  const wanted = query.toLowerCase().replace(/\s+/g, " ").trimStart();
+  return words.some((_, index) =>
+    words.slice(index).join(" ").startsWith(wanted)
+  );
 }
 
 /** What a mention names: a skill by its name, an integration by its id. */

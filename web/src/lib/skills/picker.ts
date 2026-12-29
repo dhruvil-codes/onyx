@@ -38,15 +38,17 @@ export interface PickerSections {
 
 export interface PickerTrigger {
   triggerIndex: number;
-  /** The whole word after the trigger, through the caret to the next
-   * whitespace. */
+  /** The text after the trigger, through the caret to the next whitespace.
+   * Before the caret it can hold spaces, for a name of several words; the
+   * session stays open across them only while the search matches. */
   query: string;
   /** The trigger and query split at the caret: the text a pick replaces. */
   token: CaretText;
 }
 
-// The trigger must start the caret's word, before the caret. The query runs
-// from the trigger to the next whitespace, so the caret can sit inside it.
+// The trigger must start a word before the caret, on the caret's line, and a
+// word must follow it at once. The query runs from the trigger to the next
+// whitespace after the caret, so the caret can sit inside it.
 export function detectPickerTrigger(
   text: CaretText,
   trigger: string
@@ -59,7 +61,8 @@ export function detectPickerTrigger(
     return null;
 
   const before = text.before.slice(triggerIndex);
-  if (/\s/.test(before)) return null;
+  if (/\n/.test(before) || /^\s/.test(before.slice(trigger.length)))
+    return null;
   const after = text.after.slice(0, text.after.search(/\s|$/));
 
   return {

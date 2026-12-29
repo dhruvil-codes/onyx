@@ -174,6 +174,7 @@ jest.mock("@/lib/integrations/hooks", () => ({
   }),
 }));
 let mockChipAgent: MinimalAgent | undefined;
+let mockAgents: MinimalAgent[] = [];
 jest.mock("@/lib/agents/hooks", () => ({
   useActiveAgent: () => undefined,
   useSessionAgent: () => undefined,
@@ -181,7 +182,7 @@ jest.mock("@/lib/agents/hooks", () => ({
     key: mockChatId ?? "new:null",
     agent: mockChipAgent,
   }),
-  useAgents: () => ({ agents: [] }),
+  useAgents: () => ({ agents: mockAgents }),
   setAgentChip: jest.fn(),
 }));
 const mockProjectsContext: {
@@ -306,6 +307,7 @@ beforeEach(() => {
   mockProjectsContext.setCurrentMessageFiles.mockClear();
   mockChatId = null;
   mockChipAgent = undefined;
+  mockAgents = [];
   mockSettings = { appName: "Onyx" };
   mockHandoff = NO_HANDOFF;
 });
@@ -366,6 +368,32 @@ test.each([
     }
   }
 );
+
+test("@ with a name of several words picks that agent", async () => {
+  mockAgents = [
+    { ...agent, id: 7, name: "Data Analyst" },
+    { ...agent, id: 8, name: "Data Engineer" },
+  ];
+  // jsdom has no layout, so ranges cannot measure the caret.
+  const rangeRect = Range.prototype.getBoundingClientRect;
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  try {
+    const user = setupUser();
+    render(<Composer />);
+    await user.click(screen.getByRole("textbox"));
+    jest.mocked(setAgentChip).mockClear();
+
+    await user.keyboard("@data  an");
+    expect(await screen.findByText("Data Analyst")).toBeVisible();
+    expect(screen.queryByText("Data Engineer")).not.toBeInTheDocument();
+    await user.keyboard("{Enter}");
+
+    expect(setAgentChip).toHaveBeenCalledWith("new:null", 7);
+    expect(screen.getByRole("textbox")).toHaveTextContent("");
+  } finally {
+    Range.prototype.getBoundingClientRect = rangeRect;
+  }
+});
 
 function projectFile(id: string): ProjectFile {
   return {
