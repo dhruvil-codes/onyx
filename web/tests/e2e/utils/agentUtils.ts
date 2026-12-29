@@ -4,6 +4,7 @@ import { expect } from "@playwright/test";
 import { verifyAgentIsChosen } from "./chatActions";
 import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 import { AGENT_PAGE_URL } from "@tests/e2e/pages/AgentEditorPage";
+import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 
 export type AgentParams = {
   name: string;
@@ -40,7 +41,7 @@ export async function createAgent(page: Page, params: AgentParams) {
  * with the agent. */
 export async function chatWithSavedAgent(page: Page): Promise<void> {
   await page.waitForURL(AGENT_PAGE_URL);
-  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await new CustomizePage(page).chatWithAgent();
   await page.waitForURL(/\/app\?agentId=\d+/);
 }
 
