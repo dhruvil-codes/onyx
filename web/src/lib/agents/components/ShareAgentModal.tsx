@@ -17,7 +17,7 @@ import {
   transferAgentOwnership,
   updateAgentShares,
 } from "@/lib/agents/svc";
-import { SWR_KEYS } from "@/lib/swr-keys";
+import { isAgentListKey, SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import { hasPermission } from "@/lib/permissions/utils";
 import { can } from "@/lib/permissions/resource-actions";
@@ -128,13 +128,11 @@ function buildInitialDraftState(
 
 async function refreshAgentShareCaches(agentId: number) {
   await Promise.all([
-    mutate(SWR_KEYS.agents),
+    // Every agent list, the admin table's paged and unpaged ones included.
+    mutate((key) => typeof key === "string" && isAgentListKey(key)),
     mutate(SWR_KEYS.agent(agentId)),
     // The sharing and the availability decide each user's agent states.
     mutate(SWR_KEYS.agentStates),
-    mutate(
-      (key) => typeof key === "string" && key.startsWith(SWR_KEYS.adminAgents)
-    ),
   ]);
 }
 

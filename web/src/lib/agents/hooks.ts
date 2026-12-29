@@ -8,7 +8,7 @@ import { useIncognitoOptional } from "@/providers/IncognitoProvider";
 import useSWR, { useSWRConfig } from "swr";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { create } from "zustand";
-import { SWR_KEYS } from "@/lib/swr-keys";
+import { isAgentListKey, SWR_KEYS } from "@/lib/swr-keys";
 import {
   DefaultAssistantConfiguration,
   AgentLabel,
@@ -130,14 +130,6 @@ export function useAdminAgents(
       : agents.length;
 
   return { agents, totalItems, error, isLoading, refresh: mutate };
-}
-
-function isAgentListKey(key: string): boolean {
-  return (
-    key.startsWith(SWR_KEYS.agents) ||
-    key.startsWith(SWR_KEYS.adminPersona) ||
-    key.startsWith(SWR_KEYS.adminAgents)
-  );
 }
 
 /** Loads every agent list and agent page again, as after a change of an

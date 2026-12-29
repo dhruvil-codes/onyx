@@ -136,6 +136,17 @@ function renderShareAgentModal(overrides: Partial<ShareAgentModalProps> = {}) {
   return render(<ModalHarness {...props} />);
 }
 
+/** Whether a `mutate` call since the last clear refreshed `key`. */
+function refreshed(key: string): boolean {
+  return jest
+    .mocked(mutate)
+    .mock.calls.some(([target]) =>
+      typeof target === "function"
+        ? (target as (key: string) => boolean)(key)
+        : target === key
+    );
+}
+
 describe("ShareAgentModal", () => {
   beforeEach(() => {
     mockAgentOverride = {};
@@ -311,7 +322,32 @@ describe("ShareAgentModal", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(mockUpdateAgentShares).toHaveBeenCalled());
-    await waitFor(() => expect(mutate).toHaveBeenCalledWith(SWR_KEYS.agents));
+    await waitFor(() => expect(refreshed(SWR_KEYS.agents)).toBe(true));
+  });
+
+  it("a saved availability refreshes the admin table's unpaged list", async () => {
+    mockAgentOverride = {
+      is_public: true,
+      sharing_status: "PUBLIC",
+      installation_policy: "AVAILABLE",
+      permissions: { set_policy: true, publish: true },
+    };
+    const user = setupUser();
+    renderShareAgentModal();
+
+    await user.click(
+      await screen.findByRole("combobox", { name: "Availability" })
+    );
+    await user.click(await screen.findByRole("option", { name: /Required/ }));
+    jest.mocked(mutate).mockClear();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(refreshed(`${SWR_KEYS.adminPersona}?get_editable=false`)).toBe(
+        true
+      )
+    );
+    expect(refreshed(`${SWR_KEYS.adminAgents}?page_num=0`)).toBe(true);
   });
 
   it("shows no availability for a private agent", async () => {

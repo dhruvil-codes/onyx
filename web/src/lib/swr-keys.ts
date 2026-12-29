@@ -561,3 +561,12 @@ export const SWR_KEYS = {
   chatScheduledRun: (chatSessionId: string) =>
     `/api/scheduled-tasks/chat-sessions/${chatSessionId}/run`,
 } as const;
+
+/** A key of any agent list: the member list and both admin lists. */
+export function isAgentListKey(key: string): boolean {
+  return (
+    key.startsWith(SWR_KEYS.agents) ||
+    key.startsWith(SWR_KEYS.adminPersona) ||
+    key.startsWith(SWR_KEYS.adminAgents)
+  );
+}
