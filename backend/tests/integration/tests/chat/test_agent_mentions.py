@@ -310,6 +310,17 @@ def test_feedback_on_a_named_agents_answer_is_saved(
         cookies=admin_user.cookies,
     )
     assert response.status_code == 200, response.text
+    # The agents list gives the vote back, as a reload reads it, and says
+    # that the user named the agent.
+    listed = client.get(
+        f"{API_SERVER_URL}/chat/chat-session/{chat.id}/agents",
+        headers=admin_user.headers,
+        cookies=admin_user.cookies,
+    ).json()
+    assert [
+        (agent["named_by_user"], agent["current_feedback"], agent["agent_name"])
+        for agent in listed
+    ] == [(True, "like", reviewer.name)]
 
 
 @pytest.mark.parametrize("through_session_info", [False, True])

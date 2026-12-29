@@ -41,10 +41,6 @@ export interface MessageToolbarProps {
   getSpokenText: () => string;
   /** Show only the switch between versions: the answer has no content. */
   navigationOnly?: boolean;
-  /** Show only the turn's controls, the switch and Regenerate: the named
-   * agents' answers have their own toolbars, and the chat agent wrote
-   * nothing of its own. */
-  turnOnly?: boolean;
   /** Called with the feedback once the server saves it, for an answer that
    * the chat's message tree does not hold, such as a named agent's. */
   onFeedbackSaved?: (feedback: FeedbackType | null) => void;
@@ -74,7 +70,6 @@ export default function MessageToolbar({
   getCopyContent,
   getSpokenText,
   navigationOnly = false,
-  turnOnly = false,
   onFeedbackSaved,
   trailing,
   currentFeedback,
@@ -202,7 +197,7 @@ export default function MessageToolbar({
             </div>
           )}
 
-          {!navigationOnly && !turnOnly && (
+          {!navigationOnly && (
             <>
               <CopyButton
                 getCopyContent={getCopyContent}
@@ -264,10 +259,6 @@ export default function MessageToolbar({
                   {readOnlyModelName}
                 </SelectButton>
               )}
-            </>
-          )}
-          {!navigationOnly && (
-            <>
               {onRegenerate &&
                 messageId !== undefined &&
                 parentMessage &&

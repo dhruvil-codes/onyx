@@ -167,6 +167,7 @@ from onyx.db.chat_subagents import (
     agent_run_summaries,
     delegated_agents_by_session,
     latest_agent_response,
+    latest_feedback_by_response,
     load_session_agent_metadata,
     selected_agent_message_ids,
 )
@@ -2070,6 +2071,10 @@ def get_chat_session_agents(
         delegated = delegated_agents_by_session(
             db_session, [UUID(agent.id) for agent in agents]
         )
+        votes = latest_feedback_by_response(
+            db_session,
+            [int(agent.latest_run_id) for agent in agents if agent.latest_run_id],
+        )
     cache = get_cache_backend()
     subagents: list[ChatSubagent] = []
     for agent in agents:
@@ -2085,6 +2090,7 @@ def get_chat_session_agents(
             if live and run_id is not None
             else None
         )
+        called = delegated.get(UUID(agent.id))
         subagents.append(
             ChatSubagent(
                 id=UUID(agent.id),
@@ -2097,8 +2103,12 @@ def get_chat_session_agents(
                 activity_tool=pointer.activity_tool if pointer else None,
                 model=model,
                 duration_seconds=duration,
-                persona_id=(persona_id := delegated.get(UUID(agent.id))),
+                persona_id=(
+                    persona_id := called.persona_id if called is not None else None
+                ),
                 agent_name=agent.description if persona_id is not None else None,
+                named_by_user=called is not None and called.named_by_user,
+                current_feedback=votes.get(run_id) if run_id is not None else None,
             )
         )
     return subagents

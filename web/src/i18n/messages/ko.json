@@ -13159,7 +13159,7 @@
       },
       "mentionAnswer": {
         "unknownAgent": "에이전트",
-        "copy": "{name}의 답변 복사",
+        "regenerateTurn": "메시지 전체를 다시 실행",
         "open": "{name}의 작업 열기",
         "failed": "{name}이(가) 답변을 끝내지 못했습니다."
       }

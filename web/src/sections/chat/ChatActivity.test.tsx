@@ -47,6 +47,7 @@ function agent(path: string, status: ChatSubagent["status"]): ChatSubagent {
     path,
     status,
     stopped_by_user: false,
+    named_by_user: false,
     started_at: null,
     stream_id: null,
     latest_run_id: null,
@@ -331,6 +332,25 @@ test("a run that started just before the card mounted opens it, as in a new chat
   );
   renderActivity();
   expect(await screen.findByText("poet")).toBeVisible();
+});
+
+test("an agent that the user named leaves the card closed: its answer shows in the chat", async () => {
+  serve(
+    [
+      {
+        ...agent("/root/agent-5-7", "running"),
+        started_at: startedAgo(2_000),
+        persona_id: 5,
+        agent_name: "Fact Checker",
+        named_by_user: true,
+      },
+    ],
+    { ...STATUS, has_active_subagents: true }
+  );
+  renderActivity();
+  await screen.findByRole("button", { name: "Activity" });
+  await act(async () => undefined);
+  expect(screen.queryByRole("menu")).toBeNull();
 });
 
 test("agents that started well before the chat loads leave the card closed", async () => {

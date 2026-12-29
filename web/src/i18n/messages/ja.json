@@ -13159,7 +13159,7 @@
       },
       "mentionAnswer": {
         "unknownAgent": "エージェント",
-        "copy": "{name} の回答をコピー",
+        "regenerateTurn": "メッセージ全体をもう一度実行",
         "open": "{name} の作業を開く",
         "failed": "{name} は回答を完了できませんでした。"
       }

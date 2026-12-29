@@ -63,8 +63,8 @@ import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/Messag
 import SourcesButton from "@/lib/timeline/chat/message/messageComponents/SourcesButton";
 import { LlmManager } from "@/lib/hooks";
 import { Message } from "@/app/app/types";
-import { MessageCard, Text, Hoverable } from "@opal/components";
-import { SvgClock, SvgHourglass } from "@opal/icons";
+import { Button, MessageCard, Text, Hoverable } from "@opal/components";
+import { SvgClock, SvgHourglass, SvgRefreshCw } from "@opal/icons";
 import { AgentTimeline } from "@/lib/timeline/chat/AgentTimeline";
 import { ContextCompactedDivider } from "@/lib/timeline/components/ContextCompactedDivider";
 import { responseCursorItem } from "@/lib/timeline/components/ResponseCursor";
@@ -701,55 +701,81 @@ const AgentMessage = React.memo(function AgentMessage({
           (segment.kind === "run" && segment.turnGroups.length === 0)
       )
     );
-  const showToolbar = hasActions && (!stoppedEmpty || includeMessageSwitcher);
+  // With a silent chat agent, Regenerate joins the last named answer's
+  // toolbar, so the turn has one row of controls.
+  const canRegenerate =
+    !!onRegenerate &&
+    messageId !== undefined &&
+    !!parentMessage &&
+    parentMessage.type !== "agent_results" &&
+    !shared &&
+    llmManager !== null;
+  const turnRegenerate = rootSilent && canRegenerate && (
+    <Button
+      prominence="tertiary"
+      icon={SvgRefreshCw}
+      size="md"
+      tooltip={t("mentionAnswer.regenerateTurn")}
+      aria-label={t("mentionAnswer.regenerateTurn")}
+      onClick={() => onRegenerate({ messageId, parentMessage })()}
+      data-testid="AgentMessage/regenerate"
+    />
+  );
+  const showToolbar =
+    hasActions &&
+    (rootSilent
+      ? includeMessageSwitcher
+      : !stoppedEmpty || includeMessageSwitcher);
 
   // The toolbar band, right under the answer's items.
-  const footer = isComplete && (!hideFooter || timeSent) && (
-    <MessageFooter
-      data-testid="AgentMessage/footer"
-      id={actionsId}
-      timeSent={timeSent}
-      alwaysShow={alwaysShowFooter}
-      trailing={
-        !hideFooter &&
-        !stoppedEmpty && (
-          <SourcesButton
+  // A silent chat agent's controls are in the last named answer's toolbar.
+  const footer = isComplete &&
+    !(rootSilent && !includeMessageSwitcher) &&
+    (!hideFooter || timeSent) && (
+      <MessageFooter
+        data-testid="AgentMessage/footer"
+        id={actionsId}
+        timeSent={timeSent}
+        alwaysShow={alwaysShowFooter}
+        trailing={
+          !hideFooter &&
+          !stoppedEmpty && (
+            <SourcesButton
+              nodeId={nodeId}
+              citations={citations}
+              documentMap={documentMap}
+            />
+          )
+        }
+      >
+        {showToolbar && (
+          <MessageToolbar
             nodeId={nodeId}
-            citations={citations}
-            documentMap={documentMap}
+            messageId={messageId}
+            includeMessageSwitcher={includeMessageSwitcher}
+            currentMessageInd={currentMessageInd}
+            otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
+            getPreviousMessage={getPreviousMessage}
+            getNextMessage={getNextMessage}
+            onMessageSelection={onMessageSelection}
+            getCopyContent={() =>
+              answerToClipboard(
+                getAnswerBlocks(),
+                createCitationResolver(mergedDocs, mergedCitations)
+              )
+            }
+            getSpokenText={() => getAnswerBlocks().join("\n\n")}
+            navigationOnly={stoppedEmpty || rootSilent}
+            currentFeedback={currentFeedback}
+            onRegenerate={onRegenerate}
+            parentMessage={parentMessage}
+            llmManager={llmManager}
+            currentModelName={chatState.overriddenModel}
+            currentModelProvider={chatState.overriddenModelProvider}
           />
-        )
-      }
-    >
-      {showToolbar && (
-        <MessageToolbar
-          nodeId={nodeId}
-          messageId={messageId}
-          includeMessageSwitcher={includeMessageSwitcher}
-          currentMessageInd={currentMessageInd}
-          otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
-          getPreviousMessage={getPreviousMessage}
-          getNextMessage={getNextMessage}
-          onMessageSelection={onMessageSelection}
-          getCopyContent={() =>
-            answerToClipboard(
-              getAnswerBlocks(),
-              createCitationResolver(mergedDocs, mergedCitations)
-            )
-          }
-          getSpokenText={() => getAnswerBlocks().join("\n\n")}
-          navigationOnly={stoppedEmpty}
-          turnOnly={rootSilent}
-          currentFeedback={currentFeedback}
-          onRegenerate={onRegenerate}
-          parentMessage={parentMessage}
-          llmManager={llmManager}
-          currentModelName={chatState.overriddenModel}
-          currentModelProvider={chatState.overriddenModelProvider}
-        />
-      )}
-    </MessageFooter>
-  );
+        )}
+      </MessageFooter>
+    );
 
   return (
     <Hoverable.Root group="message">
@@ -884,6 +910,13 @@ const AgentMessage = React.memo(function AgentMessage({
                                     stopReason={stopReason}
                                     llmManager={llmManager}
                                     alwaysShowFooter={alwaysShowFooter}
+                                    turnControls={
+                                      rootSilent &&
+                                      isLastSection &&
+                                      index === lastMentionIndex(segments)
+                                        ? turnRegenerate
+                                        : undefined
+                                    }
                                   />
                                 </div>
                               ),
@@ -1177,6 +1210,11 @@ type SectionSegment =
  * column's 0.5rem gap, the 2rem that separates one answer from the next
  * message. */
 const ANSWER_GAP = "mt-6";
+
+/** The index of a section's last named answer, or -1. */
+function lastMentionIndex(segments: SectionSegment[]): number {
+  return segments.findLastIndex((segment) => segment.kind === "mention");
+}
 
 /** A turn whose steps only think: no tool call, no text. */
 const REASONING_PACKET_TYPES: ReadonlySet<string> = new Set([

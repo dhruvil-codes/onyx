@@ -610,6 +610,10 @@ class ChatSubagent(BaseModel):
     # That agent's name when the subagent started, for a viewer who cannot
     # load the agent (deleted, or no access).
     agent_name: str | None = None
+    # The user named the agent with `@`: its answer shows in the chat.
+    named_by_user: bool = False
+    # The user's vote on the latest answer: "like", "dislike" or None.
+    current_feedback: str | None = None
 
 
 class ChatSubagentHistory(BaseModel):

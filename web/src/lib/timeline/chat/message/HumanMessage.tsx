@@ -192,7 +192,8 @@ export function HumanMessageBubble({
           data-mention-type={run.type}
           data-rich-tile=""
           data-text={run.token}
-          className="inline-block align-middle"
+          // A chip shows its whole name; it is cut only at the line's width.
+          className="sent-mention-chip inline-block align-middle"
         >
           {run.type === "agent" ? (
             <AgentMentionBadge personaId={run.persona_id} name={run.name} />

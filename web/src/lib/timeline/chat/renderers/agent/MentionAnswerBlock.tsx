@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
@@ -55,6 +55,9 @@ interface MentionAnswerBlockProps {
   llmManager: LlmManager | null;
   /** Shows the toolbar at rest, as on the latest answer. */
   alwaysShowFooter?: boolean;
+  /** The turn's own controls, such as Regenerate, after the last named
+   * answer's when the chat's agent wrote nothing: one row for the turn. */
+  turnControls?: ReactNode;
 }
 
 /**
@@ -74,6 +77,7 @@ export default function MentionAnswerBlock({
   stopReason,
   llmManager,
   alwaysShowFooter,
+  turnControls,
 }: MentionAnswerBlockProps) {
   const t = useTranslations("chat.messages.mentionAnswer");
   const tStatus = useTranslations("chat.subagents.status");
@@ -101,8 +105,16 @@ export default function MentionAnswerBlock({
   const ended = answer.complete || stopPacketSeen;
 
   // Feedback goes to the agent's own answer, which the chat's message tree
-  // does not hold, so the toolbar keeps it here.
-  const [feedback, setFeedback] = useState<FeedbackType | null>(null);
+  // does not hold: the agents list gives the saved vote, and a vote here
+  // replaces it.
+  const [voted, setVoted] = useState<FeedbackType | null | undefined>();
+  const saved = subagent?.current_feedback;
+  const feedback =
+    voted !== undefined
+      ? voted
+      : saved === "like" || saved === "dislike"
+        ? saved
+        : null;
   const openWork = links && subagent !== undefined && (
     <Button
       icon={SvgArrowUpRight}
@@ -173,7 +185,7 @@ export default function MentionAnswerBlock({
           </Text>
         )
       )}
-      {ended && (text || openWork) && (
+      {ended && (text || openWork || turnControls) && (
         <MessageFooter
           alwaysShow={alwaysShowFooter}
           // The answer's text is inset in the turn; its toolbar lines up
@@ -192,9 +204,14 @@ export default function MentionAnswerBlock({
             getSpokenText={() => text}
             navigationOnly={!text}
             currentFeedback={feedback}
-            onFeedbackSaved={setFeedback}
+            onFeedbackSaved={setVoted}
             llmManager={subagent === undefined ? null : llmManager}
-            trailing={openWork}
+            trailing={
+              <>
+                {openWork}
+                {turnControls}
+              </>
+            }
           />
         </MessageFooter>
       )}

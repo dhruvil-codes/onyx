@@ -316,11 +316,13 @@ export default function ChatActivity({
   // agents. In the first list, only runs that started just before the card
   // mounted count as new: a new chat's reply can start agents before that
   // list arrives, while a chat opened later has older runs.
+  // An agent that the user named answers in the chat, so it opens nothing.
   const [mountedAt] = useState(() => Date.now());
-  const liveCount = loaded ? liveAgents.length : null;
+  const opensCard = liveAgents.filter((agent) => !agent.named_by_user);
+  const liveCount = loaded ? opensCard.length : null;
   const newAtLoad =
     loaded &&
-    liveAgents.some(
+    opensCard.some(
       (agent) =>
         typeof agent.started_at === "string" &&
         Date.parse(agent.started_at) > mountedAt - NEW_RUN_WINDOW_MS

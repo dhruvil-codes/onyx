@@ -13159,7 +13159,7 @@
       },
       "mentionAnswer": {
         "unknownAgent": "وكيل",
-        "copy": "نسخ إجابة {name}",
+        "regenerateTurn": "تشغيل الرسالة كاملة مرة أخرى",
         "open": "فتح عمل {name}",
         "failed": "لم يتمكن {name} من إنهاء إجابته."
       }

@@ -9,6 +9,7 @@ import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMes
 import type { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import type { LlmManager } from "@/lib/hooks";
 
 jest.mock("@/providers/VoiceModeProvider", () => ({
   useVoiceMode: () => ({
@@ -280,4 +281,44 @@ test("a named agent's answer has the toolbar of an answer under its text", async
   expect(
     within(within(block!).getByTestId("answer-agent")).queryAllByRole("button")
   ).toHaveLength(0);
+});
+
+test("with a silent chat agent, Regenerate for the whole message is the last named answer's last control", async () => {
+  const onRegenerate = jest.fn(() => async () => {});
+  const llmManager = {
+    currentLlm: { name: "p", provider: "openai", modelName: "gpt-5" },
+  } as unknown as LlmManager;
+  const packets = [
+    ...mentionCall(0, 7, "Spend at most 500 dollars."),
+    ...mentionCall(1, 8, "Go in May."),
+    STOP,
+  ];
+  render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      restoredPacketCount={packets.length}
+      chatState={chatState}
+      nodeId={2}
+      messageId={12}
+      parentMessage={question([BUDGET, TRAVEL])}
+      llmManager={llmManager}
+      onRegenerate={onRegenerate}
+      disableTTS
+    />
+  );
+  await act(async () => {});
+  const [first, last] = blocks();
+  expect(within(first!).queryByTestId("AgentMessage/regenerate")).toBeNull();
+  const lastButtons = within(
+    within(last!).getByTestId("mention-answer-footer")
+  ).getAllByRole("button");
+  expect(lastButtons.at(-1)).toBe(
+    screen.getByTestId("AgentMessage/regenerate")
+  );
+  expect(lastButtons.at(-1)).toHaveAccessibleName(
+    "Run the whole message again"
+  );
+  // One row of controls for the turn: the chat agent shows no footer.
+  expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
 });

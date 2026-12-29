@@ -85,6 +85,7 @@ const worker: ChatSubagent = {
   path: "/root/worker",
   status: "complete",
   stopped_by_user: false,
+  named_by_user: false,
   started_at: null,
   latest_run_id: 2,
   stream_id: null,

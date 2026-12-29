@@ -15611,6 +15611,13 @@ export interface components {
             persona_id?: number | null;
             /** Agent Name */
             agent_name?: string | null;
+            /**
+             * Named By User
+             * @default false
+             */
+            named_by_user: boolean;
+            /** Current Feedback */
+            current_feedback?: string | null;
         };
         /**
          * ChatSubagentHistory

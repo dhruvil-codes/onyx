@@ -13159,7 +13159,7 @@
       },
       "mentionAnswer": {
         "unknownAgent": "Agent",
-        "copy": "Copy the answer of {name}",
+        "regenerateTurn": "Run the whole message again",
         "open": "Open the work of {name}",
         "failed": "{name} could not finish its answer."
       }

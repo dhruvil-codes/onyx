@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Collection
 from datetime import datetime
+from typing import NamedTuple
 from uuid import UUID
 
 from pydantic import TypeAdapter
@@ -61,6 +62,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import (
     ChatMessage,
     ChatMessage__SearchDoc,
+    ChatMessageFeedback,
     ChatResponseItem,
     ChatSession,
     ToolCall,
@@ -646,13 +648,43 @@ def agent_run_summaries(
     }
 
 
+def latest_feedback_by_response(
+    db_session: Session, response_ids: Collection[int]
+) -> dict[int, str]:
+    """The user's latest vote on each response, "like" or "dislike"; a
+    response with no vote is missing."""
+    if not response_ids:
+        return {}
+    rows = db_session.execute(
+        select(ChatMessageFeedback.chat_message_id, ChatMessageFeedback.is_positive)
+        .where(ChatMessageFeedback.chat_message_id.in_(response_ids))
+        .order_by(ChatMessageFeedback.id)
+    ).all()
+    votes: dict[int, str] = {}
+    for response_id, is_positive in rows:
+        if response_id is None:
+            continue
+        if is_positive is None:
+            votes.pop(response_id, None)
+        else:
+            votes[response_id] = "like" if is_positive else "dislike"
+    return votes
+
+
+class CalledAgent(NamedTuple):
+    """The agent that a child session runs, and whether the user named it."""
+
+    persona_id: int | None
+    named_by_user: bool
+
+
 def delegated_agents_by_session(
     db_session: Session, session_ids: Collection[UUID]
-) -> dict[UUID, int | None]:
-    """The agent id of each child session that a called agent runs: one
-    that Onyx called or that the user named with `@`."""
+) -> dict[UUID, CalledAgent]:
+    """The agent of each child session that a called agent runs: one that
+    Onyx called or that the user named with `@`."""
     rows = db_session.execute(
-        select(ChatSession.id, ChatSession.persona_id).where(
+        select(ChatSession.id, ChatSession.persona_id, ChatSession.agent_type).where(
             ChatSession.id.in_(session_ids),
             or_(
                 ChatSession.agent_type.startswith(DELEGATED_AGENT_PREFIX),
@@ -660,7 +692,12 @@ def delegated_agents_by_session(
             ),
         )
     )
-    return dict(rows.tuples().all())
+    return {
+        session_id: CalledAgent(
+            persona_id, (agent_type or "").startswith(MENTIONED_AGENT_PREFIX)
+        )
+        for session_id, persona_id, agent_type in rows.tuples().all()
+    }
 
 
 def delegated_owners(
