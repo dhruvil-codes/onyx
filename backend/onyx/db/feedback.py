@@ -217,7 +217,10 @@ def create_chat_message_feedback(
         raise ValueError("No feedback provided")
 
     chat_message = get_chat_message(
-        chat_message_id=chat_message_id, user_id=user_id, db_session=db_session
+        chat_message_id=chat_message_id,
+        user_id=user_id,
+        db_session=db_session,
+        mention_answers=True,
     )
 
     if chat_message.message_type != MessageType.ASSISTANT:
@@ -248,7 +251,10 @@ def remove_chat_message_feedback(
 ) -> None:
     """Remove all feedback for a chat message."""
     chat_message = get_chat_message(
-        chat_message_id=chat_message_id, user_id=user_id, db_session=db_session
+        chat_message_id=chat_message_id,
+        user_id=user_id,
+        db_session=db_session,
+        mention_answers=True,
     )
 
     if chat_message.message_type != MessageType.ASSISTANT:

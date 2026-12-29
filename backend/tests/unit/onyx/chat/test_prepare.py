@@ -19,7 +19,6 @@ from onyx.chat.chat_processing_checker import (
 from onyx.chat.chat_utils import capture_chat_history
 from onyx.chat.mention_models import (
     AcceptedPicks,
-    AgentMention,
     PickedSkillMessage,
     RecordedSkillMention,
     SkillMention,
@@ -83,7 +82,6 @@ from onyx.server.settings.models import Settings
 from onyx.skills.models import ChatSkill
 from onyx.tools.models import (
     CapabilityEntry,
-    ChatApprovalMode,
     PersonaToolConfiguration,
     ToolOptions,
 )
@@ -766,141 +764,6 @@ def test_a_queued_turn_uses_the_saved_tools_and_search_filters(
     assert setup.new_msg_req.tool_options == saved
     assert setup.preferred_tool == CapabilityEntry(tool_id=3)
     check_access.assert_called_once_with(ANY, ["Handbook"], ANY)
-    setup.admission.release()
-
-
-def test_a_queued_turn_of_another_agent_keeps_all_its_tools(
-    chat_session: ChatSession,
-    _mock_chat_preparation: None,
-) -> None:
-    """The chat's saved tool choices are its own agent's. A queued turn that
-    names another agent gets none of them: no allow list, preferred tool or
-    search filters."""
-    chat_session.tool_options = ToolOptions(
-        allowed=[CapabilityEntry(tool_id=3)],
-        preferred=CapabilityEntry(tool_id=3),
-        internal_search_filters=BaseFilters(document_set=["Handbook"]),
-    )
-    other_agent_id = (chat_session.persona_id or 0) + 100
-    question = ChatMessage(id=5, message_type=MessageType.USER)
-    with (
-        patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
-        patch(
-            "onyx.chat.process_message.create_new_chat_message", return_value=question
-        ),
-        patch("onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]),
-        patch("onyx.chat.process_message.set_response_model_names__no_commit"),
-        patch("onyx.chat.process_message.has_global_permission", return_value=True),
-        patch("onyx.chat.process_message.check_token_rate_limits"),
-        patch("onyx.chat.process_message.require_document_set_access"),
-        patch("onyx.chat.process_message.require_handoff_access"),
-        patch(
-            "onyx.chat.process_message.get_persona_for_chat_turn",
-            return_value=chat_session.persona,
-        ),
-    ):
-        setup = prepare_chat_turn(
-            SendMessageRequest(
-                message="Queued",
-                chat_session_id=chat_session.id,
-                mentions=[AgentMention(persona_id=other_agent_id)],
-            ),
-            User(id=uuid4(), email="reader@example.com"),
-            llm_overrides=None,
-            queued_turn=QueuedChatTurn(
-                parent_response_id=1,
-                message=PendingChatMessage(
-                    mentions=[],
-                    id="queued",
-                    message="Queued",
-                    delivery=MessageDelivery.QUEUE,
-                    target_response_id=None,
-                ),
-            ),
-        )
-    assert setup.new_msg_req.tool_options is None
-    assert setup.preferred_tool is None
-    setup.admission.release()
-
-
-@pytest.mark.parametrize(
-    ("saved", "turn", "record_mode", "chat_auto"),
-    [
-        (ChatApprovalMode.AUTO, ChatApprovalMode.DEFAULT, None, True),
-        (ChatApprovalMode.DEFAULT, ChatApprovalMode.AUTO, None, False),
-        (
-            ChatApprovalMode.DEFAULT,
-            ChatApprovalMode.AUTO,
-            IncognitoRecordMode.USAGE_ONLY,
-            True,
-        ),
-    ],
-    ids=["saved_auto", "saved_default", "saves_none"],
-)
-def test_another_agents_turn_uses_the_chats_saved_approval_mode(
-    chat_session: ChatSession,
-    _mock_chat_preparation: None,
-    saved: ChatApprovalMode,
-    turn: ChatApprovalMode,
-    record_mode: IncognitoRecordMode | None,
-    chat_auto: bool,
-) -> None:
-    """The approval mode is the chat's, not its agent's: a turn that names
-    another agent reads the saved mode. A chat that saves no options uses
-    the turn's."""
-    chat_session.tool_options = ToolOptions(approval_mode=saved)
-    chat_session.incognito_record_mode = record_mode
-    other_agent_id = (chat_session.persona_id or 0) + 100
-    question = ChatMessage(id=5, message_type=MessageType.USER)
-    # A chat that saves no content keeps its history in Redis.
-    store = MagicMock()
-    store.prepare_messages.return_value = (
-        ChatHistoryResult(
-            messages=[UserMessage(id="chat:5", content="Queued")],
-            input_start=0,
-            all_injected_file_metadata={},
-        ),
-        None,
-        None,
-    )
-    with (
-        patch("onyx.chat.process_message.RedisChatHistoryStore", return_value=store),
-        patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
-        patch(
-            "onyx.chat.process_message.create_new_chat_message", return_value=question
-        ),
-        patch("onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]),
-        patch("onyx.chat.process_message.set_response_model_names__no_commit"),
-        patch("onyx.chat.process_message.has_global_permission", return_value=True),
-        patch("onyx.chat.process_message.check_token_rate_limits"),
-        patch("onyx.chat.process_message.require_document_set_access"),
-        patch("onyx.chat.process_message.require_handoff_access"),
-        patch(
-            "onyx.chat.process_message.get_persona_for_chat_turn",
-            return_value=chat_session.persona,
-        ),
-    ):
-        setup = prepare_chat_turn(
-            SendMessageRequest(
-                message="Queued",
-                chat_session_id=chat_session.id,
-                mentions=[AgentMention(persona_id=other_agent_id)],
-                tool_options=ToolOptions(approval_mode=turn),
-            ),
-            User(id=uuid4(), email="reader@example.com"),
-            llm_overrides=None,
-            queued_turn=QueuedChatTurn(
-                parent_response_id=1,
-                message=PendingChatMessage(
-                    mentions=[],
-                    id="queued",
-                    message="Queued",
-                    delivery=MessageDelivery.QUEUE,
-                    target_response_id=None,
-                ),
-            ),
-        )
-    assert setup.chat_auto is chat_auto
     setup.admission.release()
 
 

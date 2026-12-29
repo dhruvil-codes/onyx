@@ -1,0 +1,137 @@
+"""The agents that the user names with `@` in an existing chat. The root's
+first step is a scripted call of this tool for each named agent (the model
+does not decide), and each call runs its agent as a foreground subagent. The
+root's next step reads each answer as the call's result."""
+
+from collections.abc import Callable, Mapping
+
+from pydantic import BaseModel
+
+from onyx.agents.models import RunState, RunStatus
+from onyx.agents.runtime import Agent
+from onyx.agents.tools import AgentLifetime, ChildRunWait, ToolInvocation
+from onyx.chat.models import MentionedAgentRun
+from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
+from onyx.llm.models import AssistantMessage, ToolCall, ToolResult, UserMessage
+from onyx.prompts.chat_prompts import MENTION_RESULT_NOTE
+from onyx.skills.naming import MENTIONED_AGENT_PREFIX
+from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME
+from onyx.tools.models import ToolCallException, ToolContext
+from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
+from onyx.tools.tool_implementations.subagents.subagent_tools import _SubagentTool
+
+
+class MentionedAgentArguments(BaseModel):
+    agent_id: int
+
+
+# The ID prefix of the scripted calls; a model's call has another ID.
+_SCRIPTED_CALL_PREFIX = "onyx_mention_"
+
+
+def mention_calls(runs: tuple[MentionedAgentRun, ...]) -> list[ToolCall]:
+    """The scripted first step of a root whose question names agents: one
+    call for each, in the question's order."""
+    return [
+        ToolCall(
+            id=f"{_SCRIPTED_CALL_PREFIX}{index}",
+            name=ASK_MENTIONED_AGENT_TOOL_NAME,
+            arguments={"agent_id": run.persona_id},
+        )
+        for index, run in enumerate(runs)
+    ]
+
+
+def mention_answer(child: RunState) -> str:
+    """The text of the child's last answer; what it wrote before a stop."""
+    return next(
+        (
+            message.text
+            for message in reversed(child.messages)
+            if isinstance(message, AssistantMessage) and message.text
+        ),
+        "",
+    )
+
+
+def split_mention_result(content: str, name: str) -> str:
+    """The answer of a call's result, without the note before it."""
+    return content.removeprefix(MENTION_RESULT_NOTE.format(name=name) + "\n\n")
+
+
+class AskMentionedAgentTool(_SubagentTool):
+    """Runs an agent that the question names, as a foreground subagent, and
+    gives its answer as the call's result. Only the server calls it."""
+
+    rank = ToolRank.SPAWN_AGENT
+    name = ASK_MENTIONED_AGENT_TOOL_NAME
+    display_name = "Ask agent"
+    description = "Run an agent that the user named with @. Only Onyx calls it."
+    arguments = MentionedAgentArguments
+    root_agent_only = True
+
+    def __init__(
+        self,
+        runs: tuple[MentionedAgentRun, ...],
+        create_agent: Callable[[MentionedAgentRun], Agent],
+        *,
+        max_steps: int,
+    ) -> None:
+        self._runs: Mapping[int, MentionedAgentRun] = {
+            run.persona_id: run for run in runs
+        }
+        self._create_agent = create_agent
+        self.max_steps = max_steps
+        self.result_from_children = self._result_from_children
+
+    @property
+    def calls(self) -> list[ToolCall]:
+        """The calls of the scripted first step that runs these agents."""
+        return mention_calls(tuple(self._runs.values()))
+
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ChildRunWait:  # noqa: ARG002
+        request = MentionedAgentArguments.model_validate(invocation.arguments)
+        run = self._runs.get(request.agent_id)
+        if run is None or not invocation.call_id.startswith(_SCRIPTED_CALL_PREFIX):
+            raise ToolCallException(
+                f"The question names no agent {request.agent_id}.",
+                "Only Onyx calls this tool, for the agents that the user named.",
+            )
+        started = invocation.agents.spawn_agent(
+            self._create_agent(run),
+            # One path per root response, so the same agent can answer the
+            # questions of later turns.
+            name=f"agent-{run.persona_id}-{invocation.run_id}",
+            description=run.name,
+            max_steps=self.max_steps,
+            messages=[UserMessage(content=run.task)],
+            restoration_config=ChatConfiguration(
+                kind="chat", agent_type=f"{MENTIONED_AGENT_PREFIX}{run.persona_id}"
+            ),
+            lifetime=AgentLifetime.FOREGROUND,
+            total_timeout_s=CHAT_EXECUTION_TIMEOUT_S,
+        )
+        return ChildRunWait(run_ids=[started.run_id])
+
+    def _result_from_children(
+        self,
+        invocation: ToolInvocation,
+        context: ToolContext,  # noqa: ARG002
+        children: list[RunState],
+    ) -> ToolResult:
+        request = MentionedAgentArguments.model_validate(invocation.arguments)
+        run = self._runs.get(request.agent_id)
+        name = run.name if run is not None else f"agent {request.agent_id}"
+        child = children[0]
+        answer = mention_answer(child)
+        if child.status is not RunStatus.COMPLETE:
+            reason = child.failure.message if child.failure else child.status.value
+            return ToolResult(
+                content=f"{name} did not finish its answer ({reason})."
+                + (f" It wrote:\n\n{answer}" if answer else ""),
+                is_error=True,
+            )
+        return ToolResult(
+            content=f"{MENTION_RESULT_NOTE.format(name=name)}\n\n{answer}"
+        )

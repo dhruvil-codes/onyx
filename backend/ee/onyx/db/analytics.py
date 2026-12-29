@@ -15,7 +15,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.persona import can_view_persona_stats
-from onyx.skills.naming import DELEGATED_AGENT_PREFIX
+from onyx.skills.naming import DELEGATED_AGENT_PREFIX, MENTIONED_AGENT_PREFIX
 
 
 def fetch_query_analytics(
@@ -191,11 +191,10 @@ def _agent_answers(
     end: datetime.datetime,
 ) -> tuple[ColumnElement[bool], ...]:
     """The answers that `agent_id` gave in the range: in chats, and in the
-    subagent chats of its delegated runs (`agent:<id>`), not in other
-    subagent chats. An answer has the agent that wrote it, which an `@` pick
-    can make another agent than the chat's (older answers have none: the
-    chat's agent). chat_message has no index on its agent or send time, so an
-    ID bound keeps the read to the range."""
+    subagent chats of its delegated runs (`agent:<id>`) and of the runs that
+    a user's `@` started (`mention:<id>`), not in other subagent chats. An
+    answer with no agent of its own has the chat's. chat_message has no index
+    on its agent or send time, so an ID bound keeps the read to the range."""
     # The API takes a date with no offset as UTC, as PostgreSQL compares it;
     # the ID bound compares in Python, which needs an offset.
     aware_start = start if start.tzinfo else start.replace(tzinfo=datetime.timezone.utc)
@@ -207,7 +206,12 @@ def _agent_answers(
         ChatMessage.message_type == MessageType.ASSISTANT,
         or_(
             ChatSession.spawned_by_message_id.is_(None),
-            ChatSession.agent_type == f"{DELEGATED_AGENT_PREFIX}{agent_id}",
+            ChatSession.agent_type.in_(
+                (
+                    f"{DELEGATED_AGENT_PREFIX}{agent_id}",
+                    f"{MENTIONED_AGENT_PREFIX}{agent_id}",
+                )
+            ),
         ),
     )
 

@@ -4,7 +4,8 @@ The request names what the user picked; the accepted message records each pick
 at the version the user ran, and keeps the `<skill>` message it gave the model
 apart from the record. Each kind is one member of the union on `type`: a
 skill, or an integration, whose `<integration>` message is built from its
-record each time history loads. An agent mention names the agent that answers.
+record each time history loads. An agent mention names an agent that runs as a
+subagent for the message.
 
 These models are used by requests, chat logic and DB columns, so they live in
 a separate file to avoid circular imports.
@@ -16,11 +17,11 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from onyx.db.enums import IntegrationKind
-from onyx.error_handling.error_codes import OnyxErrorCode
-from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.naming import SkillAddressName
 
 MAX_MENTIONS_PER_MESSAGE: Final = 20
+# Each agent that a message names runs as a model run of its own, at once.
+MAX_AGENT_MENTIONS: Final = 5
 
 
 class SkillMention(BaseModel):
@@ -75,8 +76,10 @@ class RecordedIntegrationMention(BaseModel):
 
 
 class AgentMention(BaseModel):
-    """The agent that answers a message's turn. Extra fields are ignored, so a
-    resend can pass back a recorded mention."""
+    """An agent that the user named with `@` in an existing chat: it runs as
+    a subagent for the message, and the chat's agent stays the one that
+    answers. Extra fields are ignored, so a resend can pass back a recorded
+    mention."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -111,13 +114,6 @@ RecordedMention = Annotated[
     RecordedSkillMention | RecordedIntegrationMention | RecordedAgentMention,
     Field(discriminator="type"),
 ]
-
-
-def mentioned_agent_id(mentions: list[Mention] | list[RecordedMention]) -> int | None:
-    agent_ids = [m.persona_id for m in mentions if isinstance(m, AgentMention)]
-    if len(agent_ids) > 1:
-        raise OnyxError(OnyxErrorCode.MULTIPLE_AGENT_MENTIONS, "Name one agent at most")
-    return agent_ids[0] if agent_ids else None
 
 
 class AcceptedPicks(BaseModel):

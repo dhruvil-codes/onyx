@@ -29,6 +29,7 @@ from onyx.chat.agent import (
     build_chat_agent,
     chat_agent_types,
     chat_subagent_factory,
+    mentioned_agents_tool,
 )
 from onyx.chat.auto_approval import AUTO_APPROVAL_TIMEOUT_S
 from onyx.chat.cache_expiry import schedule_compaction_before_expiry
@@ -1123,6 +1124,9 @@ def bind_run_store(
             restore_chat_agent,
             llm=llm,
             tools=tools,
+            mention_tool=mentioned_agents_tool(
+                setup, delegate, inject_memories=setup.use_memories
+            ),
             chat_session_id=setup.chat_session_id,
             user_identity=setup.user_identity,
             use_memories=setup.use_memories,

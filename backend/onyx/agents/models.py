@@ -245,6 +245,9 @@ class PreparedStep(BaseModel):
     stall_timeout_s: int | None = Field(default=None, gt=0)
     output_metadata: SerializeAsAny[BaseModel] | None = None
     assemble_messages: Callable[[Sequence[Message]], list[Message]] | None = None
+    # A step that the application writes: these calls run as the step's
+    # message, with no model request. Each names a tool of the step.
+    scripted_tool_calls: list[ToolCall] | None = None
 
     def generation_request(
         self, messages: Sequence[Message], *, tools: Sequence[ToolDefinition] = ()

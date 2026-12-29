@@ -1173,6 +1173,22 @@ class ReservedChatResponse(BaseModel):
     display_name: str
 
 
+class MentionedAgentRun(BaseModel):
+    """An agent that the turn's question names with `@`: the root's first
+    step starts it as a foreground subagent (`mention:<id>`)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: int
+    name: str
+    # The child's first message: the question, or a fixed task when the
+    # question names agents and says nothing else.
+    task: str
+    # The conversation before the question, with labels for this agent: an
+    # answer that another agent wrote has that agent's name before it.
+    messages: list[Message]
+
+
 class ChatTurnSetup(BaseModel):
     """Request values and service references shared by model executions."""
 
@@ -1264,6 +1280,9 @@ class ChatTurnSetup(BaseModel):
     # without `delegated_agents`. The spawn tool keeps its typed schema for
     # such a chat, so the schema does not change when an agent is added.
     can_delegate: bool = False
+    # The agents that the question names, in order; empty for a turn that
+    # continues a response.
+    agent_mentions: tuple[MentionedAgentRun, ...] = ()
     cache: CacheBackend
     admission: ChatTurnAdmission
     slack_context: SlackContext | None

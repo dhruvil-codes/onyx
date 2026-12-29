@@ -9,12 +9,14 @@ from sqlalchemy.orm import Session
 
 from onyx.agents.execution_records import messages_for_model
 from onyx.agents.models import CompactionCheckpoint, messages_from_steps
+from onyx.chat.agent_mentions import expand_mention_answers
 from onyx.chat.files import build_file_context
 from onyx.chat.incognito import (
     incognito_allowed_for_user,
     resolve_incognito_record_mode,
 )
 from onyx.chat.incognito_context import incognito_context_available
+from onyx.chat.mention_models import RecordedAgentMention
 from onyx.chat.models import (
     ChatHistoryMessage,
     ChatHistoryResult,
@@ -332,8 +334,24 @@ def capture_chat_history(
                         metadata=PromptMetadata(token_count=message.token_count),
                     )
                 )
+            question = message.parent_message
+            answers, response_messages = expand_mention_answers(
+                response_messages,
+                response_id=message.id,
+                turn_agent_id=turn_agent_id,
+                names={
+                    mention.persona_id: mention.name
+                    for mention in (question.mentions if question else [])
+                    if isinstance(mention, RecordedAgentMention)
+                },
+                token_counter=token_counter,
+            )
             agent = message.persona or message.chat_session.persona
-            if turn_agent_id is not None and agent.id != turn_agent_id:
+            if (
+                turn_agent_id is not None
+                and agent.id != turn_agent_id
+                and response_messages
+            ):
                 label = OTHER_AGENT_ANSWER_LABEL.format(name=agent.name)
                 response_messages.insert(
                     0,
@@ -347,6 +365,7 @@ def capture_chat_history(
                         ),
                     ),
                 )
+            response_messages = [*answers, *response_messages]
         history.append(
             ChatHistoryMessage(
                 id=message.id,

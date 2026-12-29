@@ -69,7 +69,11 @@ from onyx.db.models import (
     SearchDoc as StoredSearchDoc,
 )
 from onyx.llm.models import Message, UserMessage
-from onyx.skills.naming import DELEGATED_AGENT_PREFIX, delegated_persona_id
+from onyx.skills.naming import (
+    DELEGATED_AGENT_PREFIX,
+    MENTIONED_AGENT_PREFIX,
+    called_persona_id,
+)
 
 MAX_AGENT_HISTORY_BYTES = 16 * 1024 * 1024
 
@@ -645,11 +649,15 @@ def agent_run_summaries(
 def delegated_agents_by_session(
     db_session: Session, session_ids: Collection[UUID]
 ) -> dict[UUID, int | None]:
-    """The agent id of each child session that a delegated agent runs."""
+    """The agent id of each child session that a called agent runs: one
+    that Onyx called or that the user named with `@`."""
     rows = db_session.execute(
         select(ChatSession.id, ChatSession.persona_id).where(
             ChatSession.id.in_(session_ids),
-            ChatSession.agent_type.startswith(DELEGATED_AGENT_PREFIX),
+            or_(
+                ChatSession.agent_type.startswith(DELEGATED_AGENT_PREFIX),
+                ChatSession.agent_type.startswith(MENTIONED_AGENT_PREFIX),
+            ),
         )
     )
     return dict(rows.tuples().all())
@@ -658,9 +666,10 @@ def delegated_agents_by_session(
 def delegated_owners(
     db_session: Session, agent_ids: Collection[UUID]
 ) -> dict[UUID, str]:
-    """The delegated agent (`agent:<id>`) whose resources each agent uses:
-    its own type, or its parent's. Only a root delegates, and a delegated
-    agent's child is at MAX_CHILD_DEPTH, so no other ancestor can be one."""
+    """The called agent (`agent:<id>` or `mention:<id>`) whose resources
+    each agent uses: its own type, or its parent's. Only a root calls an
+    agent, and a called agent's child is at MAX_CHILD_DEPTH, so no other
+    ancestor can be one."""
     spawner = aliased(ChatMessage)
     parent = aliased(ChatSession)
     rows = db_session.execute(
@@ -671,8 +680,8 @@ def delegated_owners(
     )
     owners: dict[UUID, str] = {}
     for agent_id, own, parents in rows.tuples():
-        owner = own if delegated_persona_id(own) is not None else parents
-        if owner is not None and delegated_persona_id(owner) is not None:
+        owner = own if called_persona_id(own) is not None else parents
+        if owner is not None and called_persona_id(owner) is not None:
             owners[agent_id] = owner
     return owners
 
@@ -808,3 +817,20 @@ def lookup_session_agent(
             latest.response_status if latest else None,
             latest.response_failure if latest else None,
         )
+
+
+def spawning_question_parent(
+    db_session: Session, child_session_id: UUID
+) -> tuple[UUID, int] | None:
+    """The root chat and the parent of the question whose response started
+    the child session, or None when either is gone."""
+    child = db_session.get(ChatSession, child_session_id)
+    spawner = (
+        db_session.get(ChatMessage, child.spawned_by_message_id)
+        if child is not None and child.spawned_by_message_id is not None
+        else None
+    )
+    question = spawner.parent_message if spawner is not None else None
+    if question is None or question.parent_message_id is None:
+        return None
+    return question.chat_session_id, question.parent_message_id

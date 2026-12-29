@@ -9,6 +9,7 @@ from pydantic import JsonValue
 from onyx.agents.agent_coordination import MAX_CHILD_DEPTH
 from onyx.agents.models import (
     AgentState,
+    CompactionCheckpoint,
     InputMessageMetadata,
     InputSource,
     PreparedStep,
@@ -41,6 +42,7 @@ from onyx.chat.models import (
     CitationMode,
     ContextSnapshot,
     MemorySection,
+    MentionedAgentRun,
     PersonaPromptConfig,
     PromptMetadata,
     StagedChatFiles,
@@ -80,6 +82,7 @@ from onyx.llm.models import (
     Message,
     NamedToolChoice,
     ReasoningEffort,
+    ToolCall,
     ToolChoiceOptions,
     ToolResult,
     ToolResultMessage,
@@ -87,6 +90,7 @@ from onyx.llm.models import (
 )
 from onyx.prompts.chat_prompts import (
     ADDITIONAL_CONTEXT_PROMPT,
+    MENTIONED_AGENT_ROLE,
     ROOT_AGENT_INSTRUCTIONS,
     SUBAGENT_INSTRUCTIONS,
     SUBAGENT_ROLE,
@@ -95,6 +99,8 @@ from onyx.prompts.connector_tools import CONNECTED_FOR_AGENT_NOTICE, CONNECTED_N
 from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.skills.built_in import built_in_agent_definition
 from onyx.skills.models import AgentDefinition, ChatSkill
+from onyx.skills.naming import MENTIONED_AGENT_PREFIX, mentioned_persona_id
+from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -161,6 +167,10 @@ from onyx.tools.tool_implementations.search.search_tool import (
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILLS_READ_TOOL_NAMES,
     skills_catalog,
+)
+from onyx.tools.tool_implementations.subagents.mention_tools import (
+    AskMentionedAgentTool,
+    mention_calls,
 )
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_SHAPES,
@@ -263,6 +273,7 @@ class ChatFeature(AgentFeature):
         chat_session_id: UUID | None = None,
         connections: ChatConnections | None = None,
         has_unread_agent_result: Callable[[], bool] | None = None,
+        mention_calls: list[ToolCall] | None = None,
         typed_spawn: bool = False,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
@@ -296,7 +307,12 @@ class ChatFeature(AgentFeature):
         # that can start agents.
         self.agent_instructions: str | None = None
         if definition is not None:
-            self.agent_instructions = f"{SUBAGENT_ROLE}\n\n{definition.prompt}"
+            role = (
+                MENTIONED_AGENT_ROLE
+                if mentioned_persona_id(definition.address) is not None
+                else SUBAGENT_ROLE
+            )
+            self.agent_instructions = f"{role}\n\n{definition.prompt}"
         elif is_subagent:
             self.agent_instructions = SUBAGENT_INSTRUCTIONS
         elif create_subagent is not None:
@@ -400,6 +416,9 @@ class ChatFeature(AgentFeature):
         # Whether an agent that the root's response started has a result that
         # no step has read. While one does, a reply with no text is a wait.
         self._has_unread_agent_result = has_unread_agent_result
+        # The scripted first step of a root whose question names agents
+        # (`AskMentionedAgentTool`); None for any other run.
+        self.mention_calls = mention_calls
         self.search_passage_cache: SearchPassageCache = {}
         self.citation_processor = DynamicCitationProcessor(
             citation_mode=CitationMode.HYPERLINK
@@ -904,6 +923,11 @@ class ChatFeature(AgentFeature):
             tool_choice = ToolChoiceOptions.NONE
             allowed_tool_names = frozenset()
             available_tool_names = set()
+        scripted = (
+            self.mention_calls
+            if self.mention_calls is not None and state.step.index == 0
+            else None
+        )
         code_tool = self._code_tool
         memory_reader = memory_read_name(self.application_tools, self.called_name)
         memory_section = (
@@ -1032,7 +1056,10 @@ class ChatFeature(AgentFeature):
             )
         return PreparedStep(
             input_messages=input_messages,
-            allowed_tool_names=allowed_tool_names,
+            allowed_tool_names=allowed_tool_names
+            if scripted is None
+            else frozenset({ASK_MENTIONED_AGENT_TOOL_NAME}),
+            scripted_tool_calls=scripted,
             options=GenerationOptions(
                 tool_choice=tool_choice, reasoning_effort=self.reasoning_effort
             ),
@@ -1098,10 +1125,18 @@ class ChatFeature(AgentFeature):
             )
             # With no reason from the provider, an empty reply waits for the
             # response's agents: an unread result starts the next response.
-            if (
-                error.error_code != EMPTY_LLM_RESPONSE_CODE
-                or self._has_unread_agent_result is None
-                or not self._has_unread_agent_result()
+            # A root whose named agents answered may add nothing: the user
+            # sees their answers. Only a normal end counts as that; a refusal,
+            # a cut-off or a quota stop still fails, after their answers.
+            nothing_to_add = self.mention_calls is not None and ended_normally(
+                result.message
+            )
+            if error.error_code != EMPTY_LLM_RESPONSE_CODE or not (
+                nothing_to_add
+                or (
+                    self._has_unread_agent_result is not None
+                    and self._has_unread_agent_result()
+                )
             ):
                 raise error
             return self._stop_hooks_continue()
@@ -1209,6 +1244,13 @@ def build_chat_agent(
             connections=connections,
             delegate=delegate,
         )
+    mention_tool = (
+        mentioned_agents_tool(setup, delegate, inject_memories=inject_memories)
+        if delegate is not None and not is_subagent
+        else None
+    )
+    if mention_tool is not None:
+        tools = [*tools, mention_tool]
     feature = ChatFeature(
         create_subagent=create_subagent if with_subagents else None,
         agent_types=agent_types if with_subagents else (),
@@ -1244,12 +1286,21 @@ def build_chat_agent(
         # caller reads only the final response, and the desktop launcher
         # shows no approval card.
         shows_command_approvals=setup.new_msg_req.stream
-        and not is_subagent
+        # A named agent streams inside its root's response, which shows its
+        # cards.
+        and (
+            not is_subagent
+            or (
+                definition is not None
+                and mentioned_persona_id(definition.address) is not None
+            )
+        )
         and setup.new_msg_req.origin is not MessageOrigin.DESKTOP,
         # A subagent's answer goes to its parent, not to a client.
         renders_diagrams=not is_subagent and setup.renders_rich_answers,
         connections=connections,
         has_unread_agent_result=has_unread_agent_result,
+        mention_calls=mention_calls(setup.agent_mentions) if mention_tool else None,
     )
     agent = feature.agent(
         state,
@@ -1259,6 +1310,56 @@ def build_chat_agent(
         on_drained=on_drained,
     )
     return agent, feature
+
+
+def ended_normally(message: AssistantMessage) -> bool:
+    """The model ended its reply itself: a normal stop with no error, not a
+    refusal, a cut-off at the token limit or a provider failure."""
+    return message.stop_reason == "stop" and message.error_message is None
+
+
+def mentioned_agents_tool(
+    setup: ChatTurnSetup, delegate: DelegateBuilder, *, inject_memories: bool
+) -> AskMentionedAgentTool | None:
+    """The root's tool that runs the agents that the question names, in its
+    first step; None for a question that names none. The root waits for
+    them, so it works also for a caller that takes no follow-up responses."""
+    if not setup.agent_mentions:
+        return None
+    return AskMentionedAgentTool(
+        setup.agent_mentions,
+        partial(
+            _mentioned_agent,
+            delegate,
+            setup.checkpoint,
+            inject_memories=inject_memories,
+            depth=1,
+        ),
+        max_steps=MAX_LLM_CYCLES,
+    )
+
+
+def _mentioned_agent(
+    delegate: DelegateBuilder,
+    checkpoint: CompactionCheckpoint | None,
+    run: MentionedAgentRun,
+    *,
+    inject_memories: bool,
+    depth: int,
+) -> Agent:
+    """A child that runs the agent that the question names, with the
+    conversation labelled for it."""
+    address = f"{MENTIONED_AGENT_PREFIX}{run.persona_id}"
+    return delegated_chat_agent(
+        delegate,
+        address,
+        AgentState(messages=list(run.messages), checkpoint=checkpoint),
+        None,
+        None,
+        inject_memories=inject_memories,
+        depth=depth,
+        role=address,
+    )
 
 
 def chat_subagent_factory(

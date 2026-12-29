@@ -29,7 +29,11 @@ from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import Persona, User
-from onyx.db.persona import get_delegated_personas_for_user, get_persona_for_chat_turn
+from onyx.db.persona import (
+    get_delegated_personas_for_user,
+    get_persona_for_chat_turn,
+    user_can_access_persona,
+)
 from onyx.db.tools import capture_persona_tool_configuration
 from onyx.db.user_file import capture_user_file_metadata
 from onyx.db.user_preferences import fetch_user_preferences
@@ -48,7 +52,13 @@ from onyx.server.features.sandbox.harness_base import (
 from onyx.server.query_and_chat.token_limit import check_model_spend_limits
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
 from onyx.skills.models import AgentDefinition
-from onyx.skills.naming import DELEGATED_AGENT_PREFIX, delegated_persona_id
+from onyx.skills.naming import (
+    DELEGATED_AGENT_PREFIX,
+    MENTIONED_AGENT_PREFIX,
+    called_persona_id,
+    delegated_persona_id,
+    mentioned_persona_id,
+)
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.sandbox.models import VmChatFile
 from shared_configs.contextvars import get_current_tenant_id
@@ -82,6 +92,17 @@ def _definition(persona: Persona) -> AgentDefinition:
             f"{capped_text(persona.description, MAX_DELEGATED_DESCRIPTION_CHARS)}"
             f" (The {name} agent.)"
         ),
+        prompt=SUBAGENT_SPAWN_LINE,
+    )
+
+
+def mention_definition(persona: Persona) -> AgentDefinition:
+    """The definition of a child that runs `persona` because the user named
+    it with `@` (`mention:<id>`)."""
+    return AgentDefinition(
+        address=f"{MENTIONED_AGENT_PREFIX}{persona.id}",
+        name=f"agent-{persona.id}",
+        description=capped_text(persona.name, MAX_DELEGATED_NAME_CHARS),
         prompt=SUBAGENT_SPAWN_LINE,
     )
 
@@ -146,7 +167,17 @@ def delegated_agent_definitions(
 def check_delegated_access(
     db_session: Session, user: User, address: str | None
 ) -> None:
-    """The message names no agent: the user may no longer see its name."""
+    """The message names no agent: the user may no longer see its name. An
+    agent that the user named with `@` needs only the user's access; one that
+    Onyx calls must also let Onyx call it."""
+    mentioned = mentioned_persona_id(address)
+    if mentioned is not None:
+        if not user_can_access_persona(db_session, mentioned, user):
+            raise DelegatedAgentUnavailableError(
+                "This agent is not available. It was deleted, or you can no "
+                "longer use it."
+            )
+        return
     persona_id = delegated_persona_id(address) or 0
     if not get_delegated_personas_for_user(db_session, user, persona_id):
         raise DelegatedAgentUnavailableError(
@@ -160,7 +191,7 @@ def delegated_child_setup(
 ) -> DelegatedSetup:
     """The root's `setup` with the agent's own configuration. The child's file
     list adds the agent's files to the chat's."""
-    persona_id = delegated_persona_id(address) or 0
+    persona_id = called_persona_id(address) or 0
     with get_session_with_current_tenant() as db_session:
         check_delegated_access(db_session, user, address)
         persona = get_persona_for_chat_turn(db_session, persona_id)
@@ -185,7 +216,11 @@ def delegated_child_setup(
             resolve_context_user_files(persona, None, user.id, db_session).agent
         )
         tool_configuration = capture_persona_tool_configuration(persona, db_session)
-        definition = _definition(persona)
+        definition = (
+            mention_definition(persona)
+            if mentioned_persona_id(address) is not None
+            else _definition(persona)
+        )
         listed = {file.file_id for file in setup.session_files}
         session_files = [
             *setup.session_files,

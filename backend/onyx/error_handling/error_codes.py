@@ -53,6 +53,8 @@ class OnyxErrorCode(Enum):
     MISSING_REQUIRED_FIELD = ("MISSING_REQUIRED_FIELD", 400)
     QUERY_REJECTED = ("QUERY_REJECTED", 400)
     AGENT_IN_PROJECT_CHAT = ("AGENT_IN_PROJECT_CHAT", 400)
+    # An incognito chat keeps no subagents, so it takes no agent mention.
+    AGENT_IN_INCOGNITO_CHAT = ("AGENT_IN_INCOGNITO_CHAT", 400)
 
     NOT_FOUND = ("NOT_FOUND", 404)
     CONNECTOR_NOT_FOUND = ("CONNECTOR_NOT_FOUND", 404)
@@ -92,7 +94,7 @@ class OnyxErrorCode(Enum):
     # is too large, its conversion failed or ran out of time, or the
     # deployment has no sandbox. Clients offer the download instead.
     PREVIEW_UNAVAILABLE = ("PREVIEW_UNAVAILABLE", 422)
-    MULTIPLE_AGENT_MENTIONS = ("MULTIPLE_AGENT_MENTIONS", 422)
+    TOO_MANY_AGENT_MENTIONS = ("TOO_MANY_AGENT_MENTIONS", 422)
 
     # --------------------------------------------------------------------------
     # Rate Limiting / Quotas (429 / 402)

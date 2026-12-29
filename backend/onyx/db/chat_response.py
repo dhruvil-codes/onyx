@@ -107,7 +107,7 @@ from onyx.server.query_and_chat.chat_utils import (
     mime_type_to_chat_file_type,
     tool_output_chat_file_type,
 )
-from onyx.skills.naming import delegated_persona_id
+from onyx.skills.naming import called_persona_id
 from onyx.tools.models import CustomToolCallSummary, ToolCallInfo
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
@@ -879,8 +879,8 @@ def reserve_child_response__no_commit(
             # A delegated agent and its children run that agent. Any other
             # child runs the agent that wrote the root response: the chat's,
             # or the agent the question named.
-            persona_id=delegated_persona_id(agent_type)
-            or delegated_persona_id(parent.chat_session.agent_type)
+            persona_id=called_persona_id(agent_type)
+            or called_persona_id(parent.chat_session.agent_type)
             or (
                 root.persona_id
                 if root.persona_id is not None

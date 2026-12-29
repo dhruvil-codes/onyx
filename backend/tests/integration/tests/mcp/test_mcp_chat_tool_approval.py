@@ -1757,6 +1757,8 @@ def test_an_agents_call_waits_durably_and_the_root_follows_up(
             text="Started the mailer.",
             conditions=RequestConditions(has_results_for=["spawn-mailer"]),
         ),
+        # The chat's agent adds nothing to the named agent's answer.
+        Reply(text=""),
         Reply(
             text="The mailer reported.",
             conditions=RequestConditions(prompt_contains=["Mailer report"]),
@@ -1807,12 +1809,12 @@ def test_an_agents_call_waits_durably_and_the_root_follows_up(
     def followed_up() -> bool:
         status = _status(admin_user, chat_session_id)
         return (
-            "The mailer reported." in _answers(admin_user, chat_session_id)
+            "The mailer reported." in _named_agent_answers(admin_user, chat_session_id)
             and not status["is_processing"]
             and not status["has_active_subagents"]
         )
 
-    _until(followed_up, "the root answers the agent's result")
+    _until(followed_up, "the named agent answers its agent's result")
     tool_result = mock_llm.requests_in(task)[-1].tool_result(AGENT_CALL_ID)
     assert tool_result is not None
     if outcome == "approved":
@@ -2560,13 +2562,13 @@ def test_the_decisions_mcp_headers_reach_the_continued_call(
     assert tool_result is not None and "x-approval-test=from-decision" in tool_result
 
 
-HandoffChat = tuple[UUID, DATestPersona]
+MentionChat = tuple[UUID, DATestPersona]
 
 
 @pytest.fixture
-def handoff_chat(
+def mention_chat(
     connected_mcp_server: ConnectedMCPServer, admin_user: DATestUser
-) -> Generator[HandoffChat, None, None]:
+) -> Generator[MentionChat, None, None]:
     """A chat whose agent has no link to the server's integration, and an
     agent with its hello action. Teardown deletes the chat and both agents."""
     chat_agent = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
@@ -2590,17 +2592,17 @@ def handoff_chat(
 @pytest.mark.parametrize("chat_allows_no_integration", [False, True])
 def test_an_approval_uses_the_integrations_of_the_mentioned_agent(
     connected_mcp_server: ConnectedMCPServer,
-    handoff_chat: HandoffChat,
+    mention_chat: MentionChat,
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
     streaming_api: str,
     chat_allows_no_integration: bool,
 ) -> None:
-    """The approval of a mentioned agent's call checks that agent's
-    integrations, not those of the chat's agent. The chat's saved tool
-    choices are its own agent's, so an allow list without the integration
-    does not refuse the mentioned agent's call."""
-    chat_session_id, mentioned = handoff_chat
+    """The agent that the message names runs as a subagent, and the approval
+    of its call checks its integrations, not those of the chat's agent. The
+    chat's saved tool choices are its own agent's, so an allow list without
+    the integration does not refuse the named agent's call."""
+    chat_session_id, mentioned = mention_chat
     if chat_allows_no_integration:
         client.patch(
             f"{API_SERVER_URL}/chat/chat-session/{chat_session_id}/tool-options",
@@ -2614,6 +2616,8 @@ def test_an_approval_uses_the_integrations_of_the_mentioned_agent(
         nonce,
         Reply(tool_calls=[hello], conditions=RequestConditions(offers=[hello.name])),
         Reply(text="Done.", conditions=RequestConditions(has_results_for=[CALL_ID])),
+        # The chat's agent adds nothing to the named agent's answer.
+        Reply(text=""),
         conditions=RequestConditions(prompt_contains=[nonce]),
     )
     decisions: list[dict[str, str]] = []
@@ -2638,21 +2642,56 @@ def test_an_approval_uses_the_integrations_of_the_mentioned_agent(
     assert [
         (decision["decision"], decision["decided_via"]) for decision in decisions
     ] == [("APPROVED", "USER")]
-    tool_result = mock_llm.requests_in(nonce)[-1].tool_result(CALL_ID)
+    # The named agent's wait on the user parks the turn; the decision
+    # resumes it.
+    _until(
+        lambda: (
+            len(mock_llm.requests_in(nonce)) == 3
+            and not _status(admin_user, chat_session_id)["is_processing"]
+        ),
+        "the resumed turn ends",
+    )
+    tool_result = mock_llm.requests_in(nonce)[1].tool_result(CALL_ID)
     assert tool_result is not None and "Hello, team!" in tool_result
+
+
+def _named_agent_answers(user: DATestUser, chat_session_id: UUID) -> list[str]:
+    """The saved answers of the chat's subagents that the user named."""
+    agents = client.get(
+        f"{API_SERVER_URL}/chat/chat-session/{chat_session_id}/agents",
+        headers=user.headers,
+        cookies=user.cookies,
+    )
+    agents.raise_for_status()
+    answers: list[str] = []
+    for agent in agents.json():
+        if not agent["path"].startswith("/root/agent-"):
+            continue
+        history = client.get(
+            f"{API_SERVER_URL}/chat/chat-session/{chat_session_id}"
+            f"/agents/{agent['id']}/history",
+            headers=user.headers,
+            cookies=user.cookies,
+        )
+        history.raise_for_status()
+        answers += [
+            message["message"]
+            for message in history.json()["messages"]
+            if message["message_type"] == "assistant"
+        ]
+    return answers
 
 
 def test_a_mentioned_agents_parked_subagent_resumes_with_that_agents_tools(
     connected_mcp_server: ConnectedMCPServer,
-    handoff_chat: HandoffChat,
+    mention_chat: MentionChat,
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
 ) -> None:
-    """A subagent of a mentioned agent parks on an approval. A later turn of
-    the chat's agent does not take over its run: the approval checks the
-    mentioned agent's integrations, and the run resumes with that agent's
-    tools."""
-    chat_session_id, mentioned = handoff_chat
+    """A subagent that a named agent starts parks on an approval, and the
+    turn waits for it. The approval checks the named agent's integrations,
+    and the subagent resumes with that agent's tools."""
+    chat_session_id, mentioned = mention_chat
     nonce = uuid4().hex
     task = f"Greet the team. {uuid4().hex}"
     hello = _hello(connected_mcp_server, AGENT_CALL_ID, "team")
@@ -2666,10 +2705,11 @@ def test_a_mentioned_agents_parked_subagent_resumes_with_that_agents_tools(
             text="Started the mailer.",
             conditions=RequestConditions(has_results_for=["spawn-mailer"]),
         ),
-        Reply(
-            text="The mailer reported.",
-            conditions=RequestConditions(prompt_contains=["Mailer report"]),
-        ),
+        # The named agent's report on its result, and the chat's agent,
+        # which may add nothing.
+        Reply(text="The mailer reported.", required=False),
+        Reply(text="", required=False),
+        Reply(text="", required=False),
         conditions=RequestConditions(prompt_contains=[nonce]),
     )
     mock_llm.conversation(
@@ -2681,12 +2721,6 @@ def test_a_mentioned_agents_parked_subagent_resumes_with_that_agents_tools(
         ),
         conditions=RequestConditions(prompt_contains=[task]),
     )
-    question = f"Another question. {uuid4().hex}"
-    mock_llm.conversation(
-        question,
-        Reply(text="Second answer."),
-        conditions=RequestConditions(prompt_contains=[question]),
-    )
     started = ChatSessionManager.send_message(
         chat_session_id,
         f"Greet them. {nonce}",
@@ -2694,13 +2728,8 @@ def test_a_mentioned_agents_parked_subagent_resumes_with_that_agents_tools(
         accepts_follow_ups=True,
         mentions=[AgentMention(persona_id=mentioned.id)],
     )
-    assert started.error is None and started.full_message == "Started the mailer."
+    assert started.error is None and "Started the mailer." in started.full_message
     approval_id = _waiting_agent_request(admin_user, chat_session_id)
-    # The chat's agent answers the next question.
-    second = ChatSessionManager.send_message(
-        chat_session_id, question, admin_user, accepts_follow_ups=True
-    )
-    assert second.error is None and second.full_message == "Second answer."
 
     decided = _decide(admin_user, approval_id, "approve_once")
     decided.raise_for_status()
@@ -2709,14 +2738,15 @@ def test_a_mentioned_agents_parked_subagent_resumes_with_that_agents_tools(
         "USER",
     )
 
-    def followed_up() -> bool:
+    def resumed() -> bool:
+        requests = mock_llm.requests_in(task)
         status = _status(admin_user, chat_session_id)
         return (
-            "The mailer reported." in _answers(admin_user, chat_session_id)
+            len(requests) == 2
             and not status["is_processing"]
             and not status["has_active_subagents"]
         )
 
-    _until(followed_up, "the root answers the agent's result")
-    tool_result = mock_llm.requests_in(task)[-1].tool_result(AGENT_CALL_ID)
+    _until(resumed, "the subagent resumes and the turn ends")
+    tool_result = mock_llm.requests_in(task)[1].tool_result(AGENT_CALL_ID)
     assert tool_result is not None and "Hello, team!" in tool_result

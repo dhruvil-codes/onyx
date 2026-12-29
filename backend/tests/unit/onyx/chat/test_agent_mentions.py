@@ -1,0 +1,256 @@
+"""The agents that a message names with `@`: the checks before they run,
+their first message, and how their answers read in later history."""
+
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from onyx.agents.models import (
+    ExecutionStatus,
+    RunFailure,
+    RunFailureKind,
+    RunState,
+    RunStatus,
+    StepRecord,
+)
+from onyx.chat import agent_mentions
+from onyx.chat.agent_mentions import (
+    expand_mention_answers,
+    mention_task_text,
+    mentioned_agent_ids,
+    resolve_agent_mentions,
+)
+from onyx.chat.mention_models import (
+    MAX_AGENT_MENTIONS,
+    AgentMention,
+    RecordedAgentMention,
+    SkillMention,
+)
+from onyx.chat.models import MentionedAgentRun
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.models import (
+    AssistantMessage,
+    TextContent,
+    ToolCall,
+    ToolResultMessage,
+    UserMessage,
+)
+from onyx.prompts.chat_prompts import MENTION_ONLY_TASK, MENTION_RESULT_NOTE
+from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME
+from onyx.tools.models import ToolCallException
+from onyx.tools.tool_implementations.subagents.mention_tools import (
+    AskMentionedAgentTool,
+    mention_answer,
+    mention_calls,
+)
+
+CHAT_AGENT = 1
+
+
+def _chat(
+    project_id: int | None = None, incognito_record_mode: str | None = None
+) -> MagicMock:
+    return MagicMock(
+        persona_id=CHAT_AGENT,
+        project_id=project_id,
+        incognito_record_mode=incognito_record_mode,
+    )
+
+
+def _resolve(mentions: list, chat: MagicMock | None = None) -> list:
+    with (
+        patch.object(agent_mentions, "user_can_access_persona", return_value=True),
+        patch.object(
+            agent_mentions,
+            "get_persona_names",
+            side_effect=lambda _db, ids: {i: f"agent {i}" for i in ids},
+        ),
+    ):
+        return resolve_agent_mentions(
+            MagicMock(), MagicMock(), chat or _chat(), mentions
+        )
+
+
+def test_the_named_agents_are_kept_once_in_order_without_the_chats_own() -> None:
+    mentions = [
+        AgentMention(persona_id=3),
+        SkillMention(name="a:b"),
+        AgentMention(persona_id=2),
+        AgentMention(persona_id=3),
+        AgentMention(persona_id=CHAT_AGENT),
+    ]
+    assert mentioned_agent_ids(mentions) == [3, 2, CHAT_AGENT]
+    assert [record.persona_id for record in _resolve(mentions)] == [3, 2]
+
+
+def test_more_than_the_limit_of_agents_is_refused() -> None:
+    mentions = [AgentMention(persona_id=10 + i) for i in range(MAX_AGENT_MENTIONS + 1)]
+    with pytest.raises(OnyxError) as error:
+        _resolve(mentions)
+    assert error.value.error_code is OnyxErrorCode.TOO_MANY_AGENT_MENTIONS
+    assert len(_resolve(mentions[:MAX_AGENT_MENTIONS])) == MAX_AGENT_MENTIONS
+
+
+@pytest.mark.parametrize(
+    ("chat", "code"),
+    [
+        (_chat(project_id=4), OnyxErrorCode.AGENT_IN_PROJECT_CHAT),
+        (_chat(incognito_record_mode="usage"), OnyxErrorCode.AGENT_IN_INCOGNITO_CHAT),
+    ],
+    ids=["project", "incognito"],
+)
+def test_a_chat_that_keeps_no_agents_refuses_a_named_agent(
+    chat: MagicMock, code: OnyxErrorCode
+) -> None:
+    with pytest.raises(OnyxError) as error:
+        _resolve([AgentMention(persona_id=3)], chat)
+    assert error.value.error_code is code
+
+
+def test_an_agent_the_user_cannot_use_is_refused() -> None:
+    db = MagicMock()
+    with (
+        patch.object(agent_mentions, "user_can_access_persona", return_value=False),
+        pytest.raises(OnyxError) as error,
+    ):
+        resolve_agent_mentions(db, MagicMock(), _chat(), [AgentMention(persona_id=3)])
+    assert error.value.error_code is OnyxErrorCode.AGENT_ACCESS_DENIED
+
+
+def test_a_message_of_only_names_gives_the_fixed_task() -> None:
+    reviewer = RecordedAgentMention(persona_id=3, name="Code Reviewer")
+    assert mention_task_text("@Code Reviewer ", [reviewer]) == MENTION_ONLY_TASK
+    assert (
+        mention_task_text("@Code Reviewer is this OK?", [reviewer])
+        == "@Code Reviewer is this OK?"
+    )
+
+
+def _saved_turn(answer_b: str, own_text: str) -> list:
+    """A saved root response: the scripted call of agent 3 and agent 4, their
+    results, and the root's own reply."""
+    calls = [
+        ToolCall(
+            id="onyx_mention_0",
+            name=ASK_MENTIONED_AGENT_TOOL_NAME,
+            arguments={"agent_id": 3},
+        ),
+        ToolCall(
+            id="onyx_mention_1",
+            name=ASK_MENTIONED_AGENT_TOOL_NAME,
+            arguments={"agent_id": 4},
+        ),
+    ]
+    return [
+        AssistantMessage(id="r:0", content=list(calls)),
+        ToolResultMessage(
+            tool_call_id="onyx_mention_0",
+            tool_name=ASK_MENTIONED_AGENT_TOOL_NAME,
+            content=f"{MENTION_RESULT_NOTE.format(name='Reviewer')}\n\n{answer_b}",
+        ),
+        ToolResultMessage(
+            tool_call_id="onyx_mention_1",
+            tool_name=ASK_MENTIONED_AGENT_TOOL_NAME,
+            content="Poet did not finish its answer (failed).",
+            is_error=True,
+        ),
+        AssistantMessage(id="r:1", content=[TextContent(text=own_text)]),
+    ]
+
+
+def _expand(turn_agent: int, own_text: str = "I updated the doc.") -> tuple:
+    return expand_mention_answers(
+        _saved_turn("REVIEWER: looks fine.", own_text),
+        response_id=9,
+        turn_agent_id=turn_agent,
+        names={3: "Reviewer", 4: "Poet"},
+        token_counter=len,
+    )
+
+
+def test_a_named_agent_reads_its_earlier_answer_as_its_own() -> None:
+    answers, rest = _expand(turn_agent=3)
+    # Its own answer has no label; the other agent's has one.
+    assert isinstance(answers[0], AssistantMessage)
+    assert answers[0].text == "REVIEWER: looks fine."
+    assert isinstance(answers[1], UserMessage) and "Poet" in answers[1].text
+    assert answers[2].text == "Poet did not finish its answer (failed)."
+    assert [message.text for message in rest] == ["I updated the doc."]
+
+
+def test_the_chats_agent_reads_each_answer_once_after_its_agents_name() -> None:
+    answers, rest = _expand(turn_agent=CHAT_AGENT)
+    labels = [m.text for m in answers if isinstance(m, UserMessage)]
+    texts = [m.text for m in answers if isinstance(m, AssistantMessage)]
+    assert len(labels) == 2 and "Reviewer" in labels[0] and "Poet" in labels[1]
+    assert texts == [
+        "REVIEWER: looks fine.",
+        "Poet did not finish its answer (failed).",
+    ]
+    # The scripted call and its results leave; no copy stays as a tool result.
+    assert not any(isinstance(m, ToolResultMessage) for m in [*answers, *rest])
+    assert all(MENTION_RESULT_NOTE[:20] not in m.text for m in answers)
+
+
+def test_a_root_that_added_nothing_leaves_no_answer_in_history() -> None:
+    answers, rest = _expand(turn_agent=3, own_text="")
+    assert answers and rest == []
+
+
+def _child(status: RunStatus, text: str, failure: RunFailure | None = None) -> RunState:
+    return RunState(
+        run_id="5",
+        status=status,
+        failure=failure,
+        steps=[
+            StepRecord(
+                input_messages=[],
+                message=AssistantMessage(id="5:0", content=[TextContent(text=text)]),
+                generation_status=ExecutionStatus.COMPLETE,
+            )
+        ]
+        if text
+        else [],
+    )
+
+
+def _tool() -> AskMentionedAgentTool:
+    runs = (MentionedAgentRun(persona_id=3, name="Reviewer", task="t", messages=[]),)
+    return AskMentionedAgentTool(runs, MagicMock(), max_steps=5)
+
+
+def test_a_finished_answer_is_the_calls_result_after_the_note() -> None:
+    invocation = MagicMock(arguments={"agent_id": 3}, call_id="onyx_mention_0")
+    result = _tool()._result_from_children(
+        invocation, MagicMock(), [_child(RunStatus.COMPLETE, "fine")]
+    )
+    assert not result.is_error
+    assert result.content == f"{MENTION_RESULT_NOTE.format(name='Reviewer')}\n\nfine"
+
+
+def test_a_stopped_answer_keeps_what_the_agent_wrote() -> None:
+    invocation = MagicMock(arguments={"agent_id": 3}, call_id="onyx_mention_0")
+    result = _tool()._result_from_children(
+        invocation,
+        MagicMock(),
+        [
+            _child(
+                RunStatus.CANCELLED,
+                "half an answer",
+                RunFailure(kind=RunFailureKind.STOPPED_BY_USER, message="stopped"),
+            )
+        ],
+    )
+    assert result.is_error
+    assert "Reviewer did not finish its answer (stopped)" in result.content
+    assert result.content.endswith("half an answer")
+    assert mention_answer(_child(RunStatus.COMPLETE, "")) == ""
+
+
+def test_only_the_scripted_step_calls_a_named_agent() -> None:
+    runs = (MentionedAgentRun(persona_id=3, name="Reviewer", task="t", messages=[]),)
+    assert [call.id for call in mention_calls(runs)] == ["onyx_mention_0"]
+    model_call = MagicMock(arguments={"agent_id": 3}, call_id="toolu_123")
+    with pytest.raises(ToolCallException):
+        _tool()._run(model_call, MagicMock())

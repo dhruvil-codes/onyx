@@ -42,7 +42,7 @@ from tests.integration.mock_services.mock_llm_server.models import (
     RequestConditions,
     ToolCall,
 )
-from tests.integration.tests.chat.test_agent_handoff import AGENT_MODEL_NAME
+from tests.integration.tests.chat.test_agent_mentions import AGENT_MODEL_NAME
 from tests.integration.tests.chat.test_pending_messages_and_subagents import (
     WAIT_TIMEOUT_S,
     _agents,
@@ -150,12 +150,16 @@ def test_onyx_is_offered_only_the_agents_that_turn_on_delegation(
     nonce = uuid4().hex
     mock_llm.conversation(
         nonce,
-        *(Reply(text=f"Answer {index}.") for index in range(3)),
+        Reply(text="Answer 0."),
+        # The named agent's answer, and Onyx, which adds nothing.
+        Reply(text="Answer 1."),
+        Reply(text=""),
+        Reply(text="Answer 2."),
         conditions=RequestConditions(prompt_contains=[nonce]),
     )
     chat = ChatSessionManager.create(user_performing_action=basic_user)
     _send(basic_user, chat.id, f"Onyx turn {nonce}")
-    # After an @ handoff, the agent answers and does not delegate.
+    # A named agent runs as a subagent of Onyx and does not delegate.
     _send(basic_user, chat.id, f"Agent turn {nonce}", offered)
     project = ProjectManager.create(
         name="Delegation", user_performing_action=basic_user
@@ -166,7 +170,8 @@ def test_onyx_is_offered_only_the_agents_that_turn_on_delegation(
     _send(basic_user, project_chat.id, f"Project turn {nonce}")
 
     requests = mock_llm.requests_in(nonce)
-    onyx, *others = (request.prompt_text for request in requests)
+    onyx, named, _onyx_again, in_project = (request.prompt_text for request in requests)
+    others = [named, in_project]
     expected = f"agent:{offered.id}: {offered.description} (The {offered.name} agent.)"
     assert expected in onyx
     capped_line = next(

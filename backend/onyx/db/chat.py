@@ -109,6 +109,7 @@ from onyx.server.query_and_chat.models import (
     ChatMessageDetail,
 )
 from onyx.server.query_and_chat.streaming_models import StreamingError
+from onyx.skills.naming import MENTIONED_AGENT_PREFIX
 from onyx.tools.models import CustomToolCallSummary, IntegrationEntry, ToolOptions
 from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.sandbox.models import (
@@ -1005,13 +1006,23 @@ def get_chat_message(
     chat_message_id: int,
     user_id: UUID | None,
     db_session: Session,
+    *,
+    mention_answers: bool = False,
 ) -> ChatMessage:
+    """A message of a chat of the user. With `mention_answers`, also the
+    answer of an agent that the user named with `@`, which the chat shows as
+    an answer (feedback reads it)."""
     stmt = (
         select(ChatMessage)
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
         .where(
             ChatMessage.id == chat_message_id,
-            ChatSession.spawned_by_message_id.is_(None),
+            or_(
+                ChatSession.spawned_by_message_id.is_(None),
+                ChatSession.agent_type.startswith(MENTIONED_AGENT_PREFIX)
+                if mention_answers
+                else false(),
+            ),
             visible_chat_messages_filter(),
         )
     )

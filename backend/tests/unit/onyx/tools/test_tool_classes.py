@@ -17,6 +17,9 @@ from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
 )
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
+from onyx.tools.tool_implementations.subagents.mention_tools import (
+    AskMentionedAgentTool,
+)
 from onyx.tools.tool_implementations.subagents.subagent_tools import (
     InterruptAgentTool,
     ListAgentsTool,
@@ -54,6 +57,7 @@ DIRECT_TOOLS: dict[type[Tool], DirectReason] = {
     WaitCodeTool: DirectReason.CODE_MODE_OPERATION,
     QuestionTool: DirectReason.SUSPENDS_THE_TURN,
     SpawnAgentTool: DirectReason.CONTROLS_CHILD_AGENTS,
+    AskMentionedAgentTool: DirectReason.CONTROLS_CHILD_AGENTS,
     ListAgentsTool: DirectReason.CONTROLS_CHILD_AGENTS,
     SendMessageTool: DirectReason.CONTROLS_CHILD_AGENTS,
     InterruptAgentTool: DirectReason.CONTROLS_CHILD_AGENTS,

@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -2329,3 +2329,17 @@ def user_can_access_persona(
     stmt = select(Persona).where(Persona.id == persona_id, Persona.deleted.is_(False))
     stmt = _add_user_filters(stmt, user, get_editable=get_editable)
     return db_session.scalar(stmt) is not None
+
+
+def get_persona_names(
+    db_session: Session, persona_ids: Collection[int]
+) -> dict[int, str]:
+    """The name of each agent of `persona_ids` that exists, deleted ones
+    included."""
+    return dict(
+        db_session.execute(
+            select(Persona.id, Persona.name).where(Persona.id.in_(persona_ids))
+        )
+        .tuples()
+        .all()
+    )

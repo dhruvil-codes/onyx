@@ -202,6 +202,12 @@ DELEGATED_AGENTS_PROMPT = """You can also start these agents. Give the address a
 DELEGATED_AGENTS_OMITTED_LINE = (
     "- {count} more agents are not listed: the list is full."
 )
+# A child that the user named with `@` in a conversation with another agent.
+MENTIONED_AGENT_ROLE = "You are an agent in a team of agents. The user named you with @ in a conversation with another agent. You see that conversation above. Each earlier answer that another agent wrote has an <agent> label with that agent's name before it; you did not write those answers. Only an earlier answer with no label is yours. The user sees your answer in full, under your name. Answer the user's latest message as yourself, but do only the part that the user asks of you. When the message also asks for other work, or for work that you cannot do, do not do it and do not mention it: the chat's agent does it after your answer. Other agents that the message names run at the same time as you, and you do not see their answers: do not do their parts."
+# Before a named agent's answer in the root's step: the user sees the answer.
+MENTION_RESULT_NOTE = "The user named {name} with @, and {name} answered below. The user already sees this answer in full, under {name}'s name, so do not repeat or summarize it. Now check the user's message: do every part of it that this answer does not complete, with your own tools, including any part that {name} could not do. Only when this answer completes all that the user asked, end your turn with no text."
+# The task of a mentioned agent when the user's message has no other text.
+MENTION_ONLY_TASK = "The user named you and wrote nothing else. Answer the user's latest message in the conversation above."
 SUBAGENT_INSTRUCTIONS = f"""{SUBAGENT_ROLE}
 {SUBAGENT_SPAWN_LINE}"""
 

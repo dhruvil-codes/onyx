@@ -25,6 +25,12 @@ from onyx.browser_extension.relay import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.chat.agent_mentions import (
+    mention_task_text,
+    mentioned_agent_ids,
+    resolve_agent_mentions,
+    with_mention_answers,
+)
 from onyx.chat.argument_headers import (
     turn_argument_headers__no_commit,
 )
@@ -60,8 +66,6 @@ from onyx.chat.incognito import (
 from onyx.chat.incognito_context import incognito_session_ended
 from onyx.chat.mention_models import (
     AcceptedPicks,
-    RecordedAgentMention,
-    mentioned_agent_id,
 )
 from onyx.chat.models import (
     AnswerStream,
@@ -70,6 +74,7 @@ from onyx.chat.models import (
     ChatResponseOutcome,
     ChatTurnSetup,
     CreateChatSessionID,
+    MentionedAgentRun,
     ParkedRun,
     PersonaPromptConfig,
     QueuedChatTurn,
@@ -135,7 +140,7 @@ from onyx.db.enums import (
 from onyx.db.memory import get_memories
 from onyx.db.model_configuration import fetch_model_configuration_by_id
 from onyx.db.models import ChatMessage, ChatSession, Persona, User
-from onyx.db.persona import get_persona_for_chat_turn, user_can_access_persona
+from onyx.db.persona import get_persona_for_chat_turn
 from onyx.db.question_request import accepted_browser_switch
 from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.skill import list_chat_skills
@@ -265,24 +270,6 @@ def _load_session(
     )
 
     return chat_session
-
-
-def require_handoff_access(
-    db_session: Session,
-    user: User,
-    persona_id: int | None,
-    chat_session: ChatSession,
-) -> None:
-    """Refuse a turn of another agent than the chat's that the user cannot
-    use, or in a project chat."""
-    if persona_id is None or persona_id == chat_session.persona_id:
-        return
-    if chat_session.project_id is not None:
-        raise OnyxError(OnyxErrorCode.AGENT_IN_PROJECT_CHAT, "No agents in projects")
-    if persona_id != DEFAULT_PERSONA_ID and not user_can_access_persona(
-        db_session, persona_id, user
-    ):
-        raise OnyxError(OnyxErrorCode.AGENT_ACCESS_DENIED, "No access to this agent")
 
 
 def _select_models(
@@ -564,7 +551,7 @@ def prepare_chat_turn(
                     chat_session,
                     request_headers if queued_headers is None else queued_headers,
                     user_id=user.id,
-                    agent_id=mentioned_agent_id(new_msg_req.mentions),
+                    named_agent_ids=mentioned_agent_ids(new_msg_req.mentions),
                     save=record_mode_persists_content(
                         chat_session.incognito_record_mode
                     ),
@@ -634,19 +621,14 @@ def prepare_chat_turn(
                 # The route checked before the response parked and released
                 # admission; a send does not attach under a parked response.
                 raise OnyxError(OnyxErrorCode.APPROVAL_PENDING, USER_INPUT_PENDING)
-            # The agent of the response that the turn continues, or of the
-            # question's mention (saved, on a regeneration); None: the session's.
+            # The agent of the response that the turn continues; None: the
+            # session's. An agent that the question names runs as a subagent.
             if agent_host and host_persona_id is not None:
                 agent_id = host_persona_id
             elif parent_is_history or resumed_response_id is not None or results_turn:
                 agent_id = None if request_rebuild else parent_message.persona_id
             else:
-                agent_id = mentioned_agent_id(
-                    parent_message.mentions
-                    if queued_turn is None
-                    and parent_message.message_type == MessageType.USER
-                    else new_msg_req.mentions
-                )
+                agent_id = None
             # The chat's saved tool choices are the chat agent's; another
             # agent's turn that the server starts keeps all of its own tools.
             # A parked run keeps the options its checkpoint saved.
@@ -727,7 +709,6 @@ def prepare_chat_turn(
             # After a queued question is saved, so the error answers it.
             persona = chat_session.persona
             if agent_id is not None and agent_id != chat_session.persona_id:
-                require_handoff_access(db_session, user, agent_id, chat_session)
                 persona = get_persona_for_chat_turn(db_session, agent_id)
                 # A regeneration, resume or results turn takes the agent of a
                 # saved message, which the key's agent list must allow too.
@@ -797,6 +778,22 @@ def prepare_chat_turn(
                 raise OnyxError(
                     OnyxErrorCode.NOT_FOUND,
                     "The model that this response ran on is no longer available",
+                )
+            # Each model would run the named agents again. Validate before
+            # the message is saved.
+            if len(selected_models) > 1 and mentioned_agent_ids(
+                [
+                    *new_msg_req.mentions,
+                    *(
+                        parent_message.mentions
+                        if parent_message.message_type == MessageType.USER
+                        else []
+                    ),
+                ]
+            ):
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT,
+                    "A message that names agents runs with one model",
                 )
             if asked_deep_research:
                 # Validate before the user message is saved.
@@ -1118,10 +1115,32 @@ def prepare_chat_turn(
                 if accepts_picks
                 else AcceptedPicks()
             )
-            if accepts_question and mentioned_agent_id(picked) is not None:
-                picks.mentions.insert(
-                    0, RecordedAgentMention(persona_id=persona.id, name=persona.name)
+            # The agents that the question names run as subagents of this
+            # response. A regeneration runs them again, after the same checks;
+            # a resumed response keeps its first step's calls of them.
+            agent_mentions = (
+                resolve_agent_mentions(
+                    db_session,
+                    user,
+                    chat_session,
+                    picked if accepts_question else parent_message.mentions,
+                    key_scope,
                 )
+                if accepts_question
+                or regenerates
+                or (
+                    resumed_response_id is not None
+                    and parent_message.message_type == MessageType.USER
+                )
+                else []
+            )
+            # A restricted key's turn offers only search, so it runs no agents.
+            if agent_mentions and search_only:
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT, "This key cannot run other agents"
+                )
+            if accepts_question:
+                picks.mentions[0:0] = agent_mentions
             # A regeneration of a deep research question is a run of its own,
             # so it needs deep research on now, whenever the pick was saved.
             regenerates_research = regenerates and picks_deep_research(
@@ -1449,6 +1468,25 @@ def prepare_chat_turn(
                 checkpoint,
                 turn_agent_id=persona.id,
             )
+            # Each named agent gets the same conversation, labelled for it.
+            mention_histories = {
+                mention.persona_id: capture_chat_history(
+                    chat_history,
+                    tool_names,
+                    token_counter,
+                    checkpoint,
+                    turn_agent_id=mention.persona_id,
+                )
+                for mention in agent_mentions
+            }
+            mention_task = (
+                mention_task_text(
+                    new_msg_req.message if accepts_question else parent_message.message,
+                    agent_mentions,
+                )
+                if agent_mentions
+                else ""
+            )
             if regenerates and picks.skill_messages:
                 # The added pick belongs to this response, not to the saved
                 # question, so only the captured history holds its message.
@@ -1495,6 +1533,23 @@ def prepare_chat_turn(
             vm_paths={}
             if placed_chat_files is None
             else placed_chat_files.upload_paths,
+        )
+        mention_runs = tuple(
+            MentionedAgentRun(
+                persona_id=mention.persona_id,
+                name=mention.name,
+                task=mention_task,
+                messages=(
+                    converted := convert_chat_history(
+                        chat_history=mention_histories[mention.persona_id],
+                        files=loaded_files,
+                        vm_paths={}
+                        if placed_chat_files is None
+                        else placed_chat_files.upload_paths,
+                    )
+                ).messages[: converted.input_start],
+            )
+            for mention in agent_mentions
         )
         if not any(
             tool.in_code_tool_id == FILE_READER_TOOL_ID
@@ -1657,6 +1712,7 @@ def prepare_chat_turn(
             chat_skills=turn_skills,
             skill_authoring=skill_authoring,
             delegated_agents=delegated_agents,
+            agent_mentions=mention_runs,
             can_delegate=not search_only
             and chat_can_delegate(persona.id, chat_session.project_id),
             agent_definitions=built_in_agent_definitions(
@@ -2313,7 +2369,9 @@ def gather_stream_full(
 
     outcome = response_future.result(timeout=CHAT_RESPONSE_WAIT_TIMEOUT_S)
     snapshot = outcome.response
-    final_answer = snapshot.answer or ""
+    # The saved text: the named agents' answers, under their names, before
+    # the response's own text.
+    final_answer = with_mention_answers(snapshot).answer or ""
 
     reasoning = snapshot.reasoning
 
