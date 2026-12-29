@@ -682,8 +682,13 @@ function withLoadableImage(
 function AnswerAgentLabel({ agent }: { agent: AnswerAgent }) {
   if (agent.id === DEFAULT_AGENT_ID) return null;
   return (
-    <div
-      className="flex flex-row items-center gap-1.5 pb-2"
+    <Section
+      flexDirection="row"
+      justifyContent="start"
+      alignItems="center"
+      width="full"
+      gap={1.5}
+      padding={[0, 0, 2, 0]}
       data-testid="answer-agent"
     >
       <AgentAvatar agent={agent} size={16} />
@@ -696,7 +701,7 @@ function AnswerAgentLabel({ agent }: { agent: AnswerAgent }) {
       >
         {agent.name}
       </Text>
-    </div>
+    </Section>
   );
 }
 
