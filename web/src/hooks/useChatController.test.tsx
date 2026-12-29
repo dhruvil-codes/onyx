@@ -1557,9 +1557,13 @@ test("an edit of another agent's question sends no tool choices or model made fo
   );
 });
 
-test.each(["edit", "regenerate"] as const)(
-  "a %s of the chat agent's question under a chip keeps the chat's saved tool choices",
-  async (kind) => {
+test.each([
+  ["edit", true],
+  ["regenerate", true],
+  ["edit", false],
+] as const)(
+  "a %s of the chat agent's question under a chip sends the chat's saved tool choices (saved: %s)",
+  async (kind, hasSaved) => {
     useChatSessionStore.setState({
       sessions: new Map(),
       currentSessionId: "session",
@@ -1593,7 +1597,7 @@ test.each(["edit", "regenerate"] as const)(
         toolConfiguration: {
           ...toolConfiguration,
           agentId: 7,
-          chatToolOptions: saved,
+          chatToolOptions: hasSaved ? saved : undefined,
         },
         activeAgent: agent(7),
         sessionAgent: agent(5),
@@ -1627,12 +1631,15 @@ test.each(["edit", "regenerate"] as const)(
         }),
       })
     );
+    // A chat with no saved choices sends none, so nothing is narrowed.
     expect(sendMessage).toHaveBeenLastCalledWith(
       expect.objectContaining({
         toolOptions: expect.objectContaining({
-          allowed: saved.allowed,
+          allowed: hasSaved ? saved.allowed : null,
           preferred: null,
-          internal_search_filters: saved.internal_search_filters,
+          internal_search_filters: hasSaved
+            ? saved.internal_search_filters
+            : null,
         }),
       })
     );
