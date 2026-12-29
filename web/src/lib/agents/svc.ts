@@ -10,6 +10,7 @@ import type {
 import {
   AgentUpsertParameters,
   AgentUpsertRequest,
+  type FullAgent,
   PersonaSharePermission,
 } from "@/lib/agents/types";
 
@@ -106,10 +107,11 @@ export async function updateAgent(
  * those that the agent as the viewer reads it lacks, such as a model the
  * viewer cannot use. Throws on failure with the server's message.
  */
+/** Saves the sent fields and gives the agent as the server stored it. */
 export async function patchAgent(
   agentId: number,
   fields: PersonaPatchRequest
-): Promise<void> {
+): Promise<FullAgent> {
   const res = await fetch(`/api/persona/${agentId}/fields`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
@@ -119,6 +121,7 @@ export async function patchAgent(
   if (!res.ok) {
     throw new Error(await parseErrorDetail(res, "Failed to save the agent"));
   }
+  return (await res.json()) as FullAgent;
 }
 
 /** A new avatar: an uploaded image, or an icon (null is the default). */

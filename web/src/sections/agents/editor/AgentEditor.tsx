@@ -12,7 +12,6 @@ import {
   agentFormValues,
   agentPatch,
   changedTabs,
-  savedValues,
   firstError,
   useAgentFormSchema,
   type AgentFormValues,
@@ -175,8 +174,9 @@ function AgentDraftState({
     }
     setSaving(true);
     setSending(values);
+    let stored: FullAgent;
     try {
-      await patchAgent(agent.id, patch);
+      stored = await patchAgent(agent.id, patch);
     } catch (error) {
       // Edit mode stays open with the draft, so the user can try again.
       toast.error(
@@ -196,10 +196,10 @@ function AgentDraftState({
     setSending(null);
     // The values that this save sent; the effect below closes edit mode only
     // when the user changed nothing while it ran.
-    setSaved({
-      sent: values,
-      after: savedValues(values, initial, patch, tools),
-    });
+    // The next save compares against the agent as the server stored it,
+    // with what the server derives (such as delegation that an empty
+    // description turned off) and the tools that it kept.
+    setSaved({ sent: values, after: agentFormValues(stored, tools) });
   }
 
   useEffect(() => {

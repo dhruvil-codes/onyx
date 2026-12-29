@@ -557,20 +557,30 @@ test("Edit keeps the user on the Activity tab", async () => {
 
 const editCopy = copy.edit;
 
+/** The agent that `mockEditor` serves. */
+function editorAgent(over: Record<string, unknown> = {}) {
+  return {
+    ...agent,
+    // The editor cannot use the agent's model, so the page has none.
+    default_model_configuration_id: null,
+    system_prompt: "Old instructions",
+    permissions: { edit: true },
+    ...over,
+  };
+}
+
+/** The partial save answers, as the server does, with the stored agent. */
+function storedAfter(init: RequestInit | undefined, over = {}) {
+  return { ...editorAgent(over), ...JSON.parse(String(init?.body ?? "{}")) };
+}
+
 /** The agent's routes for an editor, with the partial save. */
 function mockEditor(
   over: Record<string, unknown> = {},
-  save: unknown = { id: 7 }
+  save: unknown = (init?: RequestInit) => storedAfter(init, over)
 ) {
   return mockFetch({
-    "/api/persona/7": {
-      ...agent,
-      // The editor cannot use the agent's model, so the page has none.
-      default_model_configuration_id: null,
-      system_prompt: "Old instructions",
-      permissions: { edit: true },
-      ...over,
-    },
+    "/api/persona/7": editorAgent(over),
     "/api/integrations": linear,
     "PATCH /api/persona/7/fields": save,
   });
@@ -954,13 +964,14 @@ test("a value set back while a save runs is saved by the next save", async () =>
   const success = jest.spyOn(toast, "success");
   let finishSave: (value: unknown) => void = () => undefined;
   let saves = 0;
-  const fetchMock = mockEditor({}, () =>
-    saves++ === 0
-      ? new Promise((resolve) => {
-          finishSave = resolve;
-        })
-      : { id: 7 }
-  );
+  let firstSave: RequestInit | undefined;
+  const fetchMock = mockEditor({}, (init?: RequestInit) => {
+    if (saves++ > 0) return storedAfter(init);
+    firstSave = init;
+    return new Promise((resolve) => {
+      finishSave = resolve;
+    });
+  });
   render(<CustomizeAgentPage agentId={7} />);
 
   const textarea = field<HTMLTextAreaElement>(
@@ -973,7 +984,7 @@ test("a value set back while a save runs is saved by the next save", async () =>
   // The user sets the field back to its stored value while the save runs.
   await userEvent.clear(textarea);
   await userEvent.type(textarea, "Old instructions");
-  finishSave({ id: 7 });
+  finishSave(storedAfter(firstSave));
   await waitFor(() => expect(success).toHaveBeenCalledWith(editCopy.saved));
 
   await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
@@ -982,6 +993,54 @@ test("a value set back while a save runs is saved by the next save", async () =>
   const [, second] = saveCalls(fetchMock);
   expect(JSON.parse(String(second?.[1]?.body))).toEqual({
     system_prompt: "Old instructions",
+  });
+});
+
+test("the next save compares against what the server stored, not what was sent", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/agents/7?tab=instructions&edit=1"
+  );
+  const success = jest.spyOn(toast, "success");
+  let finishSave: (value: unknown) => void = () => undefined;
+  let saves = 0;
+  let firstSave: RequestInit | undefined;
+  const fetchMock = mockEditor({}, (init?: RequestInit) => {
+    if (saves++ > 0) return storedAfter(init);
+    firstSave = init;
+    return new Promise((resolve) => {
+      finishSave = resolve;
+    });
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  await userEvent.type(
+    field(await shownTab(), "textarea[name='instructions']"),
+    " more"
+  );
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+  await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(1));
+  // A change on another tab while the save runs keeps edit mode open.
+  await userEvent.click(screen.getByRole("tab", { name: /^Overview/ }));
+  const overview = await shownTab(/overview$/);
+  await userEvent.clear(field(overview, "textarea[name='description']"));
+  await userEvent.type(
+    field(overview, "textarea[name='description']"),
+    "Answers billing questions"
+  );
+  // The server stores other instructions than the save sent.
+  finishSave({ ...storedAfter(firstSave), system_prompt: "Stored by server" });
+  await waitFor(() => expect(success).toHaveBeenCalledWith(editCopy.saved));
+
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+
+  await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(2));
+  const [, second] = saveCalls(fetchMock);
+  expect(JSON.parse(String(second?.[1]?.body))).toMatchObject({
+    system_prompt: "Old instructions more",
+    description: "Answers billing questions",
   });
 });
 

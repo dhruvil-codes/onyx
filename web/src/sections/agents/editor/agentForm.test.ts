@@ -4,7 +4,6 @@ import {
   invalidOverrides,
   agentPatch,
   changedTabs,
-  savedValues,
 } from "@/sections/agents/editor/agentForm";
 
 // The catalog lists no tool, so no switch shows: search is unavailable now,
@@ -224,38 +223,42 @@ test("create turns delegation off for a restored draft with no description", () 
   expect(createRequest(draft, {}, true).allow_delegation).toBe(false);
 });
 
-test("Knowledge off after a save that turned search on removes search", () => {
-  const tools = {
-    search: { id: 1, in_code_tool_id: "SearchTool" },
-  } as unknown as Parameters<typeof agentPatch>[2];
-  const initial = agentFormValues(
-    { tools: [] } as unknown as Parameters<typeof agentFormValues>[0],
+// After a save, the editor compares against the agent as the server
+// stored it (`agentFormValues` of the save response).
+const fromServer = (
+  agent: Record<string, unknown>,
+  tools: Record<string, unknown> = {}
+) =>
+  agentFormValues(
+    agent as unknown as Parameters<typeof agentFormValues>[0],
     tools as unknown as Parameters<typeof agentFormValues>[1]
   );
-  const knowledgeOn = { ...initial, enable_knowledge: true };
-  const first = agentPatch(knowledgeOn, initial, tools, true);
-  expect(first.add_tool_ids).toEqual([1]);
 
-  // Edit mode stayed open, so the next save compares against this save.
-  const after = savedValues(knowledgeOn, initial, first, tools);
+test("Knowledge off after a save that turned search on removes search", () => {
+  const tools = { search: { id: 1, in_code_tool_id: "SearchTool" } };
+  const after = fromServer(
+    { tools: [{ id: 1, in_code_tool_id: "SearchTool" }] },
+    tools
+  );
+  expect(after.has_search_tool).toBe(true);
+
   const second = agentPatch(
     { ...after, enable_knowledge: false },
     after,
-    tools,
+    tools as unknown as Parameters<typeof agentPatch>[2],
     true
   );
 
   expect(second.remove_tool_ids).toEqual([1]);
 });
 
-test("Knowledge on after a save that removed an unavailable search tool adds nothing stale", () => {
-  const off = { ...stored, enable_knowledge: false };
-  const first = agentPatch(off, stored, {}, true);
-  expect(first.remove_tool_ids).toEqual([1]);
-
-  // Edit mode stayed open, so the next save compares against this save.
-  const after = savedValues(off, stored, first, {});
+test("a save that removed an unavailable search tool leaves nothing stale to add", () => {
+  // The server kept only the code tool.
+  const after = fromServer({
+    tools: [{ id: 9, in_code_tool_id: "PythonTool" }],
+  });
   expect(after.kept_tools.map((tool) => tool.id)).toEqual([9]);
+
   const second = agentPatch(
     { ...after, enable_knowledge: true },
     after,
@@ -267,18 +270,14 @@ test("Knowledge on after a save that removed an unavailable search tool adds not
 });
 
 test("a save that turned delegation off lets a later save turn it on again", () => {
-  const on = {
-    ...stored,
-    description: "Answers billing",
-    allow_delegation: true,
-  };
-  const cleared = { ...on, description: "" };
-  const first = agentPatch(cleared, on, {}, true);
-  expect(first.allow_delegation).toBe(false);
-
-  // Edit mode stayed open, so the next save compares against this save.
-  const after = savedValues(cleared, on, first, {});
+  // An empty description turned delegation off on the server.
+  const after = fromServer({
+    description: "",
+    allow_delegation: false,
+    tools: [],
+  });
   expect(after.allow_delegation).toBe(false);
+
   const second = agentPatch(
     { ...after, description: "Answers billing", allow_delegation: true },
     after,

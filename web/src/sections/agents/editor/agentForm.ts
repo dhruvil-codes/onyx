@@ -325,33 +325,6 @@ function integrationLinks(
   }));
 }
 
-/** The values after a successful `patch` from `initial`: the sent values,
- * without the kept tools that the patch removed, with the delegation setting
- * that the patch stored, and with the search tool that the patch added or
- * removed. */
-export function savedValues(
-  values: AgentFormValues,
-  initial: AgentFormValues,
-  patch: PersonaPatchRequest,
-  tools: BuiltInTools
-): AgentFormValues {
-  const removed = new Set(patch.remove_tool_ids ?? []);
-  const saved = {
-    ...values,
-    kept_tools: values.kept_tools.filter((tool) => !removed.has(tool.id)),
-    // An empty description turns delegation off whatever the switch holds.
-    allow_delegation: patch.allow_delegation ?? initial.allow_delegation,
-  };
-  const search = tools.search?.id;
-  if (search === undefined) return saved;
-  return {
-    ...saved,
-    has_search_tool:
-      (patch.add_tool_ids?.includes(search) ?? false) ||
-      (initial.has_search_tool && !removed.has(search)),
-  };
-}
-
 /**
  * The fields that a save sends: only those that changed since the edit
  * started, on every tab, so a save never writes back a field that the editor
