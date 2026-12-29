@@ -51,10 +51,14 @@ def test_saved_options_narrow_only_the_chats_own_agent(
     assert with_auto.call_args.args[1] is True
 
 
-def test_two_called_agents_with_one_integration_take_the_stricter_setting() -> None:
+@pytest.mark.parametrize("order", [(10, 11), (11, 10)], ids=["a_first", "b_first"])
+def test_two_called_agents_with_one_integration_take_the_stricter_setting(
+    order: tuple[int, int],
+) -> None:
     """A VM request does not say which called agent sent it. An integration
-    that two of them hold takes the stricter setting of each action, and one
-    that only one holds keeps that agent's settings."""
+    that two of them hold takes the stricter setting of each action, whichever
+    agent comes first, and one that only one holds keeps that agent's
+    settings."""
     shared_a = MagicMock(
         settings=ActionSettings(
             default=LinkValue.ALLOW, actions={1: LinkValue.BLOCKED, 2: LinkValue.ALLOW}
@@ -66,6 +70,7 @@ def test_two_called_agents_with_one_integration_take_the_stricter_setting() -> N
             default=LinkValue.INHERIT, actions={2: LinkValue.ASK, 3: LinkValue.ALLOW}
         )
     )
+    shared_b.model_copy = lambda update: MagicMock(settings=update["settings"])
     only_b = MagicMock(settings=ActionSettings(default=LinkValue.ALLOW))
     by_persona = {10: {7: shared_a}, 11: {7: shared_b, 8: only_b}}
     chat_session = MagicMock(persona_id=CHAT_AGENT_ID, tool_options=None)
@@ -84,7 +89,7 @@ def test_two_called_agents_with_one_integration_take_the_stricter_setting() -> N
         patch.object(
             policy,
             "get_delegated_personas_for_user",
-            return_value=[MagicMock(id=10), MagicMock(id=11)],
+            return_value=[MagicMock(id=persona_id) for persona_id in order],
         ),
         patch.object(policy, "with_chat_auto", side_effect=lambda held, _auto: held),
     ):
@@ -112,3 +117,31 @@ def test_stricter_settings_never_allow_more_than_either() -> None:
     assert merged.default is LinkValue.ASK
     assert merged.value_for(1) is LinkValue.BLOCKED
     assert merged.argument_overrides == {1: {"team": "alpha", "region": "eu"}}
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "stricter"),
+    [
+        (LinkValue.BLOCKED, LinkValue.ASK, LinkValue.BLOCKED),
+        (LinkValue.ASK, LinkValue.ALLOW, LinkValue.ASK),
+        (LinkValue.ASK, LinkValue.INHERIT, LinkValue.ASK),
+        (LinkValue.INHERIT, LinkValue.ALLOW, LinkValue.INHERIT),
+    ],
+)
+def test_stricter_settings_do_not_depend_on_order(
+    one: LinkValue, other: LinkValue, stricter: LinkValue
+) -> None:
+    """The merge of two called agents' settings is the same whichever agent
+    comes first. The proxy blocks each action that has an override, so only
+    the overridden actions matter, not which agent's value is kept."""
+    a = ActionSettings(
+        default=one, actions={1: other}, argument_overrides={1: {"team": "alpha"}}
+    )
+    b = ActionSettings(
+        default=other, actions={1: one}, argument_overrides={2: {"team": "beta"}}
+    )
+    ab = policy.stricter_settings(a, b)
+    ba = policy.stricter_settings(b, a)
+    assert ab.default is ba.default is stricter
+    assert ab.value_for(1) is ba.value_for(1) is stricter
+    assert ab.argument_overrides.keys() == ba.argument_overrides.keys() == {1, 2}
