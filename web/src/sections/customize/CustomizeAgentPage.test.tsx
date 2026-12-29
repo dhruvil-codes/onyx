@@ -17,6 +17,7 @@ import {
 import CustomizeAgentPage from "@/sections/customize/CustomizeAgentPage";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import messages from "@/i18n/messages/en.json";
 
 const copy = messages.agents.page;
@@ -204,19 +205,21 @@ test("a newer icon pick saves after an earlier save ends, so the newer icon stay
   ]);
 });
 
+const PAGED_ADMIN_AGENTS = `${SWR_KEYS.adminAgents}?page_num=0`;
+
 test("an avatar save reloads the paged admin agent list too", async () => {
   let pageLoads = 0;
   mockFetch({
     "/api/persona/7": { ...agent, permissions: { edit: true } },
     "/api/integrations": linear,
     "PATCH /api/persona/7/avatar": null,
-    "/api/admin/agents?page_num=0": () => {
+    [PAGED_ADMIN_AGENTS]: () => {
       pageLoads += 1;
       return { items: [], total_items: 0 };
     },
   });
   function AdminPage() {
-    useSWR("/api/admin/agents?page_num=0", errorHandlingFetcher);
+    useSWR(PAGED_ADMIN_AGENTS, errorHandlingFetcher);
     return null;
   }
   render(
