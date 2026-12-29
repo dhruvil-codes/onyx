@@ -190,3 +190,35 @@ test("create carries the sharing and avatar of a restored draft", () => {
     groups: [4],
   });
 });
+
+test("a save of an agent with documents and no search tool turns search on", () => {
+  const tools = { search: { id: 1, in_code_tool_id: "SearchTool" } };
+  const initial = agentFormValues(
+    {
+      attached_documents: [{ id: "doc-1" }],
+      tools: [],
+    } as unknown as Parameters<typeof agentFormValues>[0],
+    tools as unknown as Parameters<typeof agentFormValues>[1]
+  );
+  expect(initial.enable_knowledge).toBe(true);
+
+  const patch = agentPatch(
+    { ...initial, instructions: "Answer briefly." },
+    initial,
+    tools as unknown as Parameters<typeof agentPatch>[2],
+    true
+  );
+
+  expect(patch.add_tool_ids).toEqual([1]);
+});
+
+test("create turns delegation off for a restored draft with no description", () => {
+  const draft = {
+    ...agentFormValues(undefined, {}),
+    name: "Drafted agent",
+    description: "  ",
+    allow_delegation: true,
+  };
+
+  expect(createRequest(draft, {}, true).allow_delegation).toBe(false);
+});

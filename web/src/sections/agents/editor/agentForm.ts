@@ -120,6 +120,9 @@ export function agentFormValues(
     integrations: (agent?.integrations ?? []).map(draftFromLink),
     label_ids: agent?.labels?.map((label) => label.id) ?? [],
     kept_tools: keptTools(agent, tools),
+    // Knowledge reads as on for an agent with documents and no search tool,
+    // so the save compares against the tools that the agent really has.
+    has_search_tool: hasTool(agent, SEARCH_TOOL_ID),
     // Fields that only a restored draft of the editor before the tabs sets;
     // Create carries them, so the draft loses nothing.
     icon_name: agent?.icon_name ?? null,
@@ -359,7 +362,9 @@ export function agentPatch(
   // Tools and integration links go as changes, so a save does not undo
   // another editor's change to the tools or links this one did not change.
   const toolIds = builtInToolIds(values, tools, vectorDbEnabled);
-  const initialToolIds = builtInToolIds(initial, tools, vectorDbEnabled);
+  const initialToolIds = builtInToolIds(initial, tools, vectorDbEnabled).filter(
+    (id) => initial.has_search_tool || id !== tools.search?.id
+  );
   const addTools = toolIds.filter((id) => !initialToolIds.includes(id));
   const removeTools = initialToolIds.filter((id) => !toolIds.includes(id));
   if (addTools.length > 0) patch.add_tool_ids = addTools;
@@ -422,7 +427,10 @@ export function createRequest(
     task_prompt: values.reminders,
     replace_base_system_prompt: values.replace_base_system_prompt,
     datetime_aware: false,
-    allow_delegation: values.allow_delegation,
+    // Onyx calls an agent by its description, so a restored draft with
+    // delegation on and no description creates the agent without it.
+    allow_delegation:
+      values.description.trim() !== "" && values.allow_delegation,
     starter_messages: starterMessagesOf(values),
     default_model_configuration_id: values.default_model_configuration_id,
     search_start_date: values.knowledge_cutoff_date,
