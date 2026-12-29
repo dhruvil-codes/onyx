@@ -76,11 +76,7 @@ import {
 } from "@/lib/chat/browser/chromeChoice";
 import { setChromeSwitch } from "@/lib/chat/browser/api";
 import useChatSessions from "@/hooks/useChatSessions";
-import {
-  agentChipChoice,
-  setAgentChip,
-  usePinnedAgents,
-} from "@/lib/agents/hooks";
+import { agentChipChoice, setAgentChip } from "@/lib/agents/hooks";
 import {
   useChatSessionStore,
   useCurrentMessageTree,
@@ -180,7 +176,6 @@ export default function useChatController({
   const searchParams = useSearchParams();
   const navigation = useNavigation();
   const { refreshChatSessions, addPendingChatSession } = useChatSessions();
-  const { pinnedAgents, togglePinnedAgent } = usePinnedAgents();
   const { fetchProjects, setCurrentMessageFiles, beginUpload } =
     useProjectsContext();
   const { incognitoEnabledRef, incognitoSessionId, incognitoSessionIdRef } =
@@ -455,18 +450,6 @@ export default function useChatController({
       let currentMessageTreeLocal =
         currentMessageTree || new Map<number, Message>();
       const currentHistory = getLatestMessageChain(currentMessageTreeLocal);
-
-      // Auto-pin the agent to sidebar when sending a message if not already pinned
-      if (activeAgent) {
-        const isAlreadyPinned = pinnedAgents.some(
-          (agent) => agent.id === activeAgent.id
-        );
-        if (!isAlreadyPinned) {
-          togglePinnedAgent(activeAgent, true).catch((err) => {
-            console.error("Failed to auto-pin agent:", err);
-          });
-        }
-      }
 
       // The side panel's window and tab when the user sent, not after the
       // awaits below. A panel that has not reported yet takes its first
@@ -1698,8 +1681,6 @@ export default function useChatController({
       toolConfiguration,
       // Keep tool preference-derived values fresh
       fetchProjects,
-      pinnedAgents,
-      togglePinnedAgent,
     ]
   );
 

@@ -77,12 +77,13 @@ jest.mock("@/hooks/useChatSessions", () => ({
   }),
 }));
 let mockChipChoice = {};
+const mockTogglePinnedAgent = jest.fn(async () => {});
 jest.mock("@/lib/agents/hooks", () => ({
   agentChipChoice: () => mockChipChoice,
   setAgentChip: jest.fn(),
   usePinnedAgents: () => ({
     pinnedAgents: [],
-    togglePinnedAgent: jest.fn(async () => {}),
+    togglePinnedAgent: mockTogglePinnedAgent,
   }),
 }));
 const mockBeginUpload = jest.fn();
@@ -1729,6 +1730,47 @@ test.each([
     );
   }
 );
+
+test("a send to an agent leaves the sidebar pins alone", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  useChatSessionStore.getState().createSession("session");
+  jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+    yield { user_message_id: 11, reserved_assistant_message_id: 12 };
+    yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+  });
+  const agent = {
+    id: 7,
+    name: "Agent 7",
+    tools: [],
+  } as unknown as MinimalAgent;
+  const { result } = renderHook(() =>
+    useChatController({
+      llmManager: { ...createLlmManager(), activeAgent: agent },
+      toolConfiguration: { ...toolConfiguration, agentId: 7 },
+      activeAgent: agent,
+      sessionAgent: agent,
+      availableAgents: [],
+      existingChatSessionId: "session",
+      searchParams: new ReadonlyURLSearchParams(),
+      resetInputBar: jest.fn(),
+      restoreInputBar: jest.fn(),
+    })
+  );
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "Question",
+      mentions: [],
+      currentMessageFiles: [],
+    })
+  );
+
+  expect(sendMessage).toHaveBeenCalled();
+  expect(mockTogglePinnedAgent).not.toHaveBeenCalled();
+});
 
 test("a sent question shows its picks until the server records its skills", async () => {
   useChatSessionStore.setState({

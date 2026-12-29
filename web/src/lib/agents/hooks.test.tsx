@@ -206,7 +206,7 @@ describe("usePinnedAgents", () => {
     act(() => {
       writes.push(result.current.sidebar.togglePinnedAgent(agents[1]!, false));
     });
-    // Auto-pin on send builds on the sidebar's queued unpin.
+    // A pin from another caller builds on the sidebar's queued unpin.
     act(() => {
       writes.push(result.current.composer.togglePinnedAgent(agents[2]!, true));
     });

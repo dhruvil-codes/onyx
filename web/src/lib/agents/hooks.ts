@@ -351,7 +351,7 @@ export function usePinnedAgents() {
   const pinnedAgents = queuedPins ?? serverPinnedAgents;
 
   // Each write sends the whole list, so writes from every caller (the
-  // sidebar, Customize, auto-pin on send) run one at a time, in the order
+  // sidebar, Customize, the agent page) run one at a time, in the order
   // they were made, and each builds on the newest queued list: an earlier
   // write that landed late, or a list copied before another write, would put
   // an older list back. The queue clears after the last write and the user
