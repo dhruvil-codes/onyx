@@ -198,6 +198,11 @@ def expand_mention_answers(
     return answers, rest
 
 
+def _is_input_context(message: Message) -> bool:
+    metadata = message.metadata
+    return isinstance(metadata, PromptMetadata) and metadata.is_input_context
+
+
 def _marked_name(name: str) -> str:
     """An agent's name, which its creator wrote, inside the root's note:
     on one line and capped as the delegated agents' names are, and with no
@@ -231,11 +236,14 @@ def mention_results_as_input(
             )
         ):
             if not calls:
+                # The question: the last user message that is not context,
+                # such as a picked skill's or integration's message after it.
                 question_index = next(
                     (
                         index
                         for index in range(len(assembled) - 1, -1, -1)
                         if isinstance(assembled[index], UserMessage)
+                        and not _is_input_context(assembled[index])
                     ),
                     None,
                 )
@@ -290,7 +298,7 @@ def mention_answers_text(
     return "\n\n".join(
         # The answer's citation numbers are its own run's, which this text
         # keeps no map of.
-        f"{names.get(agent_id, 'Agent')}:\n"
+        f"{names.get(agent_id) or 'Agent'}:\n"
         + remove_citation_markers(split_mention_result(result))
         for agent_id, result in answers
     )

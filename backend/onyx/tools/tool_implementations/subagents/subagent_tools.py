@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 from pydantic import BaseModel
 
-from onyx.agents.models import AgentInfo, MessageDelivery, RunFailureKind
+from onyx.agents.models import AgentInfo, MessageDelivery, RunFailureKind, RunStatus
 from onyx.agents.runtime import Agent
 from onyx.agents.tools import AgentLifetime, ToolInvocation
 from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
@@ -53,15 +53,18 @@ NAMED_AGENT_ANSWERED = (
 def named_agent_of_run(
     agents: list[AgentInfo], target: str, run_id: str
 ) -> AgentInfo | None:
-    """The agent that the user named with `@` in the message of run `run_id`
-    and that `target` means: its path, its ID or its agent's name. A named
-    agent runs at `agent-<agent id>-<run id>` (`AskMentionedAgentTool`)."""
+    """The agent that the user named with `@` in the message of run `run_id`,
+    that answered it, and that `target` means: its path, its ID or its
+    agent's name. A named agent runs at `agent-<agent id>-<run id>`
+    (`AskMentionedAgentTool`) and answers each message once; one that failed
+    or stopped takes a message again."""
     wanted = target.strip().lstrip("@").casefold()
     return next(
         (
             agent
             for agent in agents
-            if agent.path.rsplit("/", 1)[-1].startswith("agent-")
+            if agent.status is RunStatus.COMPLETE
+            and agent.path.rsplit("/", 1)[-1].startswith("agent-")
             and agent.path.endswith(f"-{run_id}")
             and wanted
             in (

@@ -144,7 +144,10 @@ class AskMentionedAgentTool(SubagentTool):
     ) -> ToolResult:
         request = MentionedAgentArguments.model_validate(invocation.arguments)
         run = self._runs.get(request.agent_id)
-        name = run.name if run is not None else f"agent {request.agent_id}"
+        # The note needs a name; an agent's saved name can be blank.
+        name = (run.name.strip() if run is not None else "") or (
+            f"agent {request.agent_id}"
+        )
         child = children[0]
         answer = mention_answer(child)
         if child.status is not RunStatus.COMPLETE:

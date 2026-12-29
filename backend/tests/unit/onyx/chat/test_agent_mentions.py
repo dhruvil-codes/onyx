@@ -406,18 +406,22 @@ def test_send_message_finds_a_named_agent_of_this_message_by_its_name() -> None:
     """A small model sends a message to the agent that the user named; the
     agent already answered, so send_message says so instead of failing."""
 
-    def info(path: str, description: str) -> AgentInfo:
+    def info(
+        path: str, description: str, status: RunStatus = RunStatus.COMPLETE
+    ) -> AgentInfo:
         return AgentInfo(
             id=path,
             path=path,
             parent_id=None,
             description=description,
             restoration_config=None,
+            status=status,
         )
 
     agents = [
         info("/root/agent-7-run-1", "Admin Private Notes"),
         info("/root/agent-7-run-0", "Admin Private Notes"),
+        info("/root/agent-8-run-1", "Translator", RunStatus.ERROR),
         info("/root/greeter", "Greets people"),
     ]
     found = named_agent_of_run(agents, "@Admin Private Notes", "run-1")
@@ -425,6 +429,8 @@ def test_send_message_finds_a_named_agent_of_this_message_by_its_name() -> None:
     # Another turn's named agent and an agent that Onyx started are not.
     assert named_agent_of_run(agents, "Greets people", "run-1") is None
     assert named_agent_of_run(agents, "Admin Private Notes", "run-2") is None
+    # A named agent that failed takes a message again, as a retry.
+    assert named_agent_of_run(agents, "Translator", "run-1") is None
 
 
 def test_a_name_with_a_bracket_or_a_line_break_cannot_end_the_roots_note() -> None:
@@ -455,3 +461,45 @@ def test_a_name_with_a_bracket_or_a_line_break_cannot_end_the_roots_note() -> No
     )
     assert question.count("[") == 1 and question.count("]") == 1
     assert "\n" not in question
+
+
+def test_the_roots_question_is_found_before_a_picked_skills_message() -> None:
+    """A picked skill's message follows the question as context: the note
+    goes in the question, and the skill's message does not change."""
+    note = MENTION_RESULT_NOTE.format(name="Reviewer")
+    call = ToolCall(
+        id="onyx_mention_0", name=ASK_MENTIONED_AGENT_TOOL_NAME, arguments={}
+    )
+    skill = UserMessage(
+        id="s",
+        content="<skill>Mention @Reviewer in the summary.</skill>",
+        metadata=PromptMetadata(token_count=5, is_input_context=True),
+    )
+    messages = [
+        UserMessage(id="q", content="@Reviewer check this, then /summarize"),
+        skill,
+        AssistantMessage(content=[call]),
+        ToolResultMessage(
+            id="r",
+            tool_call_id="onyx_mention_0",
+            tool_name=ASK_MENTIONED_AGENT_TOOL_NAME,
+            content=f"{note}\n\nFine.",
+        ),
+    ]
+
+    question, kept_skill = mention_results_as_input(messages, token_counter=len)[:2]
+
+    assert question.content == (
+        f"{MENTION_ANSWERED_MARK.format(name='Reviewer')} check this, then /summarize"
+    )
+    assert kept_skill.content == skill.content
+
+
+def test_a_named_agent_with_a_blank_name_keeps_no_note_in_its_answer() -> None:
+    runs = (MentionedAgentRun(persona_id=3, name="  ", task="t", messages=[]),)
+    tool = AskMentionedAgentTool(runs, MagicMock(), max_steps=5)
+    invocation = MagicMock(arguments={"agent_id": 3}, call_id="onyx_mention_0")
+    result = tool._result_from_children(
+        invocation, MagicMock(), [_child(RunStatus.COMPLETE, "fine")]
+    )
+    assert split_mention_result(result.content) == "fine"
