@@ -984,3 +984,38 @@ test("a value set back while a save runs is saved by the next save", async () =>
     system_prompt: "Old instructions",
   });
 });
+
+test("a deleted agent's page does not show the agent on the next visit", async () => {
+  let deleted = false;
+  const toastSuccess = jest.spyOn(toast, "success").mockReturnValue("toast-id");
+  mockFetch({
+    "/api/persona/7": () =>
+      deleted
+        ? new Response(JSON.stringify({ detail: "gone" }), { status: 404 })
+        : { ...agent, permissions: { edit: true, delete: true } },
+    "/api/integrations": linear,
+    "DELETE /api/persona/7": () => {
+      deleted = true;
+      return null;
+    },
+  });
+  const view = render(<CustomizeAgentPage agentId={7} />);
+
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Delete agent" })
+  );
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Delete Agent" })
+  );
+  await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Delete Agent" })).toBeNull()
+  );
+  await act(async () => {});
+
+  view.rerender(<div />);
+  view.rerender(<CustomizeAgentPage agentId={7} />);
+
+  expect(await screen.findByText(/is not available to you/)).toBeVisible();
+  expect(screen.queryByText("Support agent")).not.toBeInTheDocument();
+});

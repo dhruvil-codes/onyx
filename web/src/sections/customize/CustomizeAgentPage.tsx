@@ -180,6 +180,7 @@ function AgentPanel({
   const { user } = useUser();
   const { stateOf, guest } = useAgentStates();
   const refreshAgents = useRefreshAgentLists();
+  const { mutate } = useSWRConfig();
   const sourceText = useSourceText();
   const overviewFacts = useAgentOverviewFacts();
   const { tools, isLoading: toolsLoading } = useBuiltInTools();
@@ -242,7 +243,12 @@ function AgentPanel({
     }
     toast.success(t("editor.toasts.deleted"));
     setDeleting(false);
-    await refreshAgents();
+    // The page caches the agent's detail, which a failed load keeps, so a
+    // later visit would show the deleted agent.
+    await Promise.all([
+      mutate(SWR_KEYS.agent(agent.id), undefined, { revalidate: false }),
+      refreshAgents(),
+    ]);
     navigation.go(listPath, { replace: true });
   }
 
