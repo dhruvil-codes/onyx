@@ -143,6 +143,41 @@ test("an editor picks an icon in the header and it saves at once", async () => {
   ).toBe(false);
 });
 
+test("a newer icon pick saves after an earlier save ends, so the newer icon stays", async () => {
+  const first = deferred<null>();
+  const bodies: unknown[] = [];
+  let calls = 0;
+  mockFetch({
+    "/api/persona/7": { ...agent, permissions: { edit: true } },
+    "/api/integrations": linear,
+    "PATCH /api/persona/7/avatar": (init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      calls += 1;
+      return calls === 1 ? first.promise : null;
+    },
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+  const pick = async (icon: string) => {
+    await userEvent.click(
+      await screen.findByRole("button", { name: copy.avatar.change })
+    );
+    await userEvent.click(await screen.findByRole("button", { name: icon }));
+  };
+
+  await pick("Info");
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  await pick("QuestionMark");
+  // The second save waits for the first.
+  expect(bodies).toHaveLength(1);
+
+  await act(async () => first.resolve(null));
+  await waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies).toEqual([
+    { uploaded_image_id: null, icon_name: "Info" },
+    { uploaded_image_id: null, icon_name: "QuestionMark" },
+  ]);
+});
+
 test("a failed load says so and is not a missing agent", async () => {
   mockFetch({
     "/api/persona/7": new Response(JSON.stringify({ detail: "boom" }), {
@@ -240,21 +275,34 @@ const skillsCopy = messages.skills;
 test.each([
   [
     "an organization agent",
-    { is_public: true },
+    { is_public: true, sharing_status: "PUBLIC" },
     skillsCopy.installationPolicy.AVAILABLE.label,
   ],
   [
     "a private agent shared with people",
     {
       is_public: false,
+      sharing_status: "SHARED",
       users: [{ id: "u2", email: "b@example.com" }],
       groups: [],
     },
     skillsCopy.adminTable.shared,
   ],
   [
+    "a private agent that a group owns",
+    {
+      is_public: false,
+      sharing_status: "SHARED",
+      owner: null,
+      owner_group: { id: 3, name: "Support" },
+      users: [],
+      groups: [],
+    },
+    skillsCopy.adminTable.shared,
+  ],
+  [
     "a private agent shared with no one",
-    { is_public: false, users: [], groups: [] },
+    { is_public: false, sharing_status: "PRIVATE", users: [], groups: [] },
     skillsCopy.adminTable.private,
   ],
 ])(

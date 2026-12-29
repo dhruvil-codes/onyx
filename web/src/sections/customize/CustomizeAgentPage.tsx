@@ -45,26 +45,34 @@ function HeaderAvatar({
   // Counts the picks, so an upload that ends after a newer pick saves
   // nothing.
   const picks = useRef(0);
+  // Saves run one at a time, so an earlier save cannot land after a newer
+  // one; a save for a pick that a newer pick replaced sends nothing.
+  const saves = useRef<Promise<unknown>>(Promise.resolve());
   const avatar = <AgentAvatar agent={agent} size={HEADER_AVATAR_PX} />;
   if (!editable) return avatar;
 
-  async function save(change: AgentAvatarChange): Promise<boolean> {
-    try {
-      await updateAgentAvatar(agent.id, change);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("page.avatar.saveFailed")
+  function save(change: AgentAvatarChange, pick: number): Promise<boolean> {
+    const run = saves.current.then(async () => {
+      if (pick !== picks.current) return false;
+      try {
+        await updateAgentAvatar(agent.id, change);
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : t("page.avatar.saveFailed")
+        );
+        return false;
+      }
+      // The agent and every list that shows its avatar.
+      await mutate(
+        (key) =>
+          typeof key === "string" &&
+          (key.startsWith(SWR_KEYS.agents) ||
+            key.startsWith(SWR_KEYS.adminPersona))
       );
-      return false;
-    }
-    // The agent and every list that shows its avatar.
-    await mutate(
-      (key) =>
-        typeof key === "string" &&
-        (key.startsWith(SWR_KEYS.agents) ||
-          key.startsWith(SWR_KEYS.adminPersona))
-    );
-    return true;
+      return true;
+    });
+    saves.current = run.catch(() => false);
+    return run;
   }
 
   return (
@@ -85,11 +93,11 @@ function HeaderAvatar({
           toast.error(t("page.avatar.saveFailed"));
           return false;
         }
-        return save({ uploaded_image_id: fileId, icon_name: null });
+        return save({ uploaded_image_id: fileId, icon_name: null }, pick);
       }}
       onPickIcon={(iconName) => {
-        picks.current += 1;
-        void save({ uploaded_image_id: null, icon_name: iconName });
+        const pick = ++picks.current;
+        void save({ uploaded_image_id: null, icon_name: iconName }, pick);
       }}
     >
       <Button
@@ -159,11 +167,12 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
                 // In the words of a skill's page.
                 {
                   label: skillsCopy("adminTable.columns.audience"),
-                  value: agent.is_public
-                    ? skillsCopy("installationPolicy.AVAILABLE.label")
-                    : agent.users.length > 0 || agent.groups.length > 0
-                      ? skillsCopy("adminTable.shared")
-                      : skillsCopy("adminTable.private"),
+                  value:
+                    agent.sharing_status === "PUBLIC"
+                      ? skillsCopy("installationPolicy.AVAILABLE.label")
+                      : agent.sharing_status === "SHARED"
+                        ? skillsCopy("adminTable.shared")
+                        : skillsCopy("adminTable.private"),
                 },
                 {
                   label: t("modals.viewer.knowledge.title"),
