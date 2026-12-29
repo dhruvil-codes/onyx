@@ -13240,8 +13240,10 @@ export interface components {
         };
         /**
          * AgentMention
-         * @description The agent that answers a message's turn. Extra fields are ignored, so a
-         *     resend can pass back a recorded mention.
+         * @description An agent that the user named with `@` in an existing chat: it runs as
+         *     a subagent for the message, and the chat's agent stays the one that
+         *     answers. Extra fields are ignored, so a resend can pass back a recorded
+         *     mention.
          */
         AgentMention: {
             /**
@@ -15607,6 +15609,8 @@ export interface components {
             duration_seconds?: number | null;
             /** Persona Id */
             persona_id?: number | null;
+            /** Agent Name */
+            agent_name?: string | null;
         };
         /**
          * ChatSubagentHistory

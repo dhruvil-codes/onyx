@@ -3,6 +3,7 @@ import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import type { AnswerAgent, MinimalAgent } from "@/lib/agents/types";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
+import { useSettings } from "@/lib/settings/hooks";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 
 /** A saved answer's agent that the viewer cannot load (deleted, or no
@@ -33,7 +34,13 @@ export default function AnswerAgentLabel({
   actions,
   showDefault = false,
 }: AnswerAgentLabelProps) {
+  const { enterprise } = useSettings();
   if (agent.id === DEFAULT_AGENT_ID && !showDefault) return null;
+  // The Assistant answers as the product, as approval cards name it.
+  const name =
+    agent.id === DEFAULT_AGENT_ID
+      ? (enterprise?.application_name ?? "Onyx")
+      : agent.name;
   return (
     <Section
       flexDirection="row"
@@ -52,7 +59,7 @@ export default function AnswerAgentLabel({
         maxLines={1}
         overflowTooltip
       >
-        {agent.name}
+        {name}
       </Text>
       {actions}
     </Section>

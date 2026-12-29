@@ -82,8 +82,8 @@ function mentionCall(
   ];
 }
 
-function ownText(text: string): Packet[] {
-  const at = { turn_index: 1, tab_index: 0 };
+function ownText(text: string, turn = 1): Packet[] {
+  const at = { turn_index: turn, tab_index: 0 };
   return [
     {
       placement: at,
@@ -100,7 +100,7 @@ function ownText(text: string): Packet[] {
 }
 
 const STOP: Packet = {
-  placement: { turn_index: 1, tab_index: 0 },
+  placement: { turn_index: 2, tab_index: 0 },
   obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
 };
 
@@ -223,4 +223,45 @@ test("the chat's agent continues under its own name after the answers", async ()
 test("an agent without a record or access still shows, with a fallback name", async () => {
   await renderAnswer([...mentionCall(0, 9, "Done."), STOP], []);
   expect(labelNames(blocks()[0])).toEqual(["Agent"]);
+});
+
+function ownThought(turn: number): Packet[] {
+  const at = { turn_index: turn, tab_index: 0 };
+  return [
+    { placement: at, obj: { type: PacketType.REASONING_START } },
+    {
+      placement: at,
+      obj: { type: PacketType.REASONING_DELTA, reasoning: "Nothing to add." },
+    },
+    { placement: at, obj: { type: PacketType.REASONING_DONE } },
+    { placement: at, obj: { type: PacketType.SECTION_END } },
+  ];
+}
+
+test("a chat agent that only thinks after the answers shows nothing of its own", async () => {
+  await renderAnswer(
+    [
+      ...mentionCall(0, 7, "Spend at most 500 dollars."),
+      ...ownThought(1),
+      STOP,
+    ],
+    [BUDGET]
+  );
+  expect(labelNames()).toEqual(["Budget"]);
+  expect(screen.queryByText("Thought")).not.toBeInTheDocument();
+  expect(screen.queryByText("Planner")).not.toBeInTheDocument();
+});
+
+test("a chat agent that thinks and then answers shows its thought under its name", async () => {
+  await renderAnswer(
+    [
+      ...mentionCall(0, 7, "Spend at most 500 dollars."),
+      ...ownThought(1),
+      ...ownText("And book the hotel.", 2),
+      STOP,
+    ],
+    [BUDGET]
+  );
+  expect(labelNames()).toEqual(["Budget", "Planner"]);
+  expect(screen.getByText("And book the hotel.")).toBeInTheDocument();
 });

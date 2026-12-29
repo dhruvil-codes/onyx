@@ -819,11 +819,11 @@ def lookup_session_agent(
         )
 
 
-def spawning_question_parent(
+def spawning_question(
     db_session: Session, child_session_id: UUID
 ) -> tuple[UUID, int] | None:
-    """The root chat and the parent of the question whose response started
-    the child session, or None when either is gone."""
+    """The root chat and the question whose response started the child
+    session, or None when it is gone or is the chat's first message."""
     child = db_session.get(ChatSession, child_session_id)
     spawner = (
         db_session.get(ChatMessage, child.spawned_by_message_id)
@@ -833,4 +833,4 @@ def spawning_question_parent(
     question = spawner.parent_message if spawner is not None else None
     if question is None or question.parent_message_id is None:
         return None
-    return question.chat_session_id, question.parent_message_id
+    return question.chat_session_id, question.id

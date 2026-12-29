@@ -68,6 +68,7 @@ import {
   ChromeMissingRow,
 } from "@/sections/chat/browser/ChromeActivityRow";
 import FrostedDiv from "@/refresh-components/FrostedDiv";
+import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 
 /** A live agent: the agent glyph with a small blue dot, as T3 Code's. */
@@ -137,9 +138,38 @@ function agentName(agent: ChatSubagent): string {
 function AgentRow({ agent, row, onStop }: AgentRowProps) {
   const t = useTranslations("chat.activity.agents");
   const finished = finishedState(agent);
-  // An agent that the user named with `@` shows its agent's name.
+  // An agent that Onyx called or that the user named shows that agent: its
+  // name, also for a viewer who cannot load it, and its avatar.
   const { agent: persona } = useAgent(agent.persona_id ?? null);
-  const name = persona?.name ?? agentName(agent);
+  const fallbackName = agent.agent_name ?? agentName(agent);
+  const calledAgent = useMemo(
+    () =>
+      agent.persona_id == null
+        ? null
+        : (persona ?? { id: agent.persona_id, name: fallbackName }),
+    [agent.persona_id, persona, fallbackName]
+  );
+  const name = calledAgent?.name ?? agentName(agent);
+  const live = finished === null;
+  const avatarIcon = useMemo(
+    () =>
+      calledAgent === null
+        ? null
+        : function CalledAgentIcon({ size }: IconProps) {
+            return (
+              <span className="relative inline-block">
+                <AgentAvatar agent={calledAgent} size={size ?? 16} />
+                {live && (
+                  <span
+                    aria-hidden
+                    className="absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-status-info-05"
+                  />
+                )}
+              </span>
+            );
+          },
+    [calledAgent, live]
+  );
   const parsed = agent.started_at ? Date.parse(agent.started_at) : NaN;
   const startedAt =
     finished === null && !Number.isNaN(parsed) ? parsed : undefined;
@@ -150,7 +180,10 @@ function AgentRow({ agent, row, onStop }: AgentRowProps) {
       presentational
       interaction={interaction}
       {...row.props}
-      icon={finished === null ? LiveAgentIcon : FINISHED_ICONS[finished]}
+      icon={
+        avatarIcon ??
+        (finished === null ? LiveAgentIcon : FINISHED_ICONS[finished])
+      }
       title={name}
       titleMaxLines={1}
       rightChildren={

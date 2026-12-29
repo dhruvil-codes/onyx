@@ -28,6 +28,7 @@ from onyx.cache.interface import CacheBackend
 from onyx.chat.agent_mentions import (
     mention_task_text,
     mentioned_agent_ids,
+    question_attachments,
     resolve_agent_mentions,
     with_mention_answers,
 )
@@ -1539,15 +1540,23 @@ def prepare_chat_turn(
                 persona_id=mention.persona_id,
                 name=mention.name,
                 task=mention_task,
-                messages=(
-                    converted := convert_chat_history(
-                        chat_history=mention_histories[mention.persona_id],
-                        files=loaded_files,
-                        vm_paths={}
-                        if placed_chat_files is None
-                        else placed_chat_files.upload_paths,
-                    )
-                ).messages[: converted.input_start],
+                messages=[
+                    *(
+                        converted := convert_chat_history(
+                            chat_history=mention_histories[mention.persona_id],
+                            files=loaded_files,
+                            vm_paths={}
+                            if placed_chat_files is None
+                            else placed_chat_files.upload_paths,
+                        )
+                    ).messages[: converted.input_start],
+                    *question_attachments(
+                        converted,
+                        skill_message_count=len(
+                            mention_histories[mention.persona_id][-1].skill_messages
+                        ),
+                    ),
+                ],
             )
             for mention in agent_mentions
         )

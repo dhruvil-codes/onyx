@@ -2097,7 +2097,8 @@ def get_chat_session_agents(
                 activity_tool=pointer.activity_tool if pointer else None,
                 model=model,
                 duration_seconds=duration,
-                persona_id=delegated.get(UUID(agent.id)),
+                persona_id=(persona_id := delegated.get(UUID(agent.id))),
+                agent_name=agent.description if persona_id is not None else None,
             )
         )
     return subagents

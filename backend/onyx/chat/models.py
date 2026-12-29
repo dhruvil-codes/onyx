@@ -1186,6 +1186,7 @@ class MentionedAgentRun(BaseModel):
     task: str
     # The conversation before the question, with labels for this agent: an
     # answer that another agent wrote has that agent's name before it.
+    # Then the question's attachments.
     messages: list[Message]
 
 

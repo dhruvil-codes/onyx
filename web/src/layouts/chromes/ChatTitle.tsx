@@ -117,7 +117,8 @@ export default function ChatTitle({ sessionId }: ChatTitleProps) {
       ? [
           {
             key: "subagent",
-            label: persona?.name ?? subagentName(agent.path),
+            label:
+              persona?.name ?? agent.agent_name ?? subagentName(agent.path),
             icon: persona && <AgentAvatar agent={persona} size={16} />,
             truncate: false,
           },

@@ -1165,7 +1165,7 @@ test.each(["wait_agent", "wait_agents"])(
     expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
     working = false;
     await act(async () => {
-      await mutate?.([SWR_KEYS.chatSessionAgents("session"), true, 2]);
+      await mutate?.([SWR_KEYS.chatSessionAgents("session"), true, false, 2]);
     });
     expect(await screen.findByTestId("AgentMessage/toolbar")).toBeVisible();
     expect(screen.getByText("Waited for subagents")).toBeVisible();

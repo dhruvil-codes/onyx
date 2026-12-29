@@ -1155,6 +1155,20 @@ type SectionSegment =
   /** Files from every publishing call, after the ended section's answer. */
   | { kind: "files" };
 
+/** A turn whose steps only think: no tool call, no text. */
+function isReasoningOnly(group: TurnGroup): boolean {
+  return group.steps.every((step) =>
+    step.packets.every((packet) =>
+      [
+        PacketType.REASONING_START,
+        PacketType.REASONING_DELTA,
+        PacketType.REASONING_DONE,
+        PacketType.SECTION_END,
+      ].includes(packet.obj.type as PacketType)
+    )
+  );
+}
+
 /** The packet turn of a timeline turn; code mode renumbers timeline turns. */
 function packetTurn(group: TurnGroup): number {
   const step = group.steps[0];
@@ -1298,6 +1312,19 @@ function buildSectionSegments(
 
   const lastMention = segments.findLastIndex((s) => s.kind === "mention");
   if (lastMention !== -1) {
+    // After the named agents' answers, the chat agent's thinking shows only
+    // when its own step or text follows: a root that adds nothing shows
+    // nothing, while it streams and on reload.
+    const lastOwn = segments.findLastIndex(
+      (s, i) =>
+        i > lastMention &&
+        (s.kind === "text" ||
+          s.kind === "outputs" ||
+          (s.kind === "run" && !s.turnGroups.every(isReasoningOnly)))
+    );
+    for (let i = segments.length - 1; i > Math.max(lastMention, lastOwn); i--) {
+      if (segments[i]?.kind === "run") segments.splice(i, 1);
+    }
     const own = segments.findIndex(
       (s, i) =>
         i > lastMention &&

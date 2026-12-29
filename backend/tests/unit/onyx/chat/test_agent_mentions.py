@@ -18,6 +18,7 @@ from onyx.chat.agent_mentions import (
     expand_mention_answers,
     mention_task_text,
     mentioned_agent_ids,
+    question_attachments,
     resolve_agent_mentions,
 )
 from onyx.chat.mention_models import (
@@ -26,9 +27,10 @@ from onyx.chat.mention_models import (
     RecordedAgentMention,
     SkillMention,
 )
-from onyx.chat.models import MentionedAgentRun
+from onyx.chat.models import ChatHistoryResult, MentionedAgentRun, PromptMetadata
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.file_store.models import ChatFileType, ChatLoadedFile
 from onyx.llm.models import (
     AssistantMessage,
     TextContent,
@@ -36,7 +38,11 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
-from onyx.prompts.chat_prompts import MENTION_ONLY_TASK, MENTION_RESULT_NOTE
+from onyx.prompts.chat_prompts import (
+    MENTION_IMAGES_NOTE,
+    MENTION_ONLY_TASK,
+    MENTION_RESULT_NOTE,
+)
 from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME
 from onyx.tools.models import ToolCallException
 from onyx.tools.tool_implementations.subagents.mention_tools import (
@@ -254,3 +260,41 @@ def test_only_the_scripted_step_calls_a_named_agent() -> None:
     model_call = MagicMock(arguments={"agent_id": 3}, call_id="toolu_123")
     with pytest.raises(ToolCallException):
         _tool()._run(model_call, MagicMock())
+
+
+def test_a_named_agent_gets_the_questions_files_and_images() -> None:
+    """The named agent reads the question's attachments as the root does;
+    its own first message is its task, not the question's text."""
+    image = ChatLoadedFile(
+        file_id="chart",
+        content=b"\x89PNG\r\n\x1a\n",
+        file_type=ChatFileType.IMAGE,
+        filename="chart.png",
+        content_text=None,
+        token_count=10,
+    )
+    history = ChatHistoryResult(
+        messages=[
+            UserMessage(id="chat:1", content="earlier question"),
+            UserMessage(id="chat:3:file:f1", content="contract.pdf text"),
+            UserMessage(
+                id="chat:3",
+                content="@Legal review this",
+                metadata=PromptMetadata(token_count=5, image_files=[image]),
+            ),
+            UserMessage(id="skill", content="root skill"),
+        ],
+        input_start=1,
+        all_injected_file_metadata={},
+    )
+
+    sent = question_attachments(history, skill_message_count=1)
+
+    assert [message.content for message in sent] == [
+        "contract.pdf text",
+        MENTION_IMAGES_NOTE,
+    ]
+    metadata = sent[-1].metadata
+    assert isinstance(metadata, PromptMetadata)
+    assert metadata.image_files == [image]
+    assert metadata.image_token_count == 10

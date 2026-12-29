@@ -3,9 +3,12 @@ message: the agent answers with its own prompt and model and sees the chat,
 the chat's agent stays the one that answers, and continues only when the
 message asks for more."""
 
+import io
+import json
 from uuid import UUID
 
 import pytest
+from PIL import Image
 from sqlalchemy import select
 
 from onyx.chat.mention_models import AgentMention
@@ -16,6 +19,7 @@ from onyx.prompts.chat_prompts import MENTION_ONLY_TASK, MENTION_RESULT_NOTE
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
+from tests.integration.common_utils.managers.file import FileManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.mock_llm import (
     MOCK_LLM_MODEL_NAME,
@@ -364,3 +368,88 @@ def test_a_root_that_fails_after_the_named_agent_shows_its_error(
     )
     assert response.error is not None
     assert "Reviewer says yes." in response.full_message
+
+
+def _pdf(text: str) -> bytes:
+    """A one-page PDF that shows `text`."""
+    stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+        b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        xref,
+    )
+    return out
+
+
+def _png() -> bytes:
+    image = io.BytesIO()
+    Image.new("RGB", (8, 8), (200, 30, 30)).save(image, format="PNG")
+    return image.getvalue()
+
+
+def test_a_named_agent_reads_the_questions_files_and_earlier_ones(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    """A named agent gets the question's attachments as the chat's agent
+    does: a PDF's text, an image, and a file of an earlier message."""
+    reviewer = _agent(admin_user, mock_llm, REVIEWER_PROMPT)
+    mock_llm.conversation(
+        "chat",
+        Reply(text="Noted."),
+        Reply(text="Reviewer read it."),
+        Reply(text=""),
+    )
+    (notes,), error = FileManager.upload_files(
+        [("notes.txt", io.BytesIO(b"Earlier notes say: budget is 40k."))], admin_user
+    )
+    assert not error
+    (contract, chart), error = FileManager.upload_files(
+        [
+            ("contract.pdf", io.BytesIO(_pdf("Clause seven caps liability"))),
+            ("chart.png", io.BytesIO(_png())),
+        ],
+        admin_user,
+    )
+    assert not error
+    chat = ChatSessionManager.create(user_performing_action=admin_user)
+    first = ChatSessionManager.send_message(
+        chat_session_id=chat.id,
+        message="Keep these notes.",
+        user_performing_action=admin_user,
+        file_descriptors=[notes],
+    )
+    assert first.error is None, first.error
+    response = ChatSessionManager.send_message(
+        chat_session_id=chat.id,
+        message=f"@{reviewer.name} review the contract and the chart",
+        user_performing_action=admin_user,
+        mentions=[AgentMention(persona_id=reviewer.id)],
+        file_descriptors=[contract, chart],
+    )
+    assert response.error is None, response.error
+
+    _, reviewer_request, root_request = mock_llm.requests_in("chat")
+    assert REVIEWER_PROMPT in reviewer_request.prompt_text
+    for request in (reviewer_request, root_request):
+        assert "Clause seven caps liability" in request.prompt_text
+        assert "budget is 40k" in request.prompt_text
+    root_has_image = "image_url" in json.dumps(root_request.body)
+    assert root_has_image
+    assert "image_url" in json.dumps(reviewer_request.body)

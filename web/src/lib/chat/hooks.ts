@@ -1514,10 +1514,14 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
   const status = shared
     ? sharedStatus && {
         has_active_subagents: sharedStatus.is_processing,
+        is_processing: sharedStatus.is_processing,
         latest_response_id: sharedStatus.latest_message_id ?? null,
       }
     : ownStatus;
   const active = status?.has_active_subagents ?? false;
+  // A turn's foreground agents, such as the agents that a message names,
+  // end with the turn: its end reads the list again.
+  const processing = status?.is_processing ?? false;
   const url = sessionId ? SWR_KEYS.chatSessionAgents(sessionId, shared) : "";
   const {
     data,
@@ -1525,13 +1529,15 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
     isValidating,
     mutate: reloadAgents,
   } = useSWR<ChatSubagent[], Error>(
-    status && sessionId ? [url, active, status.latest_response_id] : null,
+    status && sessionId
+      ? [url, active, processing, status.latest_response_id]
+      : null,
     () => errorHandlingFetcher<ChatSubagent[]>(url),
     {
-      // A shared chat's agents can outlive its turn: the list is read
-      // while one of them runs
+      // An agent can outlive its turn: the list is read while one of them
+      // runs.
       refreshInterval: (latest) =>
-        active || (shared && latest?.some(isLiveSubagent))
+        active || (Array.isArray(latest) && latest.some(isLiveSubagent))
           ? SERVER_WORK_POLL_MS
           : 0,
       keepPreviousData: true,

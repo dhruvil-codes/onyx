@@ -13,7 +13,7 @@ from onyx.chat.mention_models import (
     RecordedAgentMention,
     RecordedMention,
 )
-from onyx.chat.models import ChatResponseSnapshot, PromptMetadata
+from onyx.chat.models import ChatHistoryResult, ChatResponseSnapshot, PromptMetadata
 from onyx.db.api_key import ApiKeyChatScope
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import ChatSession, User
@@ -27,7 +27,11 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
-from onyx.prompts.chat_prompts import MENTION_ONLY_TASK, OTHER_AGENT_ANSWER_LABEL
+from onyx.prompts.chat_prompts import (
+    MENTION_IMAGES_NOTE,
+    MENTION_ONLY_TASK,
+    OTHER_AGENT_ANSWER_LABEL,
+)
 from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME
 from onyx.tools.tool_implementations.subagents.mention_tools import (
     split_mention_result,
@@ -84,6 +88,35 @@ def resolve_agent_mentions(
             key_scope.check_persona(agent_id)
         records.append(RecordedAgentMention(persona_id=agent_id, name=names[agent_id]))
     return records
+
+
+def question_attachments(
+    history: ChatHistoryResult, *, skill_message_count: int
+) -> list[Message]:
+    """The question's attachments, as the root reads them, for a named agent:
+    its file messages, then one message with its images. The question's text
+    is not here: the child's own first message is its task. The root's skill
+    messages are left out."""
+    question_messages = history.messages[history.input_start :]
+    *files, question = question_messages[: len(question_messages) - skill_message_count]
+    if not isinstance(question, UserMessage):
+        raise ValueError("The question's last message is not the user's.")
+    metadata = question.metadata
+    images = metadata.image_files if isinstance(metadata, PromptMetadata) else None
+    if not images:
+        return files
+    image_tokens = sum(image.token_count for image in images)
+    return [
+        *files,
+        UserMessage(
+            content=MENTION_IMAGES_NOTE,
+            metadata=PromptMetadata(
+                token_count=image_tokens,
+                image_files=images,
+                image_token_count=image_tokens,
+            ),
+        ),
+    ]
 
 
 def mention_task_text(question: str, mentions: Sequence[RecordedAgentMention]) -> str:
