@@ -670,6 +670,16 @@ class MessageRenderer:
         flush_content()
         result.extend(self.finish())
         if (
+            self.settings.ends_quietly
+            and not text
+            and not any(call.name not in HIDDEN_TOOLS for call in message.tool_calls)
+        ):
+            result.append(
+                packets.Packet(
+                    placement=Placement(turn_index=0), obj=packets.QuietEnd()
+                )
+            )
+        if (
             text
             and not self.answer
             and not self.reasoning

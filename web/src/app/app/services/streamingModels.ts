@@ -28,6 +28,7 @@ import type {
   OpenUrlUrls,
   PythonToolDelta,
   PythonToolStart,
+  QuietEnd,
   ReasoningDelta,
   ReasoningDone,
   ReasoningStart,
@@ -55,6 +56,7 @@ export enum PacketType {
   MESSAGE_END = "message_end",
 
   STOP = "stop",
+  QUIET_END = "quiet_end",
   SECTION_END = "section_end",
   ERROR = "error",
   // The response summarized the chat's older messages to stay within the
@@ -811,6 +813,7 @@ export type ObjTypes =
   | NewToolObj
   | ReasoningObj
   | StopObj
+  | QuietEnd
   | ContextCompaction
   | ChatHeartbeatObj
   | ReplayEnd

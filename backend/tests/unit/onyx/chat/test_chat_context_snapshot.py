@@ -839,7 +839,9 @@ def test_a_memory_read_function_that_goes_keeps_the_prefix_and_says_so() -> None
     assert MEMORY_FILES_UNLISTED in str(next_turn[-1]["content"])
 
 
-def _answered(_invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+def _answered(
+    _tool: AskMentionedAgentTool, _invocation: ToolInvocation, _context: ToolContext
+) -> ToolOutcome:
     """A named agent's answer at once, for its call."""
     return ToolResult(
         content=f"{MENTION_RESULT_NOTE.format(name='Reviewer')}\n\nIt is fine."
@@ -879,3 +881,38 @@ def test_a_named_agents_turn_replays_the_roots_thinking_at_its_next_step() -> No
     assert not any("ask_mentioned_agent" in json.dumps(message) for message in first)
     assert second[: len(first)] == first
     assert "Check it." in json.dumps(second[len(first)])
+
+
+@pytest.mark.parametrize("read_only", [True, False])
+def test_a_root_that_only_read_after_its_named_agents_ends_quietly(
+    read_only: bool,
+) -> None:
+    """After the named agents' answers, a root whose program calls only read
+    marks the step that ends its turn with no answer: the chat shows nothing
+    of it. A call that changes something keeps it shown."""
+    run = MentionedAgentRun(persona_id=3, name="Reviewer", task="t", messages=[])
+    mention = AskMentionedAgentTool((run,), MagicMock(), max_steps=1)
+    lookup = FakeTool("lookup", _hello)
+    lookup.read_only = read_only
+    llm = ScriptedLLM(
+        # The mark is decided before the step runs; the renderer sends it
+        # only for a step that ends with no answer.
+        [_program("call-1", "await tools.lookup(value='x')"), Delta(content="Done.")],
+        family=ToolFamily.CLAUDE,
+    )
+    feature = _feature(llm, [EchoTool(), lookup, mention])
+    feature.mention_calls = mention.calls
+    events: list[Any] = []
+    with patch.object(AskMentionedAgentTool, "_run", _answered):
+        run_agent(
+            feature.agent(AgentState()),
+            messages=[UserMessage(content="@Reviewer check this")],
+            max_steps=4,
+            listener=events.append,
+        )
+
+    last_start = [
+        event for event in events if type(event).__name__ == "MessageStartEvent"
+    ][-1]
+    assert isinstance(last_start.metadata, ChatMessageMetadata)
+    assert last_start.metadata.ends_quietly is read_only

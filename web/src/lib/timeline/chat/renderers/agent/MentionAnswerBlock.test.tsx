@@ -351,3 +351,49 @@ test("each named answer resolves its citations with its own run's numbers", () =
   expect(groupCitations(cited(0, "budget-doc"))).toEqual({ 1: "budget-doc" });
   expect(groupCitations(cited(1, "travel-doc"))).toEqual({ 1: "travel-doc" });
 });
+
+function ownStep(turn: number): Packet[] {
+  const at = { turn_index: turn, tab_index: 0 };
+  return [
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "memory",
+        display_name: "Checked memory",
+      },
+    },
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: "memory",
+        response_type: "text",
+        data: "notes",
+      },
+    },
+    { placement: at, obj: { type: PacketType.SECTION_END } },
+  ];
+}
+
+test("a chat agent whose steps only read and that ends quietly shows nothing of its own", async () => {
+  await renderAnswer(
+    [
+      ...mentionCall(0, 7, "Spend at most 500 dollars."),
+      ...ownStep(1),
+      { placement: { turn_index: 0 }, obj: { type: PacketType.QUIET_END } },
+      STOP,
+    ],
+    [BUDGET]
+  );
+  expect(labelNames()).toEqual(["Budget"]);
+  expect(screen.queryByText("Checked memory")).not.toBeInTheDocument();
+});
+
+test("a chat agent's step stays when the turn does not end quietly", async () => {
+  await renderAnswer(
+    [...mentionCall(0, 7, "Spend at most 500 dollars."), ...ownStep(1), STOP],
+    [BUDGET]
+  );
+  expect(labelNames()).toEqual(["Budget", "Planner"]);
+});

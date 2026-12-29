@@ -207,7 +207,7 @@ MENTIONED_AGENT_ROLE = "You are an agent in a team of agents. The user named you
 # Before the images of a question, for an agent that it names.
 MENTION_IMAGES_NOTE = "The user's message has these images."
 # Before a named agent's answer in the root's step: the user sees the answer.
-MENTION_RESULT_NOTE = "The user named {name} with @, and {name} answered below. The user already sees this answer in full, under {name}'s name, so do not repeat or summarize it. Now check the user's message: do every part of it that this answer does not complete, with your own tools, including any part that {name} could not do. Only when this answer completes all that the user asked, end your turn with no text: write nothing at all, and do not say that you have nothing to add."
+MENTION_RESULT_NOTE = "The user named {name} with @, and {name} answered below. The user already sees this answer in full, under {name}'s name, so do not repeat or summarize it. Now check the user's message: do every part of it that this answer does not complete, with your own tools, including any part that {name} could not do. Only when this answer completes all that the user asked, end your turn at once: call no tool, write nothing at all, and do not say that you have nothing to add."
 # The task of a mentioned agent when the user's message has no other text.
 MENTION_ONLY_TASK = "The user named you and wrote nothing else. Answer the user's latest message in the conversation above."
 SUBAGENT_INSTRUCTIONS = f"""{SUBAGENT_ROLE}

@@ -119,6 +119,7 @@ from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
     require_deferred,
     with_code_mode,
 )
+from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.code_mode.prompt import (
     OTHER_OPERATION_MESSAGE,
     PROGRAM_FUNCTION_USE,
@@ -632,6 +633,48 @@ class ChatFeature(AgentFeature):
             )
         return self._code_mode_operation_messages.get(name)
 
+    def _ends_quietly(self, messages: Sequence[Message]) -> bool:
+        """After the answers of the agents that the question named, whether
+        the root's own steps so far only read and none failed. Each tool says
+        whether its calls only read (`Tool.read_only`); a program's calls
+        count one by one."""
+        if self.mention_calls is None:
+            return False
+        tools = {tool.name: tool for tool in self.application_tools}
+        if self._code_tool is not None:
+            tools |= {tool.name: tool for tool in self._code_tool.inner_tools}
+
+        def reads_only(name: str) -> bool:
+            tool = tools.get(name)
+            return tool is not None and tool.read_only
+
+        results = {
+            message.tool_call_id: message
+            for message in messages
+            if isinstance(message, ToolResultMessage)
+        }
+        for message in messages:
+            if not isinstance(message, AssistantMessage):
+                continue
+            if message.text:
+                return False
+            for call in message.tool_calls:
+                if call.name == ASK_MENTIONED_AGENT_TOOL_NAME:
+                    continue
+                result = results.get(call.id)
+                if result is None or result.is_error:
+                    return False
+                if call.name in RUN_TOOL_NAMES or call.name in WAIT_TOOL_NAMES:
+                    execution = result.details
+                    if not isinstance(execution, CodeModeExecutionResult) or any(
+                        inner.state != "ok" or not reads_only(inner.tool_name)
+                        for inner in execution.all_calls()
+                    ):
+                        return False
+                elif not reads_only(call.name):
+                    return False
+        return True
+
     def add_deferred_tools(self, tools: Sequence[Tool]) -> bool:
         """Offer `tools` as DEFERRED code mode functions of this agent, for
         example the tools of an integration that the user connects during
@@ -1079,6 +1122,7 @@ class ChatFeature(AgentFeature):
                 include_citations=self.include_citations,
                 elapsed_seconds=time.monotonic() - self.started,
                 context=context.change,
+                ends_quietly=self._ends_quietly(state.messages),
             ),
             assemble_messages=_compose(
                 partial(mention_results_as_input, token_counter=estimate_text_tokens)

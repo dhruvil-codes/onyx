@@ -630,6 +630,11 @@ const AgentMessage = React.memo(function AgentMessage({
     return lines;
   };
 
+  // The server says that the chat's agent ended quietly after the named
+  // agents' answers: its steps only read.
+  const quietEnd = rawPackets.some(
+    (packet) => packet.obj.type === PacketType.QUIET_END
+  );
   const renderedSections = useMemo(
     () =>
       sections.map((section, index) => ({
@@ -637,10 +642,11 @@ const AgentMessage = React.memo(function AgentMessage({
         segments: buildSectionSegments(
           section,
           toolTurnGroups,
-          index < sections.length - 1 || isComplete
+          index < sections.length - 1 || isComplete,
+          quietEnd && index === sections.length - 1
         ),
       })),
-    [sections, toolTurnGroups, isComplete]
+    [sections, toolTurnGroups, isComplete, quietEnd]
   );
   function getAnswerBlocks() {
     return renderedSections.flatMap(({ segments }) =>
@@ -1259,7 +1265,8 @@ function callStepKey(call: ToolCallPlacement): string {
 function buildSectionSegments(
   section: ResponseSection,
   allTurnGroups: TurnGroup[],
-  ended: boolean
+  ended: boolean,
+  quietEnd = false
 ): SectionSegment[] {
   const revealed = new Set(
     section.toolGroups.flatMap((group) => group.steps.map((step) => step.key))
@@ -1398,7 +1405,10 @@ function buildSectionSegments(
           (s.kind === "outputs" && ownOutputs(s.outputs)) ||
           (s.kind === "run" && !s.turnGroups.every(isReasoningOnly)))
     );
-    for (let i = segments.length - 1; i > Math.max(lastMention, lastOwn); i--) {
+    // A turn that the server ends quietly (`QuietEnd`) hides its own steps,
+    // which only read, once it ends.
+    const keepAfter = quietEnd ? lastMention : Math.max(lastMention, lastOwn);
+    for (let i = segments.length - 1; i > keepAfter; i--) {
       if (segments[i]?.kind === "run") segments.splice(i, 1);
     }
     const own = segments.findIndex(

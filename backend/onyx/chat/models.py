@@ -455,6 +455,8 @@ class MessageRendering(BaseModel):
     citation_documents: dict[int, str] = Field(default_factory=dict)
     document_ids: list[str] = Field(default_factory=list)
     pre_answer_seconds: float | None = None
+    # ChatMessageMetadata.ends_quietly.
+    ends_quietly: bool = False
     # The step's chat context change (ChatMessageMetadata.context).
     context: Annotated[ContextChange | None, OMITTED_WHEN_NONE] = None
 
@@ -823,6 +825,10 @@ class ChatMessageMetadata(BaseModel):
     # this message differs from the step before (chat/context_snapshot.py);
     # None when it does not.
     context: ContextChange | None = None
+    # After the answers of the agents that the question named, the root's
+    # steps so far only read and none failed: a message that ends the turn
+    # with no answer shows nothing (`QuietEnd`).
+    ends_quietly: bool = False
 
 
 class ReceivedAgentInputs(BaseModel):

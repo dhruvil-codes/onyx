@@ -89,7 +89,8 @@
   (`lib/timeline/chat/renderers/agent/MentionAnswerBlock.tsx`, from the
   `ask_mentioned_agent` calls' nested packets), before the chat agent's own
   text ([[core-chat-loop#mentioned-agents]]). A chat agent that adds
-  nothing shows nothing: Regenerate for the whole message is the last control
+  nothing shows nothing, also when its steps only read and the turn ends with
+  a `quiet_end` packet: Regenerate for the whole message is the last control
   of the last named answer's toolbar, and an agent that the user named does
   not open the Activity card (`ChatSubagent.named_by_user`). Chat find searches the named
   answers (`lib/chatFind/match.ts`). A chat with messages names the

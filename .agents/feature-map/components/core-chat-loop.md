@@ -497,7 +497,12 @@ termination grace period is much shorter, so it ends running turns first
     its model reads each result as a user message
     (`chat/agent_mentions.py:mention_results_as_input`), because a direct
     call in a code mode history leads the model to call program functions
-    directly. It may end with no text after a normal stop; the web then
+    directly. It may end with no text after a normal stop. When its own
+    steps so far only read and none failed (each tool's `Tool.read_only`; an
+    integration action's read-only hint; a program's calls one by one), the
+    step metadata says so (`ChatMessageMetadata.ends_quietly`), and a step
+    that then ends with no answer sends `QuietEnd`
+    (`chat/renderer.py:MessageRenderer.complete`, also on replay): the web
     shows nothing of the root. Later history turns each answer back into an answer of its agent
     (`chat/agent_mentions.py:expand_mention_answers`), so every agent reads it
     once. The saved response text holds the answers under the agents' names
