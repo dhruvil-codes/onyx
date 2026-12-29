@@ -2,10 +2,11 @@ import datetime
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import Date, case, cast, func, or_, select
+from sqlalchemy import ColumnElement, Date, case, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import MessageType
+from onyx.db.fleet_telemetry import message_id_at
 from onyx.db.models import (
     ChatMessage,
     ChatMessageFeedback,
@@ -182,6 +183,27 @@ def fetch_onyxbot_analytics(
     return [tuple(row) for row in results]
 
 
+def _agent_answers(
+    db_session: Session,
+    agent_id: int,
+    start: datetime.datetime,
+    end: datetime.datetime,
+) -> tuple[ColumnElement[bool], ...]:
+    """The answers that `agent_id` gave in the range, outside subagent chats.
+    An answer has the agent that wrote it, which an `@` pick can make another
+    agent than the chat's (older answers have none: the chat's agent).
+    chat_message has no index on its agent or send time, so an ID bound keeps
+    the read to the range."""
+    return (
+        ChatMessage.id >= message_id_at(db_session, start),
+        func.coalesce(ChatMessage.persona_id, ChatSession.persona_id) == agent_id,
+        ChatMessage.time_sent >= start,
+        ChatMessage.time_sent <= end,
+        ChatMessage.message_type == MessageType.ASSISTANT,
+        ChatSession.spawned_by_message_id.is_(None),
+    )
+
+
 def fetch_persona_message_analytics(
     db_session: Session,
     persona_id: int,
@@ -199,11 +221,7 @@ def fetch_persona_message_analytics(
             ChatMessage.chat_session_id == ChatSession.id,
         )
         .where(
-            ChatSession.persona_id == persona_id,
-            ChatMessage.time_sent >= start,
-            ChatMessage.time_sent <= end,
-            ChatMessage.message_type == MessageType.ASSISTANT,
-            ChatSession.spawned_by_message_id.is_(None),
+            *_agent_answers(db_session, persona_id, start, end),
         )
         .group_by(cast(ChatMessage.time_sent, Date))
         .order_by(cast(ChatMessage.time_sent, Date))
@@ -229,11 +247,7 @@ def fetch_persona_unique_users(
             ChatMessage.chat_session_id == ChatSession.id,
         )
         .where(
-            ChatSession.persona_id == persona_id,
-            ChatMessage.time_sent >= start,
-            ChatMessage.time_sent <= end,
-            ChatMessage.message_type == MessageType.ASSISTANT,
-            ChatSession.spawned_by_message_id.is_(None),
+            *_agent_answers(db_session, persona_id, start, end),
         )
         .group_by(cast(ChatMessage.time_sent, Date))
         .order_by(cast(ChatMessage.time_sent, Date))
@@ -261,11 +275,7 @@ def fetch_assistant_message_analytics(
             ChatMessage.chat_session_id == ChatSession.id,
         )
         .where(
-            ChatSession.persona_id == assistant_id,
-            ChatMessage.time_sent >= start,
-            ChatMessage.time_sent <= end,
-            ChatMessage.message_type == MessageType.ASSISTANT,
-            ChatSession.spawned_by_message_id.is_(None),
+            *_agent_answers(db_session, assistant_id, start, end),
         )
         .group_by(cast(ChatMessage.time_sent, Date))
         .order_by(cast(ChatMessage.time_sent, Date))
@@ -293,11 +303,7 @@ def fetch_assistant_unique_users(
             ChatMessage.chat_session_id == ChatSession.id,
         )
         .where(
-            ChatSession.persona_id == assistant_id,
-            ChatMessage.time_sent >= start,
-            ChatMessage.time_sent <= end,
-            ChatMessage.message_type == MessageType.ASSISTANT,
-            ChatSession.spawned_by_message_id.is_(None),
+            *_agent_answers(db_session, assistant_id, start, end),
         )
         .group_by(cast(ChatMessage.time_sent, Date))
         .order_by(cast(ChatMessage.time_sent, Date))
@@ -324,11 +330,7 @@ def fetch_assistant_unique_users_total(
             ChatMessage.chat_session_id == ChatSession.id,
         )
         .where(
-            ChatSession.persona_id == assistant_id,
-            ChatMessage.time_sent >= start,
-            ChatMessage.time_sent <= end,
-            ChatMessage.message_type == MessageType.ASSISTANT,
-            ChatSession.spawned_by_message_id.is_(None),
+            *_agent_answers(db_session, assistant_id, start, end),
         )
     )
 
