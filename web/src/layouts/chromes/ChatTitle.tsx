@@ -8,6 +8,7 @@ import { useChatSubagents } from "@/lib/chat/hooks";
 import { subagentName, useSubagentNavigation } from "@/lib/chat/subagents";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useActiveProject } from "@/lib/projects/hooks";
+import useChatSessions from "@/hooks/useChatSessions";
 import TitleCrumbs, { type TitleCrumb } from "@/layouts/chromes/TitleCrumbs";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { setAgentChip, useActiveAgent, useAgentChip } from "@/lib/agents/hooks";
@@ -68,7 +69,6 @@ function AgentCrumb({ agent, onStop }: AgentCrumbProps) {
 
 interface ChatTitleProps {
   sessionId: string;
-  title: string;
 }
 
 /**
@@ -76,8 +76,13 @@ interface ChatTitleProps {
  * `project / chat / subagent` or `agent / chat`, as T3 Code. Each crumb but
  * the last links to its page; the agent crumb opens the agent's menu.
  */
-export default function ChatTitle({ sessionId, title }: ChatTitleProps) {
+export default function ChatTitle({ sessionId }: ChatTitleProps) {
   const appPosition = useAppPosition();
+  // Recents and the project list name a chat; one that they have not loaded,
+  // such as an old chat opened from a link, still shows its agent.
+  const { currentChatSession } = useChatSessions();
+  const title =
+    currentChatSession?.id === sessionId ? currentChatSession.name : "";
   const project = useActiveProject();
   const activeAgent = useActiveAgent();
   const chip = useAgentChip();

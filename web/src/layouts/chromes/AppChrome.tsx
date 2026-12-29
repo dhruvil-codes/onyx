@@ -87,6 +87,7 @@ interface HeaderProps {
 function Header({ titleSlotRef }: HeaderProps) {
   const t = useTranslations("chat.appChrome");
   const appPosition = useAppPosition();
+  const chatId = appPosition.isChat() ? appPosition.chat() : null;
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const { state, setAppMode } = useQueryController();
   const isSearchModeAvailable = useIsSearchModeAvailable();
@@ -287,13 +288,7 @@ function Header({ titleSlotRef }: HeaderProps) {
                     />
                   </Dropdown>
                 )}
-              {appPosition.isChat() &&
-                currentChatSession?.id === appPosition.chat() && (
-                  <ChatTitle
-                    sessionId={currentChatSession.id}
-                    title={currentChatSession.name}
-                  />
-                )}
+              {chatId && <ChatTitle sessionId={chatId} />}
               {appPosition.isSharedChat() && (
                 <div ref={titleSlotRef} className="flex-1 min-w-0 px-2" />
               )}
