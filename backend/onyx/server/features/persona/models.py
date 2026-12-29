@@ -234,7 +234,8 @@ class MinimalPersonaSnapshot(BaseModel):
     owner: MinimalUserSnapshot | None
     owner_group: PersonaOwnerGroupSnapshot | None
     user_permission: PersonaAccessLevel | None = None
-    # Whether the agent has a user or group share. Only the owner and editors
+    # Whether a user or group share, or an owner group, gives other people
+    # the agent (`derive_persona_sharing_status`). Only the owner and editors
     # see it, since who an agent is shared with is theirs to know; None for
     # everyone else.
     is_shared: bool | None = None
@@ -295,7 +296,11 @@ class MinimalPersonaSnapshot(BaseModel):
             is_public=persona.is_public,
             is_listed=persona.is_listed,
             is_shared=(
-                bool(persona.user_shares or persona.group_shares)
+                bool(
+                    persona.user_shares
+                    or persona.group_shares
+                    or persona.owner_group_id is not None
+                )
                 if user_permission
                 in (PersonaAccessLevel.OWNER, PersonaAccessLevel.EDITOR)
                 else None
