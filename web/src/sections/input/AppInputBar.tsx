@@ -392,80 +392,6 @@ const AppInputBar = React.memo(function AppInputBar({
     (): ComposedMessage => ({ message, mentions }),
     [message, mentions]
   );
-  // These turns get no sandbox tools, which most built-ins need. The menu
-  // also leaves out deep research there, though the server still lists it.
-  const chatSkills = useChatSkills({
-    builtIns: !isMultiModelActive && !incognitoEnabled,
-  });
-  // The `/` menu offers the agent's connected integrations after the skills.
-  const integrationCatalog = useAgentChatIntegrations(activeAgent?.id);
-  // At the limit of distinct mentions, the `/` menu offers only what is
-  // already picked; a menu with no match stays closed.
-  const mentionEntries = useMemo(() => {
-    const integrations = integrationCatalog.integrations
-      .filter((integration) => integration.status.state === "connected")
-      .map((integration) => ({ kind: "integration" as const, integration }));
-    const picked = new Set(mentions.map(mentionKey));
-    if (picked.size < MAX_MENTIONS_PER_MESSAGE)
-      return { skills: chatSkills.entries.skills, integrations };
-    return {
-      skills: chatSkills.entries.skills.filter((skill) =>
-        picked.has(`skill:${skill.name}`)
-      ),
-      integrations: integrations.filter(({ integration }) =>
-        picked.has(`integration:${integration.id}`)
-      ),
-    };
-  }, [chatSkills.entries, integrationCatalog.integrations, mentions]);
-  const insertMention = useCallback(
-    (entry: PickerEntry, token: CaretText) => {
-      // Each mention kind maps its picker entry kind.
-      if (entry.kind === "agent") return;
-      insertMentionTile(
-        entry.kind === "skill"
-          ? { type: "skill", name: entry.name }
-          : {
-              type: "integration",
-              integration_id: entry.integration.id,
-              name: entry.integration.name,
-            },
-        token
-      );
-    },
-    [insertMentionTile]
-  );
-  // A pick from the Integrations menu goes after the text, as `/name `.
-  const appendIntegrationMention = useCallback(
-    (integration: MemberIntegration) => {
-      const mention: Mention = {
-        type: "integration",
-        integration_id: integration.id,
-        name: integration.name,
-      };
-      const picked = new Set(mentions.map(mentionKey));
-      if (
-        !picked.has(mentionKey(mention)) &&
-        picked.size >= MAX_MENTIONS_PER_MESSAGE
-      )
-        return;
-      appendMentionTile(mention);
-    },
-    [mentions, appendMentionTile]
-  );
-  const mentionPicker = useEntryPicker({
-    trigger: MENTION_TRIGGER,
-    entries: mentionEntries,
-    filter: filterMentionEntries,
-    onSelect: insertMention,
-  });
-
-  useEffect(() => {
-    if (!message) mentionPicker.reset();
-  }, [message, mentionPicker.reset]);
-
-  const filesWrapperRef = useRef<HTMLDivElement>(null);
-  const filesContentRef = useRef<HTMLDivElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
   const { state } = useQueryController();
   const isClassifying = state.phase === "classifying";
   const isSearchActive =
@@ -500,17 +426,103 @@ const AppInputBar = React.memo(function AppInputBar({
   const agentsOffered =
     chipKey !== null && !incognitoEnabled && !isSearchMode && !editing;
   const sentChipAgent = agentsOffered ? chipAgent : undefined;
+  // A message names one agent at most, and its mention counts toward the
+  // limit, so the `/` menu keeps a place for it.
+  const mentionLimit =
+    MAX_MENTIONS_PER_MESSAGE -
+    (sentChipAgent !== undefined || editing?.agentId != null ? 1 : 0);
+
+  // These turns get no sandbox tools, which most built-ins need. The menu
+  // also leaves out deep research there, though the server still lists it.
+  const chatSkills = useChatSkills({
+    builtIns: !isMultiModelActive && !incognitoEnabled,
+  });
+  // The `/` menu offers the agent's connected integrations after the skills.
+  const integrationCatalog = useAgentChatIntegrations(activeAgent?.id);
+  // At the limit of distinct mentions, the `/` menu offers only what is
+  // already picked; a menu with no match stays closed.
+  const mentionEntries = useMemo(() => {
+    const integrations = integrationCatalog.integrations
+      .filter((integration) => integration.status.state === "connected")
+      .map((integration) => ({ kind: "integration" as const, integration }));
+    const picked = new Set(mentions.map(mentionKey));
+    if (picked.size < mentionLimit)
+      return { skills: chatSkills.entries.skills, integrations };
+    return {
+      skills: chatSkills.entries.skills.filter((skill) =>
+        picked.has(`skill:${skill.name}`)
+      ),
+      integrations: integrations.filter(({ integration }) =>
+        picked.has(`integration:${integration.id}`)
+      ),
+    };
+  }, [
+    chatSkills.entries,
+    integrationCatalog.integrations,
+    mentions,
+    mentionLimit,
+  ]);
+  const insertMention = useCallback(
+    (entry: PickerEntry, token: CaretText) => {
+      // Each mention kind maps its picker entry kind.
+      if (entry.kind === "agent") return;
+      insertMentionTile(
+        entry.kind === "skill"
+          ? { type: "skill", name: entry.name }
+          : {
+              type: "integration",
+              integration_id: entry.integration.id,
+              name: entry.integration.name,
+            },
+        token
+      );
+    },
+    [insertMentionTile]
+  );
+  // A pick from the Integrations menu goes after the text, as `/name `.
+  const appendIntegrationMention = useCallback(
+    (integration: MemberIntegration) => {
+      const mention: Mention = {
+        type: "integration",
+        integration_id: integration.id,
+        name: integration.name,
+      };
+      const picked = new Set(mentions.map(mentionKey));
+      if (!picked.has(mentionKey(mention)) && picked.size >= mentionLimit)
+        return;
+      appendMentionTile(mention);
+    },
+    [mentions, mentionLimit, appendMentionTile]
+  );
+  const mentionPicker = useEntryPicker({
+    trigger: MENTION_TRIGGER,
+    entries: mentionEntries,
+    filter: filterMentionEntries,
+    onSelect: insertMention,
+  });
+
+  useEffect(() => {
+    if (!message) mentionPicker.reset();
+  }, [message, mentionPicker.reset]);
+
+  const filesWrapperRef = useRef<HTMLDivElement>(null);
+  const filesContentRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  // An agent's mention needs a place under the limit too.
+  const agentFits =
+    new Set(mentions.map(mentionKey)).size < MAX_MENTIONS_PER_MESSAGE;
   const agentEntries = useMemo(
     (): PickerSections => ({
       skills: [],
       integrations: [],
-      agents: agentsOffered
-        ? agents
-            .filter((agent) => agent.id !== DEFAULT_AGENT_ID)
-            .map((agent) => ({ kind: "agent", agent }))
-        : [],
+      agents:
+        agentsOffered && agentFits
+          ? agents
+              .filter((agent) => agent.id !== DEFAULT_AGENT_ID)
+              .map((agent) => ({ kind: "agent", agent }))
+          : [],
     }),
-    [agentsOffered, agents]
+    [agentsOffered, agentFits, agents]
   );
   const pickAgent = useCallback(
     (entry: PickerEntry, token: CaretText) => {

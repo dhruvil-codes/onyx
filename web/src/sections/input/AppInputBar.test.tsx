@@ -2115,6 +2115,28 @@ describe("`/` skill mentions", () => {
     expect(mentionTiles()).toHaveLength(MAX_MENTIONS_PER_MESSAGE + 1);
   });
 
+  test("a picked agent keeps a place under the mention limit", () => {
+    mockChipAgent = { ...agent, id: 5, name: "Budget" };
+    render(<Composer />);
+    const integration = (id: number) =>
+      makeMemberIntegration({
+        id,
+        name: `App ${id}`,
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
+      });
+    const mentionTiles = () =>
+      screen.getByRole("textbox").querySelectorAll("[data-mention-type]");
+    for (let id = 1; id <= MAX_MENTIONS_PER_MESSAGE; id++)
+      act(() => mockOnPickIntegration!(integration(id)));
+
+    // The agent's mention takes the last place.
+    expect(mentionTiles()).toHaveLength(MAX_MENTIONS_PER_MESSAGE - 1);
+  });
+
   test("a pick becomes a tile that sends its skill with the message", async () => {
     const onSubmit = jest.fn();
     render(<Composer onSubmit={onSubmit} />);
