@@ -171,8 +171,9 @@ export function DetailSectionRow({
 interface DetailColumnsProps {
   /** The cards that a user edits in place. */
   main: ReactNode;
-  /** The facts card beside them. */
-  facts: ReactNode;
+  /** The facts card beside them; without one, the main cards take the
+   * width. */
+  facts: ReactNode | null;
 }
 
 /** The two columns of an Overview. Below the lg breakpoint the facts go
@@ -191,14 +192,16 @@ export function DetailColumns({ main, facts }: DetailColumnsProps) {
       >
         {main}
       </Section>
-      <Section
-        alignItems="stretch"
-        height="auto"
-        grow={1}
-        className={cn("min-w-0", basis)}
-      >
-        {facts}
-      </Section>
+      {facts !== null && (
+        <Section
+          alignItems="stretch"
+          height="auto"
+          grow={1}
+          className={cn("min-w-0", basis)}
+        >
+          {facts}
+        </Section>
+      )}
     </Section>
   );
 }
