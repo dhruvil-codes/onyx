@@ -395,6 +395,31 @@ test("@ with a name of several words picks that agent", async () => {
   }
 });
 
+test("@ with words that match no agent closes the menu, and Enter sends the text", async () => {
+  mockAgents = [{ ...agent, id: 7, name: "Data Analyst" }];
+  // jsdom has no layout, so ranges cannot measure the caret.
+  const rangeRect = Range.prototype.getBoundingClientRect;
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  try {
+    const onSubmit = jest.fn();
+    const user = setupUser();
+    render(<Composer onSubmit={onSubmit} />);
+    await user.click(screen.getByRole("textbox"));
+    jest.mocked(setAgentChip).mockClear();
+
+    await user.keyboard("@foo bar");
+    expect(screen.queryByText("Data Analyst")).not.toBeInTheDocument();
+    await user.keyboard("{Enter}");
+
+    expect(setAgentChip).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "@foo bar" })
+    );
+  } finally {
+    Range.prototype.getBoundingClientRect = rangeRect;
+  }
+});
+
 function projectFile(id: string): ProjectFile {
   return {
     id,
