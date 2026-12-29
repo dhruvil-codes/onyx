@@ -123,7 +123,8 @@ reads, on each request and with no cache, the integrations of that chat
 agent of the chat's latest response (`db/chat.py:get_responding_agent_id`,
 [[core-chat-loop#turn-agent]]), plus the links of the agents that Onyx called
 in the chat and the user can still call (the responding agent wins for an
-integration both hold), or,
+integration both hold; two called agents that hold one integration give each
+action the stricter setting, `integrations/policy.py:stricter_settings`), or,
 in the chat of a scheduled run, the task's current links, also after the run
 ends. When that agent is the chat's own agent, the chat's saved tool options
 narrow them (`apply_tool_options`), Required ones kept; the saved choices are

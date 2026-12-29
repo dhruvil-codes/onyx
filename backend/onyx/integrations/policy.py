@@ -563,21 +563,69 @@ def chat_session_integrations(
     )
     # The child of an agent that Onyx called uses that agent's integrations,
     # which the chat's saved choices do not narrow. For an integration that
-    # both hold, the responding agent's settings apply.
+    # both hold, the responding agent's settings apply. A request from the VM
+    # does not say which called agent sent it, so an integration that two of
+    # them hold takes the stricter setting of each action.
+    delegated: dict[int, AgentIntegration] = {}
     for persona in get_delegated_personas_for_user(
         db_session, chat_session.user, called_in_chat=chat_session_id
     ):
-        held = (
-            chat_integrations(
-                db_session,
-                user_id,
-                persona.id,
-                list_persona_link_settings(db_session, persona.id),
-                chat_session_id,
+        for integration_id, agent_integration in chat_integrations(
+            db_session,
+            user_id,
+            persona.id,
+            list_persona_link_settings(db_session, persona.id),
+            chat_session_id,
+        ).items():
+            other = delegated.get(integration_id)
+            delegated[integration_id] = (
+                agent_integration
+                if other is None
+                else other.model_copy(
+                    update={
+                        "settings": stricter_settings(
+                            other.settings, agent_integration.settings
+                        )
+                    }
+                )
             )
-            | held
-        )
+    held = delegated | held
     return with_chat_auto(held, options.chat_auto() if options is not None else False)
+
+
+# From the least strict link value to the strictest. Inherit takes the
+# admin's or the user's value, which Allow can loosen and Ask can tighten.
+_LINK_STRICTNESS = (
+    LinkValue.ALLOW,
+    LinkValue.INHERIT,
+    LinkValue.ASK,
+    LinkValue.BLOCKED,
+)
+
+
+def _stricter_value(a: LinkValue, b: LinkValue) -> LinkValue:
+    return max(a, b, key=_LINK_STRICTNESS.index)
+
+
+def stricter_settings(a: ActionSettings, b: ActionSettings) -> ActionSettings:
+    """The link settings that allow no action more than either of `a` and
+    `b` does: the stricter value of each action, and the argument overrides
+    of both (`a`'s where both set the same argument)."""
+    action_ids = set(a.actions) | set(b.actions)
+    return ActionSettings(
+        default=_stricter_value(a.default, b.default),
+        actions={
+            action_id: _stricter_value(a.value_for(action_id), b.value_for(action_id))
+            for action_id in action_ids
+        },
+        argument_overrides={
+            action_id: {
+                **b.argument_overrides.get(action_id, {}),
+                **a.argument_overrides.get(action_id, {}),
+            }
+            for action_id in set(a.argument_overrides) | set(b.argument_overrides)
+        },
+    )
 
 
 def resolve_chat_action_policies(
