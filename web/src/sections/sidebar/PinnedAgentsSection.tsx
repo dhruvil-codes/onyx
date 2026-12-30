@@ -16,8 +16,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Button, SidebarTab } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import { Button, Hoverable, SidebarTab } from "@opal/components";
 import { SvgX } from "@opal/icons";
 import { SidebarLayouts, toast } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
