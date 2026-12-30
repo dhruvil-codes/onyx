@@ -261,17 +261,26 @@ def test_only_single_model_interactive_turns_offer_the_question_tool(
 
 
 @pytest.mark.parametrize(
-    ("origin", "offered"),
-    [(MessageOrigin.SLACKBOT, True), (MessageOrigin.DISCORDBOT, False)],
-    ids=["slack", "discord"],
+    ("origin", "thread", "offered"),
+    [
+        (MessageOrigin.SLACKBOT, "1.0", True),
+        (MessageOrigin.SLACKBOT, None, False),
+        (MessageOrigin.DISCORDBOT, None, False),
+    ],
+    ids=["slack-thread", "slack-slash-command", "discord"],
 )
-def test_only_slack_bot_turns_offer_the_question_tool(
+def test_of_the_bots_only_slack_threads_offer_the_question_tool(
     turns: QuestionTurns,
     monkeypatch: pytest.MonkeyPatch,
     origin: MessageOrigin,
+    thread: str | None,
     offered: bool,
 ) -> None:
-    """Slack shows the questions as cards; Discord has no way to answer."""
+    """A question can take a reply, which needs a thread. Discord has no way to
+    answer."""
+    with get_session_with_current_tenant() as session:
+        session.get_one(ChatSession, turns.chat_session_id).slack_thread_id = thread
+        session.commit()
     asker = Asker(calls=0)
     turns.start(monkeypatch, asker, origin=origin)
     assert asker.offered() is offered

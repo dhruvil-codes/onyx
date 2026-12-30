@@ -6,11 +6,14 @@ from typing import Any
 from unittest.mock import DEFAULT, MagicMock, patch
 
 import pytest
+from slack_sdk.errors import SlackApiError
 
 from onyx.db.models import StarterMessage
+from onyx.onyxbot.slack.constants import ASK_ONYX_SHORTCUT_CALLBACK_ID
 from onyx.onyxbot.slack.handlers.handle_buttons import handle_generate_answer_button
 from onyx.onyxbot.slack.handlers.handle_message import handle_message
 from onyx.onyxbot.slack.listener import (
+    NOT_IN_CONVERSATION_TEXT,
     build_request_details,
     create_process_slack_event,
 )
@@ -147,6 +150,45 @@ def test_shortcut_message_becomes_the_question(selected_is_read: bool) -> None:
     assert (info.msg_to_respond, info.thread_to_respond) == ("5.5", "4.4")
     assert info.bypass_filters
     assert [file.id for file in info.files] == ["F1"]
+
+
+@pytest.mark.parametrize(
+    ("channel", "answered"),
+    [
+        ({"is_member": True}, True),
+        ({"is_im": True}, True),
+        ({"is_member": False}, False),
+        (SlackApiError("no", response={"error": "channel_not_found"}), False),
+    ],
+    ids=["member", "dm-with-the-bot", "public-not-joined", "private-not-joined"],
+)
+def test_shortcut_where_the_bot_is_not_says_so(
+    channel: dict[str, bool] | SlackApiError, answered: bool
+) -> None:
+    req = MagicMock(type="interactive")
+    req.payload = {
+        "type": "message_action",
+        "callback_id": ASK_ONYX_SHORTCUT_CALLBACK_ID,
+        "channel": {"id": "C123"},
+        "response_url": "https://hooks.slack.test/app/1",
+    }
+    with patch.multiple(
+        _LISTENER,
+        acknowledge_message=DEFAULT,
+        _check_tenant_gated=MagicMock(return_value=False),
+        get_channel_from_id=MagicMock(side_effect=[channel]),
+        process_message=DEFAULT,
+        WebhookClient=DEFAULT,
+    ) as mocks:
+        create_process_slack_event()(MagicMock(), req)
+
+    assert mocks["process_message"].called is answered
+    reply = mocks["WebhookClient"].return_value.send
+    assert reply.called is not answered
+    if not answered:
+        reply.assert_called_once_with(
+            text=NOT_IN_CONVERSATION_TEXT, response_type="ephemeral"
+        )
 
 
 _NEW_THREAD = {

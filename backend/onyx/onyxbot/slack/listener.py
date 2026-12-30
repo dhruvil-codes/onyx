@@ -20,6 +20,7 @@ from slack_sdk.http_retry import (
 )
 from slack_sdk.socket_mode.request import SocketModeRequest
 from slack_sdk.socket_mode.response import SocketModeResponse
+from slack_sdk.webhook import WebhookClient
 from sqlalchemy.exc import ProgrammingError
 
 from onyx.cache.factory import get_cache_backend
@@ -104,6 +105,7 @@ from onyx.onyxbot.slack.utils import (
     check_message_limit,
     decompose_action_id,
     fetch_user_semantic_id_from_id,
+    get_channel_from_id,
     get_channel_name_from_id,
     get_channel_type_from_id,
     get_onyx_bot_auth_ids,
@@ -1279,6 +1281,26 @@ def process_message(
     )
 
 
+def handle_ask_onyx_shortcut(
+    req: SocketModeRequest, client: TenantSocketModeClient
+) -> None:
+    """Slack shows the shortcut in every conversation, but the bot can read and
+    post only in those that it is in. The response URL works in all of them."""
+    try:
+        channel = get_channel_from_id(client.web_client, req.payload["channel"]["id"])
+        # A DM has no `is_member`.
+        is_member = channel.get("is_member", True)
+    except SlackApiError as e:
+        if e.response.get("error") != "channel_not_found":
+            raise
+        is_member = False
+    if is_member:
+        return process_message(req, client)
+    WebhookClient(req.payload["response_url"]).send(
+        text=NOT_IN_CONVERSATION_TEXT, response_type="ephemeral"
+    )
+
+
 def acknowledge_message(req: SocketModeRequest, client: TenantSocketModeClient) -> None:
     response = SocketModeResponse(envelope_id=req.envelope_id)
     client.send_socket_mode_response(response)
@@ -1444,6 +1466,10 @@ def _slack_bot_enabled(client: TenantSocketModeClient) -> bool:
     return slack_bot is not None and slack_bot.enabled
 
 
+NOT_IN_CONVERSATION_TEXT = (
+    "Onyx is not in this conversation, so it cannot answer here. Add the bot to "
+    "the channel and try again, or send it a direct message."
+)
 _ASSISTANT_EVENT_HANDLERS = {
     "assistant_thread_started": handle_assistant_thread_started,
     "agent_session_stopped": handle_agent_session_stopped,
@@ -1474,7 +1500,7 @@ def create_process_slack_event() -> Callable[
                     req.payload.get("type") == "message_action"
                     and req.payload.get("callback_id") == ASK_ONYX_SHORTCUT_CALLBACK_ID
                 ):
-                    return process_message(req, client)
+                    return handle_ask_onyx_shortcut(req, client)
             elif req.type == "events_api" and (
                 handler := _ASSISTANT_EVENT_HANDLERS.get(
                     req.payload.get("event", {}).get("type")

@@ -963,8 +963,9 @@ def prepare_chat_turn(
             # Its run parks while it waits. An
             # agent host runs no root; a resumed root gets the tool when its
             # saved step declared it (restoration.py:restore_chat_agent).
-            # Of the bots, only Slack shows questions, and a Slack turn as the
-            # anonymous user has no one to answer them.
+            # Of the bots, only Slack shows questions. A Slack turn as the
+            # anonymous user has no one to answer them, and one without a
+            # thread (a slash command) has no place for a reply.
             question_tool = (
                 approval_mode == ApprovalMode.INTERACTIVE
                 and not search_only
@@ -973,6 +974,7 @@ def prepare_chat_turn(
                     or (
                         new_msg_req.origin == MessageOrigin.SLACKBOT
                         and not user.is_anonymous
+                        and chat_session.slack_thread_id is not None
                     )
                 )
                 and not agent_host

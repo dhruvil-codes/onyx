@@ -303,7 +303,8 @@ prefix. Deleting the channel config marks that persona deleted.
     A thread message while an approval waits gets the chat's
     `APPROVAL_PENDING` refusal.
     The agent's questions follow the same rule: `prepare_chat_turn` gives the
-    question tool to Slack turns of a signed-in user only. A single-choice
+    question tool only to Slack turns of a signed-in user in a thread, so a
+    slash command gets none: its answer has no thread to reply in. A single-choice
     question gets a button per option
     (`onyxbot/slack/handlers/handle_tool_cards.py`); other questions say to
     reply. The asker's next thread message answers every waiting question
