@@ -459,7 +459,6 @@ export default function AppSidebar() {
   const chatShown = !["scheduled", "customize", "settings", "admin"].includes(
     shownWindow
   );
-  const activeSidebarTab = useAppPosition();
   const highlight = useSidebarHighlight();
   const createProjectModal = useCreateModal();
 
