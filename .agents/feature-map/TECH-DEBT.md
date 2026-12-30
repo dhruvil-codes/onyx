@@ -111,19 +111,20 @@ link here from **Known issues** and do not restate the entry.
 ## Legacy Slack bot answer path behind `SLACKBOT_V2_ENABLED`
 
 - **What:** With `SLACKBOT_V2_ENABLED` off (the default), the Slack bot
-  answers through a copy of the old answer path: one `run_chat_turn` per
+  answers through the old answer path: one `run_chat_turn` per
   tagged question, an emoji reaction, Helpful/Not helpful buttons and the
   feedback reminder DM.
 - **Why:** The new agent bot (thread sessions, untagged replies, approvals,
   files, Stop) needs QA before it replaces the old one.
-- **Where:** `backend/onyx/onyxbot/slack/handlers/handle_legacy_answer.py`;
+- **Where:** `backend/onyx/onyxbot/slack/handlers/handle_regular_answer.py`;
   the flag checks in `backend/onyx/onyxbot/slack/listener.py`,
   `backend/onyx/onyxbot/slack/handlers/handle_message.py`,
   `backend/onyx/onyxbot/slack/handlers/handle_buttons.py` and
   `backend/ee/onyx/onyxbot/slack/handlers/handle_standard_answers.py`; the
   feedback blocks in `backend/onyx/onyxbot/slack/blocks.py`; `ONYX_BOT_REACT_EMOJI`,
   `ONYX_BOT_FEEDBACK_VISIBILITY` and `ONYX_BOT_FEEDBACK_REMINDER`;
-  `backend/tests/unit/onyx/onyxbot/test_handle_legacy_answer.py`.
+  `backend/tests/unit/onyx/onyxbot/test_handle_regular_answer.py`.
 - **Ends when:** The new bot is on by default and verified. Then delete the
-  legacy module, the feedback buttons and reminder, those env vars and the flag.
+  old module (keep `resolve_channel_references`, `rate_limits` and the denial
+  text, which `backend/onyx/onyxbot/slack/handlers/handle_agent_answer.py` imports), the feedback buttons and reminder, those env vars and the flag.
 - **Owner:** rohoswagger. **Added:** 2026-12-21.

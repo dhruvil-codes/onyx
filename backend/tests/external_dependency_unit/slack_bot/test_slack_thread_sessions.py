@@ -1,12 +1,12 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
 
 from onyx.auth.users import get_anonymous_user
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.chat import get_chat_session_by_id
-from onyx.onyxbot.slack.handlers.handle_regular_answer import _resolve_chat_session
-from onyx.onyxbot.slack.models import SlackMessageInfo, ThreadMessage
+from onyx.db.models import User
+from onyx.onyxbot.slack.handlers.handle_agent_answer import _resolve_chat_session
 from onyx.onyxbot.slack.thread_turn import (
     bot_is_in_thread,
     bot_thread_session_ids,
@@ -15,87 +15,42 @@ from onyx.onyxbot.slack.thread_turn import (
     seen_message_ts,
 )
 from tests.external_dependency_unit.conftest import create_test_user
-
-
-def _message_info(thread_ts: str, is_slash_command: bool = False) -> SlackMessageInfo:
-    return SlackMessageInfo(
-        thread_messages=[ThreadMessage(message="question")],
-        channel_to_respond="C123",
-        msg_to_respond=None if is_slash_command else thread_ts,
-        thread_to_respond=None if is_slash_command else thread_ts,
-        sender_id="U123",
-        email=None,
-        bypass_filters=True,
-        is_slash_command=is_slash_command,
-        is_bot_dm=False,
-    )
+from tests.unit.onyx.onyxbot.slack_turn_fakes import message_info
 
 
 def _thread_ts() -> str:
     return f"{uuid4().int % 10**10}.{uuid4().int % 10**6:06d}"
 
 
-def test_thread_reuses_its_session(db_session: Session) -> None:
-    user = create_test_user(db_session, "slack_thread")
+def _resolve(thread_ts: str | None, user: User) -> tuple[UUID, bool]:
+    info = message_info(thread_to_respond=thread_ts, is_slash_command=thread_ts is None)
+    return _resolve_chat_session(info, DEFAULT_PERSONA_ID, user)
+
+
+def test_a_thread_keeps_one_session_for_each_identity(db_session: Session) -> None:
+    user = create_test_user(db_session, "slack_thread_a")
+    other = create_test_user(db_session, "slack_thread_b")
     thread_ts = _thread_ts()
 
-    first_id, first_is_new = _resolve_chat_session(
-        message_info=_message_info(thread_ts),
-        persona_id=DEFAULT_PERSONA_ID,
-        search_user=user,
-    )
-    second_id, second_is_new = _resolve_chat_session(
-        message_info=_message_info(thread_ts),
-        persona_id=DEFAULT_PERSONA_ID,
-        search_user=user,
-    )
+    session_id, is_new = _resolve(thread_ts, user)
 
-    assert first_is_new
-    assert not second_is_new
-    assert second_id == first_id
-    session = get_chat_session_by_id(
-        chat_session_id=first_id, user_id=user.id, db_session=db_session
-    )
+    assert is_new
+    assert _resolve(thread_ts, user) == (session_id, False)
+    others = {_resolve(thread_ts, u)[0] for u in (other, get_anonymous_user())}
+    assert len({session_id, *others}) == 3
+    session = get_chat_session_by_id(session_id, user.id, db_session)
     assert session.slack_thread_id == thread_ts
     assert session.onyxbot_flow
-
-
-def test_thread_session_is_not_shared_across_identities(db_session: Session) -> None:
-    first_user = create_test_user(db_session, "slack_thread_a")
-    second_user = create_test_user(db_session, "slack_thread_b")
-    thread_ts = _thread_ts()
-
-    session_ids = {
-        _resolve_chat_session(
-            message_info=_message_info(thread_ts),
-            persona_id=DEFAULT_PERSONA_ID,
-            search_user=search_user,
-        )[0]
-        for search_user in (first_user, second_user, get_anonymous_user())
-    }
-
-    assert len(session_ids) == 3
 
 
 def test_slash_command_gets_a_new_session(db_session: Session) -> None:
     user = create_test_user(db_session, "slack_slash")
 
-    first_id, first_is_new = _resolve_chat_session(
-        message_info=_message_info(_thread_ts(), is_slash_command=True),
-        persona_id=DEFAULT_PERSONA_ID,
-        search_user=user,
-    )
-    second_id, second_is_new = _resolve_chat_session(
-        message_info=_message_info(_thread_ts(), is_slash_command=True),
-        persona_id=DEFAULT_PERSONA_ID,
-        search_user=user,
-    )
+    session_id, is_new = _resolve(None, user)
 
-    assert first_is_new and second_is_new
-    assert first_id != second_id
-    session = get_chat_session_by_id(
-        chat_session_id=first_id, user_id=user.id, db_session=db_session
-    )
+    assert is_new
+    assert _resolve(None, user)[0] != session_id
+    session = get_chat_session_by_id(session_id, user.id, db_session)
     assert session.slack_thread_id is None
     assert session.onyxbot_flow
 

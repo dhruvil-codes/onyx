@@ -1,6 +1,5 @@
 from enum import Enum
 from typing import Literal
-from uuid import UUID
 
 from pydantic import BaseModel, SkipValidation
 
@@ -10,7 +9,6 @@ from onyx.configs.onyxbot_configs import (
     ONYX_BOT_DISPLAY_ERROR_MSGS,
 )
 from onyx.context.search.models import Tag
-from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
 from onyx.db.models import ChannelConfig
 from onyx.onyxbot.slack.constants import THINKING_STATUS
 from onyx.server.query_and_chat.streaming_models import (
@@ -168,12 +166,3 @@ class ThreadTurnContext(BaseModel):
         return not self.message_info.is_bot_dm and bool(
             conf.get("require_tag_in_threads") or conf.get("is_ephemeral")
         )
-
-
-class DecidedApproval(BaseModel):
-    user_id: UUID
-    chat_session_id: UUID
-    response_id: int
-    card: ToolApprovalRequest
-    decision: ApprovalDecision
-    decided_via: ApprovalDecidedVia

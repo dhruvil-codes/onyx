@@ -19,7 +19,7 @@ from onyx.db.users import add_slack_user_if_not_exists, get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.onyxbot.slack.blocks import get_feedback_reminder_blocks
-from onyx.onyxbot.slack.handlers.handle_legacy_answer import handle_legacy_answer
+from onyx.onyxbot.slack.handlers.handle_agent_answer import handle_agent_answer
 from onyx.onyxbot.slack.handlers.handle_regular_answer import handle_regular_answer
 from onyx.onyxbot.slack.handlers.handle_standard_answers import handle_standard_answers
 from onyx.onyxbot.slack.models import SlackMessageInfo
@@ -259,6 +259,8 @@ def handle_message(
 
     send_to: list[str] | None = allowed_user_ids
 
+    # If configured to respond to team members only, then cannot be used with a /OnyxBot command
+    # which would just respond to the sender
     if send_to and is_slash_command:
         if sender_id:
             respond_in_thread_or_channel(
@@ -474,21 +476,23 @@ def handle_message(
     if used_standard_answer:
         return False
 
-    if not SLACKBOT_V2_ENABLED:
-        return handle_legacy_answer(
+    if SLACKBOT_V2_ENABLED:
+        return handle_agent_answer(
             message_info=message_info,
             slack_channel_config=slack_channel_config,
             receiver_ids=send_to,
             client=client,
             channel=channel,
             logger=logger,
-            feedback_reminder_id=feedback_reminder_id,
         )
-    return handle_regular_answer(
+
+    issue_with_regular_answer = handle_regular_answer(
         message_info=message_info,
         slack_channel_config=slack_channel_config,
         receiver_ids=send_to,
         client=client,
         channel=channel,
         logger=logger,
+        feedback_reminder_id=feedback_reminder_id,
     )
+    return issue_with_regular_answer

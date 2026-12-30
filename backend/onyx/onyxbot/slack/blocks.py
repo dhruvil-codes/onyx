@@ -441,6 +441,10 @@ def build_slack_response_blocks(
     offer_ephemeral_publication: bool = False,
     skip_restated_question: bool = False,
 ) -> list[Block]:
+    """
+    This function is a top level function that builds all the blocks for the Slack response.
+    It also handles combining all the blocks together.
+    """
     # If called with the OnyxBot slash command, the question is lost so we have to reshow it
     if not skip_restated_question:
         restate_question_block = get_restate_blocks(
@@ -518,6 +522,10 @@ def build_slack_response_blocks(
     return all_blocks
 
 
+def _context_block(text: str) -> ContextBlock:
+    return ContextBlock(elements=[MarkdownTextObject(text=text)])
+
+
 def build_tool_approval_blocks(
     request: ToolApprovalRequest, decided: str | None = None
 ) -> list[Block]:
@@ -530,33 +538,28 @@ def build_tool_approval_blocks(
         SectionBlock(text=f"```{arguments.replace('```', "'''")}```"),
     ]
     if decided is not None:
-        blocks.append(ContextBlock(elements=[MarkdownTextObject(text=decided)]))
+        blocks.append(_context_block(decided))
         return blocks
     buttons = [
-        ButtonElement(
-            action_id=TOOL_APPROVE_ONCE_ACTION_ID,
-            text="Approve",
-            style="primary",
-            value=request.approval_id,
-        )
+        (TOOL_APPROVE_ONCE_ACTION_ID, "Approve", "primary"),
+        (TOOL_APPROVE_FOR_CHAT_ACTION_ID, "Approve for this chat", None),
+        (TOOL_DENY_ACTION_ID, "Deny", "danger"),
     ]
-    if request.can_approve_for_chat:
-        buttons.append(
-            ButtonElement(
-                action_id=TOOL_APPROVE_FOR_CHAT_ACTION_ID,
-                text="Approve for this chat",
-                value=request.approval_id,
-            )
-        )
-    buttons.append(
-        ButtonElement(
-            action_id=TOOL_DENY_ACTION_ID,
-            text="Deny",
-            style="danger",
-            value=request.approval_id,
+    blocks.append(
+        ActionsBlock(
+            elements=[
+                ButtonElement(
+                    action_id=action_id,
+                    text=text,
+                    style=style,
+                    value=request.approval_id,
+                )
+                for action_id, text, style in buttons
+                if request.can_approve_for_chat
+                or action_id != TOOL_APPROVE_FOR_CHAT_ACTION_ID
+            ]
         )
     )
-    blocks.append(ActionsBlock(elements=buttons))
     return blocks
 
 
@@ -598,7 +601,7 @@ def build_tool_question_blocks(
             for text in _split_text("\n".join(lines))
         )
     if answered is not None:
-        blocks.append(ContextBlock(elements=[MarkdownTextObject(text=answered)]))
+        blocks.append(_context_block(answered))
         return blocks
     if buttons:
         blocks.append(
@@ -614,34 +617,19 @@ def build_tool_question_blocks(
             )
         )
     blocks.append(
-        ContextBlock(
-            elements=[
-                MarkdownTextObject(
-                    text=TAGGED_REPLY_TO_ANSWER_TEXT
-                    if reply_needs_tag
-                    else REPLY_TO_ANSWER_TEXT
-                )
-            ]
+        _context_block(
+            TAGGED_REPLY_TO_ANSWER_TEXT if reply_needs_tag else REPLY_TO_ANSWER_TEXT
         )
     )
     return blocks
 
 
 def build_waiting_blocks(partial_answer: str, waiting_text: str) -> list[Block]:
-    text_blocks: list[Block] = (
-        _build_answer_text_blocks(partial_answer) if partial_answer else []
-    )
-    return text_blocks + [
-        ContextBlock(elements=[MarkdownTextObject(text=waiting_text)])
-    ]
+    text_blocks = _build_answer_text_blocks(partial_answer) if partial_answer else []
+    return [*text_blocks, _context_block(waiting_text)]
 
 
 def build_rejected_files_block(rejected_files: list[str]) -> Block:
-    return ContextBlock(
-        elements=[
-            MarkdownTextObject(
-                text="Onyx could not read: "
-                + escape_slack_specials(", ".join(rejected_files))
-            )
-        ]
+    return _context_block(
+        "Onyx could not read: " + escape_slack_specials(", ".join(rejected_files))
     )

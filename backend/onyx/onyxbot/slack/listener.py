@@ -86,11 +86,9 @@ from onyx.onyxbot.slack.handlers.handle_message import (
     remove_scheduled_feedback_reminder,
     schedule_feedback_reminder,
 )
-from onyx.onyxbot.slack.handlers.handle_tool_approval import (
+from onyx.onyxbot.slack.handlers.handle_tool_cards import (
     TOOL_APPROVAL_ACTION_CHOICES,
     handle_tool_approval_button,
-)
-from onyx.onyxbot.slack.handlers.handle_tool_question import (
     handle_tool_question_button,
 )
 from onyx.onyxbot.slack.models import (
@@ -1269,7 +1267,6 @@ def process_message(
                 channel=details.sender_id,
                 msg_id=feedback_reminder_id,
             )
-        # Skipping answering due to pre-filtering is not considered a failure
         if notify_no_answer:
             apologize_for_fail(details, client)
 
@@ -1447,6 +1444,13 @@ def _slack_bot_enabled(client: TenantSocketModeClient) -> bool:
     return slack_bot is not None and slack_bot.enabled
 
 
+_ASSISTANT_EVENT_HANDLERS = {
+    "assistant_thread_started": handle_assistant_thread_started,
+    "agent_session_stopped": handle_agent_session_stopped,
+    "app_home_opened": handle_app_home_opened,
+}
+
+
 def create_process_slack_event() -> Callable[
     [TenantSocketModeClient, SocketModeRequest], None
 ]:
@@ -1471,22 +1475,12 @@ def create_process_slack_event() -> Callable[
                     and req.payload.get("callback_id") == ASK_ONYX_SHORTCUT_CALLBACK_ID
                 ):
                     return process_message(req, client)
-            elif (
-                req.type == "events_api"
-                and req.payload.get("event", {}).get("type")
-                == "assistant_thread_started"
+            elif req.type == "events_api" and (
+                handler := _ASSISTANT_EVENT_HANDLERS.get(
+                    req.payload.get("event", {}).get("type")
+                )
             ):
-                return handle_assistant_thread_started(req, client)
-            elif (
-                req.type == "events_api"
-                and req.payload.get("event", {}).get("type") == "agent_session_stopped"
-            ):
-                return handle_agent_session_stopped(req, client)
-            elif (
-                req.type == "events_api"
-                and req.payload.get("event", {}).get("type") == "app_home_opened"
-            ):
-                return handle_app_home_opened(req, client)
+                return handler(req, client)
             elif req.type == "events_api" or req.type == "slash_commands":
                 return process_message(req, client)
         except Exception:

@@ -12,14 +12,27 @@ from onyx.configs.constants import FileOrigin
 from onyx.db.models import UserFile
 from onyx.file_store.file_store import get_default_file_store
 from onyx.onyxbot.slack.files import store_message_files, upload_generated_files
-from onyx.onyxbot.slack.handlers.handle_regular_answer import handle_regular_answer
-from onyx.onyxbot.slack.models import SlackFile, SlackMessageInfo, ThreadMessage
+from onyx.onyxbot.slack.handlers.handle_agent_answer import handle_agent_answer
+from onyx.onyxbot.slack.models import SlackFile, ThreadMessage
 from tests.external_dependency_unit.conftest import MakeTestUser
-from tests.unit.onyx.onyxbot.slack_turn_fakes import chat_outcome, turn_parts
+from tests.unit.onyx.onyxbot.slack_turn_fakes import (
+    chat_outcome,
+    message_info,
+    posted_text,
+    turn_parts,
+)
 
-_HANDLE_REGULAR_ANSWER = "onyx.onyxbot.slack.handlers.handle_regular_answer"
+_HANDLER = "onyx.onyxbot.slack.handlers.handle_agent_answer"
 _CHAT_TURN = "onyx.onyxbot.slack.thread_turn.handle_stream_message_objects"
 _FILE_URL = "https://files.slack.test/files-pri/T1-F1/download/notes.txt"
+
+_NOTES = SlackFile(
+    id="F1",
+    name="notes.txt",
+    mimetype="text/plain",
+    size=26,
+    url_private_download=_FILE_URL,
+)
 
 
 def _download(url: str, **kwargs: Any) -> MagicMock:
@@ -49,41 +62,26 @@ def test_message_file_reaches_the_turn(
     client = MagicMock(spec=WebClient)
     client.token = "xoxb-test"
     with (
-        patch(f"{_HANDLE_REGULAR_ANSWER}.check_token_rate_limits"),
+        patch(f"{_HANDLER}.check_token_rate_limits"),
         patch(
-            f"{_HANDLE_REGULAR_ANSWER}.get_channel_name_from_id",
+            f"{_HANDLER}.get_channel_name_from_id",
             return_value=(None, True),
         ),
         patch("onyx.onyxbot.slack.files.requests.get", side_effect=_download),
         patch("onyx.server.features.projects.upload.client_app"),
         patch(_CHAT_TURN, side_effect=_turn),
     ):
-        failed = handle_regular_answer(
-            message_info=SlackMessageInfo(
+        failed = handle_agent_answer(
+            message_info=message_info(
                 thread_messages=[ThreadMessage(message="What is the code?")],
-                channel_to_respond="D0FILES",
-                msg_to_respond="1700000000.000100",
-                thread_to_respond="1700000000.000100",
-                sender_id="U0OWNER",
                 email=owner.email,
-                bypass_filters=True,
-                is_slash_command=False,
                 is_bot_dm=True,
-                files=[
-                    SlackFile(
-                        id="F1",
-                        name="notes.txt",
-                        mimetype="text/plain",
-                        size=26,
-                        url_private_download=_FILE_URL,
-                    ),
-                    SlackFile(id="F2", name="hidden.pdf"),
-                ],
+                files=[_NOTES, SlackFile(id="F2", name="hidden.pdf")],
             ),
             slack_channel_config=config,
             receiver_ids=None,
             client=client,
-            channel="D0FILES",
+            channel="C123",
             logger=MagicMock(),
         )
 
@@ -94,13 +92,7 @@ def test_message_file_reaches_the_turn(
     assert user_file.user_id == owner.id
     assert user_file.name == "notes.txt"
     assert descriptor["id"] == user_file.file_id
-    posted = str(
-        [
-            block.to_dict()
-            for block in client.chat_postMessage.call_args.kwargs["blocks"]
-        ]
-    )
-    assert "hidden.pdf (not available to the bot)" in posted
+    assert "hidden.pdf (not available to the bot)" in posted_text(client)
 
 
 def test_generated_file_goes_to_the_thread() -> None:
@@ -142,15 +134,7 @@ def test_without_a_vector_db_message_files_process_in_process(
         patch("onyx.server.features.projects.upload.client_app") as celery,
     ):
         descriptors, rejected = store_message_files(
-            [
-                SlackFile(
-                    id="F1",
-                    name="notes.txt",
-                    mimetype="text/plain",
-                    size=26,
-                    url_private_download=_FILE_URL,
-                )
-            ],
+            [_NOTES],
             client,
             owner,
         )

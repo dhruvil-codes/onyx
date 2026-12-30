@@ -15,11 +15,11 @@
 
 - **`SLACKBOT_V2_ENABLED` (default off) picks the answer path.** Off,
   `backend/onyx/onyxbot/slack/handlers/handle_message.py` calls
-  `backend/onyx/onyxbot/slack/handlers/handle_legacy_answer.py:handle_legacy_answer`:
+  `backend/onyx/onyxbot/slack/handlers/handle_regular_answer.py:handle_regular_answer`:
   one `run_chat_turn` per tagged question, an `ONYX_BOT_REACT_EMOJI` reaction,
   Helpful/Not helpful buttons and the optional feedback reminder DM. The
   listener then skips untagged thread replies and messages with only files. On, the bot
-  works as the rest of this page describes. Delete the legacy module, the
+  works as the rest of this page describes. Delete the old module, the
   feedback buttons and the flag when the new bot ships.
 - **A Slack user** tags the bot, sends it a DM, opens it in Slack's AI app
   pane, uses the "Ask Onyx about this" message shortcut, or posts in a channel
@@ -95,7 +95,7 @@ process_slack_event                                  per event
   acknowledge_message                                ack first, or Slack retries
   _check_tenant_gated                                cloud gating, expired license
   action_routing / view_routing                      buttons and modals (handle_buttons.py,
-                                                     handle_tool_approval.py)
+                                                     handle_tool_cards.py)
   handle_assistant_thread_started                    AI app pane: suggested prompts
   handle_agent_session_stopped                       Slack Stop: stops every turn in the thread
   process_message                                    also the message shortcut
@@ -108,7 +108,7 @@ process_slack_event                                  per event
       allowlist gate, filters, tag-only
       provision Slack user (invite, domain, seat)
       handle_standard_answers -> True: stop
-      handle_regular_answer                          handlers/handle_regular_answer.py
+      handle_agent_answer                          handlers/handle_agent_answer.py
         persona access check, check_token_rate_limits
         store_message_files                          files.py: message files as user files
         AnswerDelivery                               delivery.py: status, then one post
@@ -131,7 +131,7 @@ Each step reads what it needs in a short session and then closes it. A write
 opens its own short session; user provisioning reads and writes in one. ORM
 rows that pass between steps are detached, so read a relationship inside the
 session that loads the row. Passing a session
-into `handle_regular_answer` or `handle_standard_answers` would hold a
+into `handle_agent_answer` or `handle_standard_answers` would hold a
 connection for the whole LLM turn.
 `backend/tests/external_dependency_unit/slack_bot/test_slack_bot_releases_db_connection.py`
 checks the message, standard-answer and startup paths.
@@ -139,7 +139,7 @@ checks the message, standard-answer and startup paths.
 **Identity.** `handle_message` provisions every sender who passes the channel
 filters and has a resolvable email
 (`db/users.py:add_slack_user_if_not_exists`), before the answer path. Then
-`handle_regular_answer` picks two identities. The search runs as the mapped
+`handle_agent_answer` picks two identities. The search runs as the mapped
 user or the anonymous user. Usage is charged to the mapped user, or to the
 Slack service account (`get_or_create_slack_service_account`) when no user
 matches. The service account gets GLOBAL budgets only, so a per-user
@@ -148,7 +148,7 @@ budget cannot silence the bot for every unmapped sender
 [[#public-channel-anonymous-search]] is the trap.
 
 **Sessions and context.** A Slack thread keeps one `ChatSession` for each
-search identity and persona (`onyxbot/slack/handlers/handle_regular_answer.py:_resolve_chat_session`,
+search identity and persona (`onyxbot/slack/handlers/handle_agent_answer.py:_resolve_chat_session`,
 `db/chat.py:get_slack_thread_chat_session`). The session stores the thread ts
 in `slack_thread_id` and sets `onyxbot_flow`, so it stays out of the web
 sidebar. The owner must match exactly: a public-channel answer (anonymous)
@@ -186,20 +186,20 @@ prefix. Deleting the channel config marks that persona deleted.
 
 1. `chat-route-depends-skipped` **Checks that are a `Depends` on the HTTP chat
    route do not run here.**
-   `onyxbot/slack/handlers/handle_regular_answer.py:handle_regular_answer` runs
+   `onyxbot/slack/handlers/handle_agent_answer.py:handle_agent_answer` runs
    `chat/process_message.py:handle_stream_message_objects` directly
    (`onyxbot/slack/thread_turn.py:live_parts`), so it skips the dependency
    chain on
    `server/query_and_chat/chat_backend.py:handle_send_chat_message`. It calls
    `check_token_rate_limits(usage_user)` inline for that reason.
    `check_api_key_usage` does not apply, because no API key is involved. Add a
-   new chat-route check to `handle_regular_answer` before `run_thread_turn`,
-   or accept it as web-only. Tests that drive `handle_regular_answer` on the
+   new chat-route check to `handle_agent_answer` before `run_thread_turn`,
+   or accept it as web-only. Tests that drive `handle_agent_answer` on the
    shared database must patch the budget check, or budgets left by other suites
    fail them.
 2. `public-channel-anonymous-search` **Public-channel answers search as the
    anonymous user.** `can_search_over_private_docs = message_info.is_bot_dm or
-   send_as_ephemeral` in `handle_regular_answer` is the only switch, and for indexed documents the only
+   send_as_ephemeral` in `handle_agent_answer` is the only switch, and for indexed documents the only
    lever is the `user` passed to `live_parts`. Do not pass the
    mapped user in a shared channel. It would post private document content
    where others can read it. Keep the persona access check on the mapped user,
@@ -292,9 +292,9 @@ prefix. Deleting the channel config marks that persona deleted.
     `ApprovalMode.INTERACTIVE`; `prepare_chat_turn` turns it into
     `NO_APPROVER` for the anonymous user, so a shared channel never asks
     ([[#public-channel-anonymous-search]]). The button handler
-    (`onyxbot/slack/handlers/handle_tool_approval.py`) resolves the clicker by
+    (`onyxbot/slack/handlers/handle_tool_cards.py`) resolves the clicker by
     Slack email and decides through
-    `chat/tool_approvals.py:decide_tool_approval__no_commit`, the same
+    `server/query_and_chat/chat_backend.py:decide_approval__no_commit`, the same
     function as the HTTP route. Anyone who does not own the chat gets a
     refusal. The continuation runs in the bot process
     (`dispatch_pending_chat_messages`) and is read from its stream buffer
@@ -305,11 +305,11 @@ prefix. Deleting the channel config marks that persona deleted.
     The agent's questions follow the same rule: `prepare_chat_turn` gives the
     question tool to Slack turns of a signed-in user only. A single-choice
     question gets a button per option
-    (`onyxbot/slack/handlers/handle_tool_question.py`); other questions say to
+    (`onyxbot/slack/handlers/handle_tool_cards.py`); other questions say to
     reply. The asker's next thread message answers every waiting question
-    (`answer_with_reply`, called from `handle_regular_answer`), as a typed
+    (`answer_with_reply`, called from `handle_agent_answer`), as a typed
     message does in the web chat. Both paths save through
-    `server/query_and_chat/question_answers.py:answer_questions__no_commit`,
+    `server/query_and_chat/chat_backend.py:answer_questions__no_commit`,
     the same function as the HTTP route. App and browser offers are not shown.
 
 ---
@@ -364,7 +364,7 @@ prefix. Deleting the channel config marks that persona deleted.
   `server/manage/models.py:SlackChannelConfigCreationRequest`, set it in
   `server/manage/slack_bot.py:_form_channel_config`, and read it where the rule
   applies (`prefilter_requests` reads `respond_to_bots`; most settings are read
-  in `handle_message` or `handle_regular_answer`). Add the field to the forms
+  in `handle_message` or `handle_agent_answer`). Add the field to the forms
   under `web/src/app/admin/bots/[bot-id]/channels/`. List the current settings
   in the `ChannelConfig` TypedDict. The config is a JSONB column and existing
   rows lack the new key, so read it with `.get` and a default.
@@ -399,7 +399,7 @@ prefix. Deleting the channel config marks that persona deleted.
 - Unit: `backend/tests/unit/onyx/onyxbot/`; `backend/tests/unit/onyx/onyxbot/test_slack_thread_turn.py` drives
   `run_thread_turn` against a scripted Slack client.
 - External dependency: `backend/tests/external_dependency_unit/slack_bot/`
-  (`backend/tests/external_dependency_unit/slack_bot/test_slack_tool_approvals.py` parks a real turn and continues it from its
+  (`backend/tests/external_dependency_unit/slack_bot/test_slack_tool_cards.py` parks a real turn and continues it from its
   buffer), and
   the budget order on every LLM entry point in
   `backend/tests/external_dependency_unit/server/`.

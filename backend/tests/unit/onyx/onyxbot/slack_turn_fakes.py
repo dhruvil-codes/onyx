@@ -1,3 +1,4 @@
+from typing import Any
 from unittest.mock import MagicMock
 
 from slack_sdk import WebClient
@@ -8,6 +9,7 @@ from onyx.chat.models import (
     ChatResponseSnapshot,
     PersistenceStatus,
 )
+from onyx.onyxbot.slack.models import SlackMessageInfo, ThreadMessage
 from onyx.server.query_and_chat.models import MessageResponseIDInfo
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
@@ -19,6 +21,22 @@ from onyx.server.query_and_chat.streaming_models import (
 )
 
 MESSAGE_ID = 7
+THREAD_TS = "1700000000.000100"
+
+
+def message_info(**overrides: Any) -> SlackMessageInfo:
+    fields: dict[str, Any] = {
+        "thread_messages": [ThreadMessage(message="question?", sender="User")],
+        "channel_to_respond": "C123",
+        "msg_to_respond": THREAD_TS,
+        "thread_to_respond": THREAD_TS,
+        "sender_id": "U123",
+        "email": "user@test.com",
+        "bypass_filters": True,
+        "is_slash_command": False,
+        "is_bot_dm": False,
+    }
+    return SlackMessageInfo.model_validate({**fields, **overrides})
 
 
 def packet(
@@ -72,5 +90,15 @@ def slack_client() -> MagicMock:
     return client
 
 
-def api_calls(client: MagicMock) -> list[str]:
-    return [name for name, _args, _kwargs in client.method_calls]
+def posted_text(client: MagicMock) -> str:
+    """The text and blocks of every message the bot posted."""
+    calls = (
+        client.chat_postMessage.call_args_list
+        + client.chat_postEphemeral.call_args_list
+    )
+    return str(
+        [
+            [call.kwargs["text"], *(b.to_dict() for b in call.kwargs["blocks"] or [])]
+            for call in calls
+        ]
+    )
