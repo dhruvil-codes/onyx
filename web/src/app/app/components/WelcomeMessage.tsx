@@ -8,7 +8,8 @@ import { useState, useEffect } from "react";
 import { useSettings } from "@/lib/settings/hooks";
 import FrostedDiv from "@/refresh-components/FrostedDiv";
 import { SvgEyeClosed, SvgX } from "@opal/icons";
-import { Button } from "@opal/components";
+import { Hoverable, Tooltip } from "@opal/components";
+import { Container } from "@opal/core";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { useTranslations } from "next-intl";
 import type { IconProps } from "@opal/types";
@@ -88,41 +89,75 @@ export default function WelcomeMessage({
       </Section>
     );
   } else if (agent) {
+    const name = (
+      <Content
+        orientation="stacked"
+        font="heading-headline"
+        icon={(props) => <AgentAvatar agent={agent} {...props} size={36} />}
+        enlargedIcon
+        title={agent.name}
+      />
+    );
+    const stopLabel = tAgentMenu("stop", { agent: agent.name });
     content = (
       <Section
-        flexDirection="row"
-        alignItems="end"
-        justifyContent="start"
+        data-testid="agent-name-display"
+        dir="auto"
+        alignItems="start"
         width="full"
-        gap={0.25}
+        className="min-w-0"
       >
-        {/* A long name wraps before the control, which stays beside it. */}
-        <Section
-          data-testid="agent-name-display"
-          dir="auto"
-          alignItems="start"
-          width="fit"
-          shrink
-          className="min-w-0"
-        >
-          <Content
-            orientation="stacked"
-            font="heading-headline"
-            icon={(props) => <AgentAvatar agent={agent} {...props} size={36} />}
-            enlargedIcon
-            title={agent.name}
-          />
-        </Section>
-        {/* The default size is one title line tall, so the control sits
-            centered on the name's last line. */}
-        {onStop && (
-          <Button
-            icon={SvgX}
-            prominence="tertiary"
-            tooltip={tAgentMenu("stop", { agent: agent.name })}
-            aria-label={tAgentMenu("stop", { agent: agent.name })}
-            onClick={onStop}
-          />
+        {onStop ? (
+          // The avatar and name are one Stop button. At rest it looks like
+          // the plain greeting; hover or keyboard focus dims the agent and
+          // shows the X, which keeps its space so nothing moves.
+          <Section width="fit" height="fit" className="group/agentStop min-w-0">
+            <Hoverable.Root group="agentStop" width="fit">
+              <Tooltip tooltip={stopLabel} side="top">
+                <Container
+                  type="button"
+                  size="fit"
+                  width="fit"
+                  aria-label={stopLabel}
+                  data-testid="agent-stop"
+                  onClick={onStop}
+                >
+                  <Section
+                    flexDirection="row"
+                    alignItems="end"
+                    justifyContent="start"
+                    width="fit"
+                    height="fit"
+                    gap={0.25}
+                    shrink
+                    // A button centers its text; a long name wraps from its
+                    // start, as the plain greeting does.
+                    className="text-start"
+                  >
+                    {/* Hover or keyboard focus dims the agent, so the X
+                        beside it reads as "remove". */}
+                    <Section
+                      width="fit"
+                      height="fit"
+                      shrink
+                      className="transition-opacity group-hover/agentStop:opacity-60 group-has-[:focus-visible]/agentStop:opacity-60"
+                    >
+                      {name}
+                    </Section>
+                    <Hoverable.Item group="agentStop" variant="appear-on-hover">
+                      {/* One title line tall, so the X sits on the name's
+                          last line. */}
+                      <Section width="fit" height={2.25}>
+                        <SvgX size={16} className="stroke-text-04" />
+                      </Section>
+                    </Hoverable.Item>
+                  </Section>
+                </Container>
+              </Tooltip>
+            </Hoverable.Root>
+          </Section>
+        ) : (
+          name
         )}
       </Section>
     );

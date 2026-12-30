@@ -76,8 +76,12 @@
   no chip. The chip's agent, else the session's, is the one current agent
   (`useActiveAgent`): the new chat's greeting, starter prompts and model
   follow it, and the chat is created with that agent. The empty new chat names
-  the agent only in its greeting, with a Stop Using control
-  (`app/app/components/WelcomeMessage.tsx`); Backspace in the empty composer
+  the agent only in its greeting, whose avatar and name are one Stop Using
+  button (`app/app/components/WelcomeMessage.tsx`): at rest it looks like the
+  plain greeting; hover or keyboard focus dims the avatar and name and shows
+  an X beside the name (`Hoverable` `appear-on-hover`, always shown on
+  devices that cannot hover), and the X keeps its space so nothing moves;
+  Backspace in the empty composer
   (no text, no files, not during IME composition), New Session and leaving
   the page (a kept page that another page hides) also drop the choice. A `/app?agentId=N` link to an agent
   that the user cannot read sets no chip: the session's agent answers, and a
