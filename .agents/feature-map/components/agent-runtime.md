@@ -30,7 +30,8 @@ document does not repeat it.
 - **Foreground children.** A tool can start a child through
   `ToolInvocation.agents.spawn_agent`, return a `ChildRunWait` and set
   `result_from_children` instead of blocking. The parent run then suspends
-  until the child ends. No product tool does this ([[#wire-module]]).
+  until the child ends. `AskMentionedAgentTool` does this for each agent that
+  a question names with `@` ([[#wire-module]]).
 - **Independent children.** Chat agents and their children expose controls from
   `tools/tool_implementations/subagents/subagent_tools.py` to spawn, list, message, and interrupt children. Incognito chats have no child agents: they omit these controls. Children survive
   the root response. A subagent must incorporate the results of children it spawns before

@@ -6,6 +6,7 @@ import {
   type UseContentEditableReturn,
 } from "@/hooks/useContentEditable";
 import {
+  captureSnapshot,
   pushBoundedSnapshot,
   MAX_UNDO_ENTRIES,
   MAX_UNDO_TOTAL_CHARS,
@@ -497,5 +498,16 @@ describe("paste over a selection", () => {
 
     expect(api.tilePopover).toBeNull();
     expect(input().querySelectorAll("[data-rich-tile]")).toHaveLength(1);
+  });
+});
+
+describe("captureSnapshot", () => {
+  it("leaves out an agent tile's avatar, which React renders again", () => {
+    const element = document.createElement("div");
+    element.innerHTML =
+      '<span data-rich-tile><span class="rich-input-tile-icon" data-agent-avatar="7"><svg></svg><span class="rich-input-tile-avatar"><img></span></span></span>';
+    const { html } = captureSnapshot(element);
+    expect(html).not.toContain("rich-input-tile-avatar");
+    expect(html).toContain('data-agent-avatar="7"><svg></svg></span>');
   });
 });

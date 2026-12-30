@@ -15,10 +15,22 @@ interface SentMention {
   persona_id?: number;
 }
 
-/** Sends `message` and returns the agents that its request named. */
-async function sentAgents(page: Page, message: string) {
+/** Sends `message` and returns the agents that its request named. With
+ * `afterTiles`, the text goes after the tiles already in the input: a fill
+ * would remove them. */
+async function sentAgents(page: Page, message: string, afterTiles = false) {
   const request = page.waitForRequest(/\/api\/chat\/send-chat-message/);
-  await sendMessage(page, message);
+  if (afterTiles) {
+    const chat = new ChatPage(page);
+    await chat.inputBar.typeText(` ${message}`);
+    await chat.inputBar.sendButton.click();
+    await expect(chat.humanMessages.last()).toContainText(message, {
+      timeout: 30000,
+    });
+    await chat.expectLatestReplyComplete();
+  } else {
+    await sendMessage(page, message);
+  }
   const { mentions } = (await request).postDataJSON() as {
     mentions: SentMention[];
   };
@@ -109,7 +121,9 @@ test.describe("Agent mentions with @", () => {
     await chat.inputBar.pickAgent("e2e", agentId);
     await expect(chat.inputBar.agentMentionTiles).toHaveCount(1);
     await expect(chat.inputBar.agentMentionTiles).toContainText(agentName);
-    expect(await sentAgents(page, "what do you think?")).toEqual([agentId]);
+    expect(await sentAgents(page, "what do you think?", true)).toEqual([
+      agentId,
+    ]);
 
     await expect(chat.mentionAnswers).toHaveCount(1);
     await expect(chat.mentionAnswers).toContainText(agentName);

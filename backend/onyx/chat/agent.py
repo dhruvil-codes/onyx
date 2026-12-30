@@ -199,6 +199,9 @@ STOP_HOOK_INPUT = (
 
 logger = setup_logger()
 
+_MENTION_PHASE = "mentions"
+_TEXT_PHASE = "text"
+
 
 def _offered_preference(
     preference: ToolPreference | None, tools: list[Tool]
@@ -592,6 +595,14 @@ class ChatFeature(AgentFeature):
             self.llm,
             feature=self,
             state=state,
+            # A model with no tool calls reads no tool: the named agents run
+            # from the scripted first step, then the root writes text.
+            tool_phases={
+                _MENTION_PHASE: [ASK_MENTIONED_AGENT_TOOL_NAME],
+                _TEXT_PHASE: [],
+            }
+            if self._mentions_without_tools
+            else None,
             agent_id=agent_id,
             previous_run_id=previous_run_id,
             generation_context=GenerationContext(
@@ -599,6 +610,11 @@ class ChatFeature(AgentFeature):
             ),
             on_drained=on_drained,
         )
+
+    @property
+    def _mentions_without_tools(self) -> bool:
+        """A turn that names agents on a model with no tool calls."""
+        return self.mention_calls is not None and not self.llm.config.supports_tools
 
     def bind(self) -> RunHooks:
         return RunHooks(
@@ -1109,6 +1125,9 @@ class ChatFeature(AgentFeature):
             if scripted is None
             else frozenset({ASK_MENTIONED_AGENT_TOOL_NAME}),
             scripted_tool_calls=scripted,
+            tool_phase=(_MENTION_PHASE if scripted is not None else _TEXT_PHASE)
+            if self._mentions_without_tools
+            else None,
             options=GenerationOptions(
                 tool_choice=tool_choice, reasoning_effort=self.reasoning_effort
             ),
@@ -1299,10 +1318,15 @@ def build_chat_agent(
             connections=connections,
             delegate=delegate,
         )
-    # A restricted key's chat offers only search, in every turn.
+    # A restricted key's chat offers only search, in every turn. A model with
+    # no tool calls gets the tool only for the scripted step of a question
+    # that names agents.
     mention_tool = (
         mentioned_agents_tool(setup, delegate, inject_memories=inject_memories)
-        if delegate is not None and not is_subagent and not setup.search_only
+        if delegate is not None
+        and not is_subagent
+        and not setup.search_only
+        and (llm.config.supports_tools or bool(setup.agent_mentions))
         else None
     )
     if mention_tool is not None:

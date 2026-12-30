@@ -728,7 +728,11 @@ const AgentMessage = React.memo(function AgentMessage({
       )
     );
   // With a silent chat agent, Regenerate joins the last named answer's
-  // toolbar, so the turn has one row of controls.
+  // toolbar, so the turn has one row of controls. Input that the user sends
+  // during the turn can start a later section with no named answer.
+  const lastMentionSection = renderedSections.findLastIndex(({ segments }) =>
+    segments.some((segment) => segment.kind === "mention")
+  );
   const canRegenerate =
     !!onRegenerate &&
     messageId !== undefined &&
@@ -948,7 +952,7 @@ const AgentMessage = React.memo(function AgentMessage({
                                     hideFooter={hideFooter}
                                     turnControls={
                                       rootSilent &&
-                                      isLastSection &&
+                                      sectionIndex === lastMentionSection &&
                                       index === lastMentionIndex(segments)
                                         ? turnRegenerate
                                         : undefined

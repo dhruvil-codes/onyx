@@ -197,11 +197,7 @@ export default function MentionAnswerBlock({
         !text && (
           <Text as="p" font="secondary-body" color="text-03">
             {tStatus(
-              !ended
-                ? "running"
-                : stopReason === StopReason.USER_CANCELLED
-                  ? "stopped"
-                  : "completed"
+              !ended ? "running" : answer.answered ? "completed" : "stopped"
             )}
           </Text>
         )
@@ -216,7 +212,7 @@ export default function MentionAnswerBlock({
         >
           <MessageToolbar
             nodeId={nodeId}
-            messageId={subagent?.latest_run_id ?? undefined}
+            messageId={subagent?.answer_run_id ?? undefined}
             includeMessageSwitcher={false}
             currentMessageInd={null}
             getPreviousMessage={NO_MESSAGE}

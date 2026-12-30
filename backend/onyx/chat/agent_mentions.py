@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 
 from sqlalchemy.orm import Session
 
+from onyx.agents.compaction import is_input_context
 from onyx.chat.citation_processor import remove_citation_markers
 from onyx.chat.delegation import MAX_DELEGATED_NAME_CHARS, capped_text
 from onyx.chat.mention_models import (
@@ -198,11 +199,6 @@ def expand_mention_answers(
     return answers, rest
 
 
-def _is_input_context(message: Message) -> bool:
-    metadata = message.metadata
-    return isinstance(metadata, PromptMetadata) and metadata.is_input_context
-
-
 def _marked_name(name: str) -> str:
     """An agent's name, which its creator wrote, inside the root's note:
     on one line and capped as the delegated agents' names are, and with no
@@ -243,7 +239,7 @@ def mention_results_as_input(
                         index
                         for index in range(len(assembled) - 1, -1, -1)
                         if isinstance(assembled[index], UserMessage)
-                        and not _is_input_context(assembled[index])
+                        and not is_input_context(assembled[index])
                     ),
                     None,
                 )

@@ -45,14 +45,13 @@ def mention_calls(runs: tuple[MentionedAgentRun, ...]) -> list[ToolCall]:
 
 
 def mention_answer(child: RunState) -> str:
-    """The text of the child's last answer; what it wrote before a stop."""
-    return next(
-        (
-            message.text
-            for message in reversed(child.messages)
-            if isinstance(message, AssistantMessage) and message.text
-        ),
-        "",
+    """The text of each of the child's steps in order, each a paragraph, as
+    the web shows it; after a stop, what it wrote until then. The child's
+    steps share one citation map, so the markers keep their sources."""
+    return "\n\n".join(
+        text
+        for message in child.messages
+        if isinstance(message, AssistantMessage) and (text := message.text.strip())
     )
 
 
@@ -86,7 +85,7 @@ class AskMentionedAgentTool(SubagentTool):
     """Runs an agent that the question names, as a foreground subagent, and
     gives its answer as the call's result. Only the server calls it."""
 
-    rank = ToolRank.SPAWN_AGENT
+    rank = ToolRank.ASK_MENTIONED_AGENT
     name = ASK_MENTIONED_AGENT_TOOL_NAME
     display_name = "Ask agent"
     description = "Run an agent that the user named with @. Only Onyx calls it."

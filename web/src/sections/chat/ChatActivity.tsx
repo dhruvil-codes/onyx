@@ -304,7 +304,10 @@ export default function ChatActivity({
   const agentRow = (agent: ChatSubagent): DropdownMenuRow => ({
     kind: "custom",
     id: `agent-${agent.id}`,
-    keywords: [agentName(agent)],
+    // Type-ahead matches the first keyword: the name that the row shows.
+    keywords: agent.agent_name
+      ? [agent.agent_name, agentName(agent)]
+      : [agentName(agent)],
     // A row that opens nothing leaves the menu as it is.
     keepOpen: !opensAgents,
     onActivate: opensAgents ? () => openAgent(agent) : undefined,

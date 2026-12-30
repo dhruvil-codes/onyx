@@ -2536,6 +2536,21 @@ def get_chat_session_agent_ids(
     return {id for id in [chat_session.persona_id, *answered] if id is not None}
 
 
+def get_named_agent_ids(db_session: Session, chat_session: ChatSession) -> set[int]:
+    """The agents that the chat's messages named with `@`, on every branch.
+    Their answers are in child chats."""
+    named = db_session.scalars(
+        select(ChatSession.persona_id)
+        .join(ChatMessage, ChatMessage.id == ChatSession.spawned_by_message_id)
+        .where(
+            ChatMessage.chat_session_id == chat_session.id,
+            ChatSession.agent_type.startswith(MENTIONED_AGENT_PREFIX),
+        )
+        .distinct()
+    )
+    return {persona_id for persona_id in named if persona_id is not None}
+
+
 def get_responding_agent_id(
     db_session: Session, chat_session: ChatSession, response_id: int
 ) -> int | None:

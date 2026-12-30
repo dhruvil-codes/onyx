@@ -85,7 +85,8 @@
   (`lib/chat/components.tsx:AgentTileAvatars`). Each named
   agent's answer renders inline, in full and streaming, under its name and
   avatar, with the answer toolbar (copy, feedback on that agent's answer,
-  then a link into its subagent view)
+  which is its first response, `ChatSubagent.answer_run_id`, then a link
+  into its subagent view)
   (`lib/timeline/chat/renderers/agent/MentionAnswerBlock.tsx`, from the
   `ask_mentioned_agent` calls' nested packets), before the chat agent's own
   text ([[core-chat-loop#mentioned-agents]]). A chat agent that adds

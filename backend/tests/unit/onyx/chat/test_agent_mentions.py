@@ -7,6 +7,7 @@ import pytest
 
 from onyx.agents.models import (
     AgentInfo,
+    CompactionMetadata,
     ExecutionStatus,
     RunFailure,
     RunFailureKind,
@@ -261,6 +262,33 @@ def test_a_stopped_answer_keeps_what_the_agent_wrote() -> None:
     assert mention_answer(_child(RunStatus.COMPLETE, "")) == ""
 
 
+def test_the_answer_holds_the_text_of_each_step_in_order() -> None:
+    """An agent that writes, calls a tool, then writes again shows both
+    texts on the web; the call's result holds both too."""
+    call = ToolCall(id="c", name="open_url", arguments={})
+    child = RunState(
+        run_id="5",
+        status=RunStatus.COMPLETE,
+        steps=[
+            StepRecord(
+                input_messages=[],
+                message=AssistantMessage(
+                    id="5:0", content=[TextContent(text="Found it [1]."), call]
+                ),
+                generation_status=ExecutionStatus.COMPLETE,
+            ),
+            StepRecord(
+                input_messages=[],
+                message=AssistantMessage(
+                    id="5:1", content=[TextContent(text="  I saved the note.  ")]
+                ),
+                generation_status=ExecutionStatus.COMPLETE,
+            ),
+        ],
+    )
+    assert mention_answer(child) == "Found it [1].\n\nI saved the note."
+
+
 def test_only_the_scripted_step_calls_a_named_agent() -> None:
     runs = (MentionedAgentRun(persona_id=3, name="Reviewer", task="t", messages=[]),)
     assert [call.id for call in mention_calls(runs)] == ["onyx_mention_0"]
@@ -374,6 +402,21 @@ def test_removing_citation_markers_keeps_code_and_indexes() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "code",
+    [
+        "```python\nprint([1, 2])\n````",
+        "> ```\n> print([1, 2])\n> ```",
+        "Use ``print([1, 2])`` here.",
+        "- item\n\n  ```\n  print([1, 2])\n  ```",
+    ],
+)
+def test_removing_citation_markers_keeps_every_kind_of_code(code: str) -> None:
+    """A longer closing fence, a fence in a quote or a list, and a span of
+    two backticks are code, as the stream finds code."""
+    assert remove_citation_markers(f"{code}\nDone [4].") == f"{code}\nDone ."
+
+
 def test_in_its_turn_the_roots_question_says_that_the_named_agents_answered() -> None:
     """A small model reads a raw `@` name as an order to contact that agent:
     the root's copy of the question says that the agent already answered."""
@@ -463,7 +506,16 @@ def test_a_name_with_a_bracket_or_a_line_break_cannot_end_the_roots_note() -> No
     assert "\n" not in question
 
 
-def test_the_roots_question_is_found_before_a_picked_skills_message() -> None:
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        PromptMetadata(token_count=5, is_input_context=True),
+        CompactionMetadata(is_input_context=True),
+    ],
+)
+def test_the_roots_question_is_found_before_a_picked_skills_message(
+    metadata: CompactionMetadata,
+) -> None:
     """A picked skill's message follows the question as context: the note
     goes in the question, and the skill's message does not change."""
     note = MENTION_RESULT_NOTE.format(name="Reviewer")
@@ -473,7 +525,7 @@ def test_the_roots_question_is_found_before_a_picked_skills_message() -> None:
     skill = UserMessage(
         id="s",
         content="<skill>Mention @Reviewer in the summary.</skill>",
-        metadata=PromptMetadata(token_count=5, is_input_context=True),
+        metadata=metadata,
     )
     messages = [
         UserMessage(id="q", content="@Reviewer check this, then /summarize"),

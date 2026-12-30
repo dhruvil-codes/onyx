@@ -11928,6 +11928,7 @@
           "waitHint": "Attendez la fin de la réponse."
         },
         "questionAttachmentsHint": "Les réponses aux questions de l'agent ne peuvent pas inclure de fichiers. Retirez les fichiers pour répondre.",
+        "questionAgentsHint": "Les réponses aux questions de l'agent ne peuvent pas nommer d'agents. Retirez les agents pour répondre.",
         "readOnly": {
           "tooltip": "Le playground est en lecture seule : son essai est terminé."
         },

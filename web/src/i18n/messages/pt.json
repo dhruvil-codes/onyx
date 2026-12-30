@@ -11928,6 +11928,7 @@
           "waitHint": "Aguarde a resposta terminar."
         },
         "questionAttachmentsHint": "As respostas às perguntas do agente não podem incluir arquivos. Remova os arquivos para responder.",
+        "questionAgentsHint": "As respostas às perguntas do agente não podem mencionar agentes. Remova os agentes para responder.",
         "readOnly": {
           "tooltip": "O playground é só de leitura: a avaliação terminou."
         },

@@ -414,6 +414,29 @@ test("each live agent has its own Stop, which stops only that agent", async () =
   expect(shownSubagent()).toBeNull();
 });
 
+test("type-ahead finds an agent row by the name that it shows", async () => {
+  serve(
+    [
+      agent("/root/poet", "running"),
+      {
+        ...agent("/root/agent-5-7", "running"),
+        persona_id: 5,
+        agent_name: "Fact Checker",
+      },
+    ],
+    { ...STATUS, has_active_subagents: true }
+  );
+  renderActivity();
+  const trigger = await screen.findByRole("button", { name: "Activity" });
+  act(() => trigger.click());
+  expect(await screen.findByText("Fact Checker")).toBeVisible();
+
+  fireEvent.keyDown(trigger, { key: "f" });
+  fireEvent.keyDown(trigger, { key: "Enter" });
+
+  expect(shownSubagent()).toBe("/root/agent-5-7");
+});
+
 test("an agent row opens the agent in the main view", async () => {
   serve([agent("/root/poet", "running")], {
     ...STATUS,

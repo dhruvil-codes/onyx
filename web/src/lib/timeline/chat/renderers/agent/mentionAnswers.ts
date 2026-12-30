@@ -3,6 +3,7 @@
  * `ask_mentioned_agent` at the response's first step; the agent's own packets
  * nest under that call. */
 import {
+  isFailedCustomToolDelta,
   PacketType,
   readCustomToolCall,
   type Packet,
@@ -43,6 +44,9 @@ export interface MentionAnswer {
   textCalls: NestedCall[];
   /** The agent did not finish its answer. */
   failed: boolean;
+  /** The call has the agent's result. A call that a stop or a time limit
+   * closes has none. */
+  answered: boolean;
   complete: boolean;
 }
 
@@ -51,6 +55,14 @@ function isTextCall(call: NestedCall): boolean {
     ({ obj }) =>
       obj.type === PacketType.MESSAGE_START ||
       obj.type === PacketType.MESSAGE_DELTA
+  );
+}
+
+/** Whether a call's own packets hold the agent's result. */
+function hasResult(packets: readonly Packet[]): boolean {
+  return packets.some(
+    ({ obj }) =>
+      obj.type === PacketType.CUSTOM_TOOL_DELTA && !isFailedCustomToolDelta(obj)
   );
 }
 
@@ -66,6 +78,7 @@ export function readMentionAnswer(group: {
     agentId: typeof agentId === "number" ? agentId : null,
     textCalls: group.nestedCalls.filter(isTextCall),
     failed,
+    answered: hasResult(group.packets),
     complete: isComplete,
   };
 }
@@ -140,7 +153,12 @@ function paragraphs(
  * chat agent's own text. Null for a response that names no agent.
  */
 export function mentionResponseParts(packets: readonly Packet[]): {
-  answers: { agentId: number | null; text: string }[];
+  answers: {
+    agentId: number | null;
+    text: string;
+    failed: boolean;
+    answered: boolean;
+  }[];
   ownText: string;
 } | null {
   const starts = packets.filter(isMentionCallPacket);
@@ -152,14 +170,16 @@ export function mentionResponseParts(packets: readonly Packet[]): {
         placement.turn_index === turn_index &&
         (placement.tab_index ?? 0) === (tab_index ?? 0)
     );
-    const agentId = readCustomToolCall(
-      call.filter((packet) => !isNestedPacket(packet))
-    ).args?.agent_id;
+    const own = call.filter((packet) => !isNestedPacket(packet));
+    const { args, failed } = readCustomToolCall(own);
+    const agentId = args?.agent_id;
     return {
       agentId: typeof agentId === "number" ? agentId : null,
       text: paragraphs(call.filter(isNestedPacket), (packet) =>
         String(packet.placement.sub_turn_index)
       ),
+      failed,
+      answered: hasResult(own),
     };
   });
   const ownText = paragraphs(

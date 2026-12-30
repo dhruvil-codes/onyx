@@ -209,6 +209,25 @@ test("a failed agent shows its error under its name, beside a good answer", asyn
   );
 });
 
+test("an agent whose call a time limit closes before its result shows as stopped", async () => {
+  const cut = mentionCall(0, 7, "").filter(
+    ({ obj }) => obj.type !== PacketType.CUSTOM_TOOL_DELTA
+  );
+  await renderAnswer(
+    [
+      ...cut,
+      {
+        placement: { turn_index: 2, tab_index: 0 },
+        obj: { type: PacketType.STOP, stop_reason: StopReason.TIMED_OUT },
+      },
+    ],
+    [BUDGET]
+  );
+  const [block] = blocks();
+  expect(block).toHaveTextContent("Stopped");
+  expect(block).not.toHaveTextContent("Completed");
+});
+
 test("the chat's agent continues under its own name after the answers", async () => {
   await renderAnswer(
     [
@@ -290,45 +309,65 @@ test("a named agent's answer has the toolbar of an answer under its text", async
   ).toHaveLength(0);
 });
 
-test("with a silent chat agent, Regenerate for the whole message is the last named answer's last control", async () => {
-  const onRegenerate = jest.fn(() => async () => {});
-  const llmManager = {
-    currentLlm: { name: "p", provider: "openai", modelName: "gpt-5" },
-  } as unknown as LlmManager;
-  const packets = [
-    ...mentionCall(0, 7, "Spend at most 500 dollars."),
-    ...mentionCall(1, 8, "Go in May."),
-    STOP,
-  ];
-  render(
-    <AgentMessage
-      rawPackets={packets}
-      packetCount={packets.length}
-      restoredPacketCount={packets.length}
-      chatState={chatState}
-      nodeId={2}
-      messageId={12}
-      parentMessage={question([BUDGET, TRAVEL])}
-      llmManager={llmManager}
-      onRegenerate={onRegenerate}
-      disableTTS
-    />
-  );
-  await act(async () => {});
-  const [first, last] = blocks();
-  expect(within(first!).queryByTestId("AgentMessage/regenerate")).toBeNull();
-  const lastButtons = within(
-    within(last!).getByTestId("mention-answer-footer")
-  ).getAllByRole("button");
-  expect(lastButtons.at(-1)).toBe(
-    screen.getByTestId("AgentMessage/regenerate")
-  );
-  expect(lastButtons.at(-1)).toHaveAccessibleName(
-    "Run the whole message again"
-  );
-  // One row of controls for the turn: the chat agent shows no footer.
-  expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
-});
+test.each([
+  ["", []],
+  [
+    " also after input that the user sent during the turn",
+    [
+      {
+        placement: { turn_index: 1, tab_index: 0 },
+        obj: {
+          type: PacketType.USER_MESSAGE,
+          id: "follow-up",
+          message: "Thanks.",
+          mentions: [],
+        },
+      },
+    ] satisfies Packet[],
+  ],
+])(
+  "with a silent chat agent, Regenerate for the whole message is the last named answer's last control%s",
+  async (_, input) => {
+    const onRegenerate = jest.fn(() => async () => {});
+    const llmManager = {
+      currentLlm: { name: "p", provider: "openai", modelName: "gpt-5" },
+    } as unknown as LlmManager;
+    const packets = [
+      ...mentionCall(0, 7, "Spend at most 500 dollars."),
+      ...mentionCall(1, 8, "Go in May."),
+      ...input,
+      STOP,
+    ];
+    render(
+      <AgentMessage
+        rawPackets={packets}
+        packetCount={packets.length}
+        restoredPacketCount={packets.length}
+        chatState={chatState}
+        nodeId={2}
+        messageId={12}
+        parentMessage={question([BUDGET, TRAVEL])}
+        llmManager={llmManager}
+        onRegenerate={onRegenerate}
+        disableTTS
+      />
+    );
+    await act(async () => {});
+    const [first, last] = blocks();
+    expect(within(first!).queryByTestId("AgentMessage/regenerate")).toBeNull();
+    const lastButtons = within(
+      within(last!).getByTestId("mention-answer-footer")
+    ).getAllByRole("button");
+    expect(lastButtons.at(-1)).toBe(
+      screen.getByTestId("AgentMessage/regenerate")
+    );
+    expect(lastButtons.at(-1)).toHaveAccessibleName(
+      "Run the whole message again"
+    );
+    // One row of controls for the turn: the chat agent shows no footer.
+    expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
+  }
+);
 
 test("each named answer resolves its citations with its own run's numbers", () => {
   const cited = (tab: number, documentId: string): GroupedPacket => {

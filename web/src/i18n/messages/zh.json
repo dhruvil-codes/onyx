@@ -11928,6 +11928,7 @@
           "waitHint": "请等待回复完成。"
         },
         "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
+        "questionAgentsHint": "回答代理的问题时不能指定代理。请移除代理后再回答。",
         "readOnly": {
           "tooltip": "playground 现为只读：试用已结束。"
         },

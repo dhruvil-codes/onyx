@@ -671,6 +671,23 @@ def latest_feedback_by_response(
     return votes
 
 
+def first_response_ids(
+    db_session: Session, session_ids: Collection[UUID]
+) -> dict[UUID, int]:
+    """The first response of each session that has one."""
+    if not session_ids:
+        return {}
+    rows = db_session.execute(
+        select(ChatMessage.chat_session_id, func.min(ChatMessage.id))
+        .where(
+            ChatMessage.chat_session_id.in_(session_ids),
+            ChatMessage.message_type == MessageType.ASSISTANT,
+        )
+        .group_by(ChatMessage.chat_session_id)
+    ).all()
+    return {row[0]: row[1] for row in rows}
+
+
 class CalledAgent(NamedTuple):
     """The agent that a child session runs, and whether the user named it."""
 

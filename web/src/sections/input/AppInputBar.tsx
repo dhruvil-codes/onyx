@@ -432,12 +432,18 @@ const AppInputBar = React.memo(function AppInputBar({
   // agent runs as a subagent for that message. The server refuses agents in
   // a project chat and in an incognito chat.
   const activeProject = useActiveProject();
+  // While the agent's questions wait, typed text answers them instead of
+  // starting a turn, also while a foreground part of the response runs.
+  const questionWaits = useWaitingQuestionIds().length > 0;
+  // An answer is text only, so no agent can run with it.
   const agentTilesOffered =
     appPosition.chat() !== null &&
     activeProject === null &&
     !incognitoEnabled &&
-    !isSearchMode;
+    !isSearchMode &&
+    !questionWaits;
   const namesAgents = agentMentionCount(mentions) > 0;
+  const questionRefusesAgents = questionWaits && namesAgents && !editing;
   // The server refuses a message that names agents with several models.
   const agentsNeedOneModel = Boolean(isMultiModelActive) && namesAgents;
   const mentionLimit = MAX_MENTIONS_PER_MESSAGE;
@@ -784,10 +790,7 @@ const AppInputBar = React.memo(function AppInputBar({
     setIsRecording(nextIsRecording);
   }, []);
 
-  // While the agent's questions wait, typed text answers them instead of
-  // starting a turn, also while a foreground part of the response runs.
   // An answer takes no files, so the composer holds a message with files.
-  const questionWaits = useWaitingQuestionIds().length > 0;
   const questionRefusesFiles = questionWaits && currentMessageFiles.length > 0;
   const userText = useSubmitUserText({
     chatState,
@@ -915,6 +918,7 @@ const AppInputBar = React.memo(function AppInputBar({
         : null
       : userText.route(currentMessageFiles.length > 0);
     if (route === "answer") {
+      if (questionRefusesAgents) return;
       void answerQuestion(submitted);
       return;
     }
@@ -1429,6 +1433,7 @@ const AppInputBar = React.memo(function AppInputBar({
       {/* One row, so the hints cannot overlap. */}
       {((hasPendingInput && !canSubmitPending) ||
         questionRefusesFiles ||
+        questionRefusesAgents ||
         agentsNeedOneModel) && (
         <Section
           flexDirection="row"
@@ -1448,6 +1453,17 @@ const AppInputBar = React.memo(function AppInputBar({
               data-testid="agents-one-model-hint"
             >
               {t("appInputBar.agentsNeedOneModelHint")}
+            </Text>
+          )}
+          {questionRefusesAgents && (
+            <Text
+              font="secondary-body"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip
+              data-testid="question-agents-hint"
+            >
+              {t("appInputBar.questionAgentsHint")}
             </Text>
           )}
           {questionRefusesFiles && (
@@ -1575,6 +1591,7 @@ const AppInputBar = React.memo(function AppInputBar({
             isClassifying ||
             (hasPendingInput && !canSubmitPending) ||
             (questionRefusesFiles && Boolean(message.trim())) ||
+            questionRefusesAgents ||
             (agentsNeedOneModel && chatState === "input")
           }
           tooltip={
@@ -1584,11 +1601,13 @@ const AppInputBar = React.memo(function AppInputBar({
                 ? t("appInputBar.sendButton.processingFilesTooltip")
                 : agentsNeedOneModel && chatState === "input"
                   ? t("appInputBar.agentsNeedOneModelHint")
-                  : questionRefusesFiles
-                    ? t("appInputBar.questionAttachmentsHint")
-                    : hasPendingInput
-                      ? pendingMessageHint
-                      : undefined
+                  : questionRefusesAgents
+                    ? t("appInputBar.questionAgentsHint")
+                    : questionRefusesFiles
+                      ? t("appInputBar.questionAttachmentsHint")
+                      : hasPendingInput
+                        ? pendingMessageHint
+                        : undefined
           }
           aria-label={
             !hasPendingInput

@@ -15,6 +15,7 @@ export type ChatExportFormat = "text" | "markdown";
 const EXPORTABLE_MESSAGE_TYPES = new Set(["user", "assistant"]);
 
 const UNKNOWN_AGENT = "Agent";
+const STOPPED_NOTICE = "Stopped before the answer was complete.";
 
 function roleLabel(messageType: string): string {
   if (messageType === "user") return "User";
@@ -59,13 +60,18 @@ function transcriptEntries(session: BackendChatSession): TranscriptEntry[] {
       const parts = mentionResponseParts(packets);
       if (parts) {
         for (const answer of parts.answers) {
-          if (!answer.text) continue;
-          entries.push({
-            role:
-              mentionedAgent(answer.agentId, questionMentions, [])?.name ||
-              UNKNOWN_AGENT,
-            text: answer.text,
-          });
+          const role =
+            mentionedAgent(answer.agentId, questionMentions, [])?.name ||
+            UNKNOWN_AGENT;
+          // As the chat shows it: a failed or a stopped agent keeps its
+          // heading, with a notice under the text that it wrote.
+          const notice = answer.failed
+            ? `${role} could not finish its answer.`
+            : answer.answered
+              ? ""
+              : STOPPED_NOTICE;
+          const text = [answer.text, notice].filter(Boolean).join("\n\n");
+          if (text) entries.push({ role, text });
         }
         if (parts.ownText)
           entries.push({ role: roleLabel("assistant"), text: parts.ownText });

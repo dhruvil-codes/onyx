@@ -323,9 +323,34 @@ def test_feedback_on_a_named_agents_answer_is_saved(
         cookies=admin_user.cookies,
     ).json()
     assert [
-        (agent["named_by_user"], agent["current_feedback"], agent["agent_name"])
+        (
+            agent["named_by_user"],
+            agent["answer_run_id"],
+            agent["current_feedback"],
+            agent["agent_name"],
+        )
         for agent in listed
-    ] == [(True, "like", reviewer.name)]
+    ] == [(True, child_answer, "like", reviewer.name)]
+    # A later response of the agent does not take the answer's vote.
+    with get_session_with_current_tenant() as db_session:
+        answer = db_session.get_one(ChatMessage, child_answer)
+        later = ChatMessage(
+            chat_session_id=answer.chat_session_id,
+            parent_message_id=child_answer,
+            message_type=MessageType.ASSISTANT,
+            message="A later report.",
+            token_count=0,
+        )
+        db_session.add(later)
+        db_session.commit()
+    relisted = client.get(
+        f"{API_SERVER_URL}/chat/chat-session/{chat.id}/agents",
+        headers=admin_user.headers,
+        cookies=admin_user.cookies,
+    ).json()
+    assert [
+        (agent["answer_run_id"], agent["current_feedback"]) for agent in relisted
+    ] == [(child_answer, "like")]
     # Once the chat is deleted, its named agent's answer takes no feedback.
     ChatSessionManager.soft_delete(chat, admin_user)
     after_delete = client.post(

@@ -92,6 +92,58 @@ function lastDownload(): {
   return { filename, content: opts.content, mimeType: opts.mimeType };
 }
 
+/** The server's call that runs named agent `agentId`, with its answer
+ * nested. `result` is the call's end: an answer, an error, or none (a stop
+ * closed the call). */
+function mentionCall(
+  tab: number,
+  agentId: number,
+  answer: string,
+  result: "text" | "error" | null = "text"
+): Packet[] {
+  const at = { turn_index: 0, tab_index: tab };
+  return [
+    {
+      placement: at,
+      obj: {
+        type: "custom_tool_start",
+        tool_name: "ask_mentioned_agent",
+        display_name: "Ask agent",
+      },
+    },
+    {
+      placement: at,
+      obj: {
+        type: "custom_tool_args",
+        tool_name: "ask_mentioned_agent",
+        tool_args: { agent_id: agentId },
+      },
+    },
+    ...(answer
+      ? [
+          {
+            placement: { ...at, sub_turn_index: 0 },
+            obj: { type: "message_delta", content: answer },
+          } as Packet,
+        ]
+      : []),
+    ...(result
+      ? [
+          {
+            placement: at,
+            obj: {
+              type: "custom_tool_delta",
+              tool_name: "ask_mentioned_agent",
+              response_type: result,
+              data: result === "text" ? answer : undefined,
+            },
+          } as Packet,
+        ]
+      : []),
+    { placement: at, obj: { type: "section_end" } },
+  ];
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
 });
@@ -172,32 +224,10 @@ describe("exportChatSession", () => {
         { message_id: 2, parent_message: 1 }
       ),
     ]);
-    const call = (tab: number, agentId: number, answer: string): Packet[] => [
-      {
-        placement: { turn_index: 0, tab_index: tab },
-        obj: {
-          type: "custom_tool_start",
-          tool_name: "ask_mentioned_agent",
-          display_name: "Ask agent",
-        },
-      },
-      {
-        placement: { turn_index: 0, tab_index: tab },
-        obj: {
-          type: "custom_tool_args",
-          tool_name: "ask_mentioned_agent",
-          tool_args: { agent_id: agentId },
-        },
-      },
-      {
-        placement: { turn_index: 0, tab_index: tab, sub_turn_index: 0 },
-        obj: { type: "message_delta", content: answer },
-      },
-    ];
     session.packets = [
       [
-        ...call(0, 7, "At most 500."),
-        ...call(1, 8, "Go in May."),
+        ...mentionCall(0, 7, "At most 500."),
+        ...mentionCall(1, 8, "Go in May."),
         {
           placement: { turn_index: 1, tab_index: 0 },
           obj: { type: "message_delta", content: "Plan." },
@@ -229,35 +259,35 @@ describe("exportChatSession", () => {
         parent_message: 1,
       }),
     ]);
-    session.packets = [
-      [
-        {
-          placement: { turn_index: 0, tab_index: 0 },
-          obj: {
-            type: "custom_tool_start",
-            tool_name: "ask_mentioned_agent",
-            display_name: "Ask agent",
-          },
-        },
-        {
-          placement: { turn_index: 0, tab_index: 0 },
-          obj: {
-            type: "custom_tool_args",
-            tool_name: "ask_mentioned_agent",
-            tool_args: { agent_id: 7 },
-          },
-        },
-        {
-          placement: { turn_index: 0, tab_index: 0, sub_turn_index: 0 },
-          obj: { type: "message_delta", content: "At most 500." },
-        },
-      ],
-    ];
+    session.packets = [mentionCall(0, 7, "At most 500.")];
     mockFetchOk(session);
 
     await exportChatSession("session-1", "Trip", "markdown");
 
     expect(lastDownload().content).toContain("## Budget\n\nAt most 500.");
+  });
+
+  it("exports a failed or a stopped agent under its name with a notice", async () => {
+    const session = makeSession([
+      makeMessage("user", "@Budget @Travel plan it", {
+        message_id: 1,
+        mentions: [
+          { type: "agent", persona_id: 7, name: "Budget" },
+          { type: "agent", persona_id: 8, name: "Travel" },
+        ],
+      }),
+      makeMessage("assistant", "", { message_id: 2, parent_message: 1 }),
+    ]);
+    session.packets = [
+      [...mentionCall(0, 7, "", "error"), ...mentionCall(1, 8, "Go in", null)],
+    ];
+    mockFetchOk(session);
+
+    await exportChatSession("session-1", "Trip", "markdown");
+
+    expect(lastDownload().content).toBe(
+      "# Trip\n\n## User\n\n@Budget @Travel plan it\n\n## Budget\n\nBudget could not finish its answer.\n\n## Travel\n\nGo in\n\nStopped before the answer was complete.\n"
+    );
   });
 
   it("omits system, tool-call, reminder, agent-results, and empty messages", async () => {

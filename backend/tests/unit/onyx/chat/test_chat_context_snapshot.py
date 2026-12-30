@@ -883,6 +883,34 @@ def test_a_named_agents_turn_replays_the_roots_thinking_at_its_next_step() -> No
     assert "Check it." in json.dumps(second[len(first)])
 
 
+class _TextOnlyLLM(ScriptedLLM):
+    @property
+    def config(self) -> LLMConfig:
+        return super().config.model_copy(update={"supports_tools": False})
+
+
+def test_on_a_model_with_no_tool_calls_the_named_agents_answer_and_the_root_writes_text() -> (
+    None
+):
+    """The scripted step runs the named agents; the root's model then gets a
+    request with no tool, which a model with no tool calls takes."""
+    run = MentionedAgentRun(persona_id=3, name="Reviewer", task="t", messages=[])
+    mention = AskMentionedAgentTool((run,), MagicMock(), max_steps=1)
+    llm = _TextOnlyLLM([Delta(content="Agreed.")])
+    feature = _feature(llm, [mention])
+    feature.mention_calls = mention.calls
+    with patch.object(AskMentionedAgentTool, "_run", _answered):
+        result = run_agent(
+            feature.agent(AgentState()),
+            messages=[UserMessage(content="@Reviewer check this")],
+            max_steps=4,
+        )
+
+    assert result.output.text == "Agreed."
+    [request] = llm.requests
+    assert not request.get("tools")
+
+
 @pytest.mark.parametrize("read_only", [True, False])
 def test_a_root_that_only_read_after_its_named_agents_ends_quietly(
     read_only: bool,

@@ -1757,8 +1757,6 @@ def test_an_agents_call_waits_durably_and_the_root_follows_up(
             text="Started the mailer.",
             conditions=RequestConditions(has_results_for=["spawn-mailer"]),
         ),
-        # The chat's agent adds nothing to the named agent's answer.
-        Reply(text=""),
         Reply(
             text="The mailer reported.",
             conditions=RequestConditions(prompt_contains=["Mailer report"]),
@@ -1809,12 +1807,12 @@ def test_an_agents_call_waits_durably_and_the_root_follows_up(
     def followed_up() -> bool:
         status = _status(admin_user, chat_session_id)
         return (
-            "The mailer reported." in _named_agent_answers(admin_user, chat_session_id)
+            "The mailer reported." in _answers(admin_user, chat_session_id)
             and not status["is_processing"]
             and not status["has_active_subagents"]
         )
 
-    _until(followed_up, "the named agent answers its agent's result")
+    _until(followed_up, "the root answers the agent's result")
     tool_result = mock_llm.requests_in(task)[-1].tool_result(AGENT_CALL_ID)
     assert tool_result is not None
     if outcome == "approved":
@@ -2653,33 +2651,6 @@ def test_an_approval_uses_the_integrations_of_the_mentioned_agent(
     )
     tool_result = mock_llm.requests_in(nonce)[1].tool_result(CALL_ID)
     assert tool_result is not None and "Hello, team!" in tool_result
-
-
-def _named_agent_answers(user: DATestUser, chat_session_id: UUID) -> list[str]:
-    """The saved answers of the chat's subagents that the user named."""
-    agents = client.get(
-        f"{API_SERVER_URL}/chat/chat-session/{chat_session_id}/agents",
-        headers=user.headers,
-        cookies=user.cookies,
-    )
-    agents.raise_for_status()
-    answers: list[str] = []
-    for agent in agents.json():
-        if not agent["path"].startswith("/root/agent-"):
-            continue
-        history = client.get(
-            f"{API_SERVER_URL}/chat/chat-session/{chat_session_id}"
-            f"/agents/{agent['id']}/history",
-            headers=user.headers,
-            cookies=user.cookies,
-        )
-        history.raise_for_status()
-        answers += [
-            message["message"]
-            for message in history.json()["messages"]
-            if message["message_type"] == "assistant"
-        ]
-    return answers
 
 
 def test_a_mentioned_agents_parked_subagent_resumes_with_that_agents_tools(

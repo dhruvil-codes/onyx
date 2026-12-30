@@ -483,7 +483,11 @@ termination grace period is much shorter, so it ends running turns first
     step is scripted (`PreparedStep.scripted_tool_calls`): one call of
     `ask_mentioned_agent` per agent, in order. Every root offers that DIRECT
     tool, also on turns that name no agent, so the cached prompt does not
-    change; it refuses each call that the model makes
+    change; its rank (`ToolRank.ASK_MENTIONED_AGENT`, after the other agent
+    tools) puts it in one place for every model family and in code mode. A
+    model with no tool calls gets it only on a turn that names agents, and
+    tool phases (`chat/agent.py:_MENTION_PHASE`) keep it out of every model
+    request. It refuses each call that the model makes
     (`tools/tool_implementations/subagents/mention_tools.py`). Each call starts
     a foreground child of type `mention:<id>` that runs the agent's own setup
     (`chat/delegation.py:delegated_child_setup`, which checks only the user's

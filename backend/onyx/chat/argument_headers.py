@@ -12,7 +12,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from onyx.db.chat import get_chat_session_agent_ids
+from onyx.db.chat import get_chat_session_agent_ids, get_named_agent_ids
 from onyx.db.integration_policy import (
     list_chat_task_link_settings,
     list_persona_link_settings,
@@ -29,10 +29,12 @@ def _agent_header_names(
     db_session: Session, chat_session: ChatSession, named_agent_ids: Collection[int]
 ) -> set[str]:
     """The lowercase header names that the overrides of the chat's agents, of
-    the agents that the message names with `@` and of the agents that Onyx
+    the agents that the chat's messages name with `@` and of the agents that Onyx
     can call read, and of its task's links in the chat of a scheduled run."""
     links: list[ActionSettings] = []
     agent_ids = get_chat_session_agent_ids(db_session, chat_session)
+    # An earlier named agent's answer regenerates with the saved values.
+    agent_ids |= get_named_agent_ids(db_session, chat_session)
     agent_ids |= set(named_agent_ids)
     # Agents that Onyx can call run in child chats, outside this chat's agents.
     if chat_session.user is not None and chat_session.project_id is None:

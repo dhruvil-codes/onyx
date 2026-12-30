@@ -52,24 +52,9 @@ CITATION_MARKER_PATTERN = re.compile(
 _PROSE_CITATION_MARKER = re.compile(
     r"(?<![\w\])])(?:" + CITATION_MARKER_PATTERN.pattern + ")+"
 )
-# Fenced code blocks and inline code spans, which keep their brackets.
-_CODE = re.compile(
-    r"(^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\2[ \t]*$|`[^`\n]*`)", re.MULTILINE | re.DOTALL
-)
-
-
-def remove_citation_markers(text: str) -> str:
-    """`text` without the model's citation markers, for text that keeps no
-    citation map, such as a named agent's answer in its root's saved text.
-    Code and indexing such as `values[0]` keep their brackets."""
-    parts: list[str] = []
-    cursor = 0
-    for code in _CODE.finditer(text):
-        parts.append(_PROSE_CITATION_MARKER.sub("", text[cursor : code.start()]))
-        parts.append(code.group(0))
-        cursor = code.end()
-    parts.append(_PROSE_CITATION_MARKER.sub("", text[cursor:]))
-    return "".join(parts)
+# An inline code span: a backtick run, then text, then a run of the same
+# length (CommonMark).
+_CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")
 
 
 _QUOTE_MARKER = re.compile(r" {0,3}> ?")
@@ -215,6 +200,30 @@ class CodeFenceTracker:
     def _set_open(self, open_fence: _OpenFence | None) -> None:
         self._open = open_fence
         self._transitions.append(self._line_start)
+
+
+def remove_citation_markers(text: str) -> str:
+    """`text` without the model's citation markers, for text that keeps no
+    citation map, such as a named agent's answer in its root's saved text.
+    Code and indexing such as `values[0]` keep their brackets. Fenced blocks
+    are found as the stream finds them (`CodeFenceTracker`)."""
+    fences = CodeFenceTracker()
+    fences.feed(text)
+    fences.flush()
+    spans = [
+        span.span()
+        for span in _CODE_SPAN.finditer(text)
+        if not fences.in_code_block_at(span.start())
+    ]
+
+    def removed(marker: re.Match[str]) -> str:
+        start = marker.start()
+        in_code = fences.in_code_block_at(start) or any(
+            begin <= start < end for begin, end in spans
+        )
+        return marker.group(0) if in_code else ""
+
+    return _PROSE_CITATION_MARKER.sub(removed, text)
 
 
 class DynamicCitationProcessor:

@@ -612,7 +612,10 @@ class ChatSubagent(BaseModel):
     agent_name: str | None = None
     # The user named the agent with `@`: its answer shows in the chat.
     named_by_user: bool = False
-    # The user's vote on the latest answer: "like", "dislike" or None.
+    # For a named agent, the response of its answer in the turn that named
+    # it: its first. A later continuation does not change it.
+    answer_run_id: int | None = None
+    # The user's vote on that answer: "like", "dislike" or None.
     current_feedback: str | None = None
 
 

@@ -11928,6 +11928,7 @@
           "waitHint": "Wait for the response to finish."
         },
         "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer.",
+        "questionAgentsHint": "Answers to the agent's questions can't name agents. Remove the agents to answer.",
         "readOnly": {
           "tooltip": "The playground is read-only: its trial has ended."
         },

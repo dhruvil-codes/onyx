@@ -259,9 +259,10 @@ def test_a_regenerated_named_agent_keeps_its_saved_header_value(
     mock_llm: MockLLMScript,
 ) -> None:
     """An agent that the user named reads its override's header on the first
-    run. A regeneration, sent without the header, runs it again with the
-    value that the chat saved. The agent is not one that Onyx can call, so
-    only the question's mention makes its header count."""
+    run. A plain follow-up and a regeneration, sent without the header, keep
+    the value that the chat saved, and the regeneration runs the agent again
+    with it. The agent is not one that Onyx can call, so only the mention
+    makes its header count."""
     agent = PersonaManager.create(
         user_performing_action=admin_user,
         name=f"named-{uuid4().hex[:8]}",
@@ -295,7 +296,12 @@ def test_a_regenerated_named_agent_keeps_its_saved_header_value(
         Reply(text=""),
     )
     mock_llm.conversation(
-        nonce, *run, *run, conditions=RequestConditions(prompt_contains=[nonce])
+        nonce,
+        *run,
+        # The follow-up's history holds the question.
+        Reply(text="You're welcome."),
+        *run,
+        conditions=RequestConditions(prompt_contains=[nonce]),
     )
     visitor = f"visitor-{uuid4().hex[:8]}"
     chat = ChatSessionManager.create(user_performing_action=admin_user)
@@ -313,6 +319,8 @@ def test_a_regenerated_named_agent_keeps_its_saved_header_value(
         for message in ChatSessionManager.get_chat_history(chat, admin_user)
         if message.message_type == MessageType.USER
     ]
+    thanked = ChatSessionManager.send_message(chat.id, "Thanks.", admin_user)
+    assert thanked.error is None, thanked.error
 
     regenerated = ChatSessionManager.send_message(
         chat.id,
