@@ -147,10 +147,19 @@ test.describe("Assistant Creation and Edit Verification", () => {
       knowledgeAssistantId = await editor.create();
       const agentId = knowledgeAssistantId;
 
-      await expect(editor.mainContainer).toBeVisible();
+      // Create opens the new agent's page; capture it after it loads.
+      await expect(editor.tab("Overview")).toHaveAttribute(
+        "aria-selected",
+        "true"
+      );
+      await expect(
+        editor.mainContainer.getByText(agentName).first()
+      ).toBeVisible();
       await expectElementScreenshot(editor.mainContainer, {
-        name: "welcome-page-with-assistant-main",
+        name: "agent-page-after-create",
         hide: ["[data-testid='model-selector']"],
+        // The agent ID and its chat link change from run to run.
+        mask: ["[data-main-container] .font-main-ui-mono"],
       });
 
       // One edit mode changes four tabs, and one Save sends them together.
