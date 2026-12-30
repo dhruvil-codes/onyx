@@ -429,12 +429,13 @@ def handle_regular_answer(
             last_seen_ts = None if is_new_session else seen_message_ts(chat_session_id)
             wait_until_session_idle(chat_session_id)
             # A reply to the bot's question answers it and continues the
-            # response, as a typed message does in the web chat.
+            # response, as a typed message does in the web chat. Files alone
+            # answer nothing: the turn then says that a question waits.
             answered = (
-                answer_with_reply(chat_session_id, search_user.id, user_message.message)
+                answer_with_reply(chat_session_id, search_user.id, resolved_message)
                 if not is_new_session
                 and not search_user.is_anonymous
-                and user_message.message.strip()
+                and resolved_message.strip()
                 else None
             )
             if answered is not None:

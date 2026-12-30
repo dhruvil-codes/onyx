@@ -7,10 +7,14 @@ from uuid import uuid4
 
 import pytest
 
+from onyx.agents.models import RunStatus
+from onyx.onyxbot.slack.answer_view import apply_part
 from onyx.onyxbot.slack.files import upload_generated_files
 from onyx.onyxbot.slack.listener import sanitize_slack_payload
-from onyx.onyxbot.slack.models import TurnOutcome
-from onyx.onyxbot.slack.thread_turn import continue_response
+from onyx.onyxbot.slack.models import SlackAnswerView, TurnOutcome
+from onyx.onyxbot.slack.thread_turn import completed_parts, continue_response
+from onyx.server.query_and_chat.placement import Placement
+from onyx.server.query_and_chat.streaming_models import CustomToolDelta, Packet
 
 _TURN = "onyx.onyxbot.slack.thread_turn"
 
@@ -95,6 +99,28 @@ def test_failed_stream_lookup_lets_the_next_input_deliver() -> None:
     run = MagicMock(return_value=TurnOutcome.FINISHED)
     with patch(f"{_TURN}._CLAIM_WAIT_S", 0):
         assert _continue(cache, run) is TurnOutcome.FINISHED
+
+
+def test_an_answer_that_ended_before_its_stream_was_read_keeps_its_files() -> None:
+    message = MagicMock(response_status=RunStatus.COMPLETE)
+    files = CustomToolDelta(tool_name="report", response_type="csv", file_ids=["f-1"])
+    with (
+        patch(f"{_TURN}.get_session_with_current_tenant"),
+        patch(f"{_TURN}.get_chat_message", return_value=message),
+        patch(f"{_TURN}.load_session_tools"),
+        patch(f"{_TURN}.load_child_responses"),
+        patch(
+            f"{_TURN}.translate_assistant_message_to_packets",
+            return_value=[Packet(placement=Placement(turn_index=0), obj=files)],
+        ),
+    ):
+        parts = completed_parts(uuid4(), 7)
+
+    view = SlackAnswerView()
+    for part in parts:
+        apply_part(view, part)
+    assert view.generated_file_ids == ["f-1"]
+    assert view.outcome is TurnOutcome.FINISHED
 
 
 def test_unreadable_answer_file_is_left_out() -> None:

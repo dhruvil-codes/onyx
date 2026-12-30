@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from onyx.chat.execution import chat_turn_work
+from onyx.chat.process_message import USER_INPUT_PENDING
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
 from onyx.db.models import QuestionRequest, SlackBot, SlackChannelConfig, User
@@ -282,6 +283,30 @@ def test_dm_question_takes_the_owners_thread_reply(dm: _Dm) -> None:
     assert "Just my manager" in _last_tool_result(dm.asker)
     assert "done" in _posted_text(replied)
     assert "Onyx could not read: team.csv" in _posted_text(replied)
+
+
+def test_a_reply_with_only_a_file_leaves_the_question_waiting(dm: _Dm) -> None:
+    asked = _slack_client()
+    assert _send(dm, asked, "Email the team", dm.thread_ts) is False
+    value = _option_buttons(asked)[0].value
+    assert value is not None
+    question_request_id = UUID(value.rsplit(":", 1)[0])
+
+    replied = _slack_client()
+    with patch(
+        f"{_HANDLERS}.handle_regular_answer.store_message_files",
+        return_value=([], []),
+    ):
+        _send(
+            dm,
+            replied,
+            "",
+            "1800000000.000003",
+            files=[SlackFile(id="F1", name="team.csv")],
+        )
+
+    assert _question(question_request_id).outcome is None
+    assert USER_INPUT_PENDING in _posted_text(replied)
 
 
 def test_answer_continues_when_the_card_update_fails(dm: _Dm) -> None:
