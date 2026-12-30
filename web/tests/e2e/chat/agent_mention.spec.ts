@@ -114,7 +114,10 @@ test.describe("Agent mentions with @", () => {
     expect(await sentAgents(page, "bookmark question")).toEqual([]);
     const session = (await created).postDataJSON() as { persona_id: number };
     expect(session.persona_id).toBe(agentId);
-    await expect(chat.answerAgent(0)).toContainText(agentName);
+    // The title names the chat's only agent, so its answer has no label.
+    await expect(chat.titleAgent).toContainText(agentName);
+    await expect(chat.aiMessages.first()).toBeVisible();
+    await expect(chat.answerAgent(0)).toHaveCount(0);
   });
 
   test("@ in a new chat of an agent runs another agent as its subagent", async ({

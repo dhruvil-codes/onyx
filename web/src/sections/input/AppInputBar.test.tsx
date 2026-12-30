@@ -450,6 +450,20 @@ test("a guest's @ menu offers the agents the server lists, without agent states"
     expect(await screen.findByText("Data Analyst")).toBeVisible();
   }));
 
+test("the message box names the @ hint to assistive technology, as it shows it", () => {
+  mockAgents = [{ ...agent, id: 7, name: "Data Analyst" }];
+  render(<Composer />);
+  const textbox = screen.getByRole("textbox");
+  expect(textbox).toHaveAttribute(
+    "data-placeholder",
+    "Ask anything, or @ an agent"
+  );
+  expect(textbox).toHaveAttribute(
+    "aria-placeholder",
+    textbox.getAttribute("data-placeholder")
+  );
+});
+
 const analyst = { ...agent, id: 7, name: "Data Analyst" };
 
 test("@ with words that match no agent closes the menu, and Enter sends the text", () =>

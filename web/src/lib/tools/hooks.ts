@@ -52,7 +52,7 @@ import {
  * ```
  */
 export function useAvailableTools() {
-  const { data, isLoading, error, mutate } = useSWR<ToolSnapshot[]>(
+  const { data, isLoading, error, mutate } = useSWR<ToolSnapshot[], Error>(
     SWR_KEYS.tools,
     errorHandlingFetcher,
     {

@@ -10640,7 +10640,8 @@
           "unavailable": {
             "tooltip": "A pesquisa na web precisa de um mecanismo de pesquisa conectado. Se você tiver acesso, conecte um em Painel de administração > Pesquisa na web, ou peça a um administrador."
           }
-        }
+        },
+        "loadFailed": "A lista de ferramentas não carregou. Recarregue a página para tentar de novo."
       },
       "advanced": {
         "allowDelegation": {

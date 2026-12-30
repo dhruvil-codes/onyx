@@ -10640,7 +10640,8 @@
           "unavailable": {
             "tooltip": "网页搜索需要已连接的搜索引擎。如果你有权限，请在“管理面板 > 网页搜索”中连接一个，或联系管理员。"
           }
-        }
+        },
+        "loadFailed": "工具列表未能加载。请刷新页面后重试。"
       },
       "advanced": {
         "allowDelegation": {

@@ -10640,7 +10640,8 @@
           "unavailable": {
             "tooltip": "Web search requires a connected search engine. If you have access, connect one under Admin Panel > Web Search, or ask an admin."
           }
-        }
+        },
+        "loadFailed": "The tool list did not load. Reload the page to try again."
       },
       "advanced": {
         "allowDelegation": {

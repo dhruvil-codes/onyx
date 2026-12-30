@@ -10640,7 +10640,8 @@
           "unavailable": {
             "tooltip": "La recherche web nécessite un moteur de recherche connecté. Si vous y avez accès, connectez-en un dans Panneau d’administration > Recherche web, ou demandez à un administrateur."
           }
-        }
+        },
+        "loadFailed": "La liste des outils ne s’est pas chargée. Rechargez la page pour réessayer."
       },
       "advanced": {
         "allowDelegation": {

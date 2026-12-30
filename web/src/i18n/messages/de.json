@@ -10640,7 +10640,8 @@
           "unavailable": {
             "tooltip": "Die Websuche benötigt eine verbundene Suchmaschine. Wenn Sie Zugriff haben, verbinden Sie eine unter Admin-Bereich > Websuche, oder fragen Sie einen Administrator."
           }
-        }
+        },
+        "loadFailed": "Die Tool-Liste wurde nicht geladen. Laden Sie die Seite neu, um es erneut zu versuchen."
       },
       "advanced": {
         "allowDelegation": {

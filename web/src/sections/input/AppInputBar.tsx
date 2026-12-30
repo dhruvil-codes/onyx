@@ -1873,7 +1873,7 @@ const AppInputBar = React.memo(function AppInputBar({
                   tabIndex={disabled ? -1 : 0}
                   aria-multiline={true}
                   aria-disabled={disabled}
-                  aria-placeholder={t("appInputBar.input.placeholder")}
+                  aria-placeholder={activePlaceholder}
                   data-placeholder={activePlaceholder}
                   data-empty={!message ? "" : undefined}
                   onKeyDown={(event) => {

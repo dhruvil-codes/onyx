@@ -313,8 +313,27 @@ export function KnowledgeFields({ agent }: { agent?: FullAgent }) {
 }
 
 /** The Tools tab: the built-in actions and the integrations. */
-export function ToolsFields({ tools }: { tools: BuiltInTools }) {
+export function ToolsFields({
+  tools,
+  toolsFailed = false,
+}: {
+  tools: BuiltInTools;
+  /** The tool list did not load, so no tool is known to be unavailable. */
+  toolsFailed?: boolean;
+}) {
   const t = useTranslations("agents");
+  // Why a tool cannot be turned on: its setup, once the list loaded.
+  const setupReasons = {
+    imageGeneration: t("editor.actions.imageGeneration.unavailable.tooltip"),
+    webSearch: t("editor.actions.webSearch.unavailable.tooltip"),
+    openUrl: t("editor.actions.openUrl.unavailable.tooltip"),
+  };
+  const unavailable = (key: keyof typeof setupReasons) =>
+    tools[key]
+      ? undefined
+      : toolsFailed
+        ? t("editor.actions.loadFailed")
+        : setupReasons[key];
   const { values, setFieldValue } = useFormikContext<AgentFormValues>();
   return (
     <>
@@ -323,11 +342,7 @@ export function ToolsFields({ tools }: { tools: BuiltInTools }) {
         title={t("editor.actions.imageGeneration.title")}
         description={t("editor.actions.imageGeneration.description")}
         disabled={!tools.imageGeneration}
-        disabledTooltip={
-          tools.imageGeneration
-            ? undefined
-            : t("editor.actions.imageGeneration.unavailable.tooltip")
-        }
+        disabledTooltip={unavailable("imageGeneration")}
       >
         <InputSwitchField name="image_generation" />
       </InputHorizontal>
@@ -336,11 +351,7 @@ export function ToolsFields({ tools }: { tools: BuiltInTools }) {
         title={t("editor.actions.webSearch.title")}
         description={t("editor.actions.webSearch.description")}
         disabled={!tools.webSearch}
-        disabledTooltip={
-          tools.webSearch
-            ? undefined
-            : t("editor.actions.webSearch.unavailable.tooltip")
-        }
+        disabledTooltip={unavailable("webSearch")}
       >
         <InputSwitchField name="web_search" />
       </InputHorizontal>
@@ -349,11 +360,7 @@ export function ToolsFields({ tools }: { tools: BuiltInTools }) {
         title={t("editor.actions.openUrl.title")}
         description={t("editor.actions.openUrl.description")}
         disabled={!tools.openUrl}
-        disabledTooltip={
-          tools.openUrl
-            ? undefined
-            : t("editor.actions.openUrl.unavailable.tooltip")
-        }
+        disabledTooltip={unavailable("openUrl")}
       >
         <InputSwitchField name="open_url" />
       </InputHorizontal>

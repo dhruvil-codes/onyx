@@ -519,6 +519,37 @@ test("the admin page has no overflow menu of its own", async () => {
   ).not.toBeInTheDocument();
 });
 
+test.each([
+  ["did not load", undefined, messages.agents.editor.actions.loadFailed],
+  [
+    "loaded without the tool",
+    [],
+    messages.agents.editor.actions.webSearch.unavailable.tooltip,
+  ],
+])(
+  "an unavailable tool says why: the tool list %s",
+  async (_, toolList, reason) => {
+    mockSearch = "tab=tools&edit=1";
+    mockFetch({
+      "/api/persona/7": {
+        ...agent,
+        default_model_configuration_id: null,
+        permissions: { edit: true },
+      },
+      "/api/integrations": linear,
+      ...(toolList === undefined
+        ? {}
+        : { "/api/tool": toolList, "/api/integrations/agent-catalog": [] }),
+    });
+    render(<CustomizeAgentPage agentId={7} />);
+
+    await userEvent.hover(
+      await screen.findByText(messages.agents.editor.actions.webSearch.title)
+    );
+    expect(await screen.findAllByText(reason)).not.toHaveLength(0);
+  }
+);
+
 test("a tab shows only what is set: no row says None or Off", async () => {
   mockSearch = "tab=instructions";
   mockFetch({ "/api/persona/7": agent, "/api/integrations": linear });

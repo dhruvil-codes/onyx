@@ -10640,7 +10640,8 @@
           "unavailable": {
             "tooltip": "La búsqueda web necesita un motor de búsqueda conectado. Si tiene acceso, conecte uno en Panel de administración > Búsqueda web, o pídalo a un administrador."
           }
-        }
+        },
+        "loadFailed": "La lista de herramientas no se cargó. Recargue la página para intentarlo de nuevo."
       },
       "advanced": {
         "allowDelegation": {

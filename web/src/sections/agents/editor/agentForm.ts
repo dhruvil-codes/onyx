@@ -43,7 +43,7 @@ export interface BuiltInTools {
 }
 
 export function useBuiltInTools() {
-  const { tools, isLoading } = useAvailableTools();
+  const { tools, isLoading, error } = useAvailableTools();
   const find = (id: string) =>
     tools.find((tool) => tool.in_code_tool_id === id);
   const builtIn: BuiltInTools = {
@@ -52,7 +52,8 @@ export function useBuiltInTools() {
     webSearch: find(WEB_SEARCH_TOOL_ID),
     openUrl: find(OPEN_URL_TOOL_ID),
   };
-  return { tools: builtIn, isLoading };
+  // A tool that a failed load leaves out is not known to be unavailable.
+  return { tools: builtIn, isLoading, failed: error !== undefined };
 }
 
 function hasTool(agent: FullAgent | undefined, id: string): boolean {

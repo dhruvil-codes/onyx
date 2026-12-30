@@ -184,7 +184,11 @@ function AgentPanel({
   const refreshAgents = useRefreshAgentLists();
   const { mutate } = useSWRConfig();
   const overviewFacts = useAgentOverviewFacts();
-  const { tools, isLoading: toolsLoading } = useBuiltInTools();
+  const {
+    tools,
+    isLoading: toolsLoading,
+    failed: toolsFailed,
+  } = useBuiltInTools();
   const mine = checkUserOwnsAgent(user, agent);
   const placement = placeItem({
     kind: "agent",
@@ -329,7 +333,7 @@ function AgentPanel({
           ? tabCopy("toolsCount", { count: toolCount })
           : tabCopy("tools"),
         <ToolsView agent={agent} tools={tools} />,
-        <ToolsFields tools={tools} />
+        <ToolsFields tools={tools} toolsFailed={toolsFailed} />
       ),
       editable(
         "settings",
