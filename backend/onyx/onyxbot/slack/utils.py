@@ -33,6 +33,8 @@ from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 logger = setup_logger()
 
+_THREAD_PAGE_SIZE = 200
+
 slack_token_user_ids: dict[tuple[str, int], str | None] = {}
 slack_token_bot_ids: dict[tuple[str, int], str | None] = {}
 slack_token_lock = threading.Lock()
@@ -539,7 +541,7 @@ def read_slack_thread(
             cursor=cursor,
             latest=until_ts,
             inclusive=True,
-            limit=200,
+            limit=_THREAD_PAGE_SIZE,
         )
         data = cast(dict[str, Any], response.data)
         replies.extend(data.get("messages", []))

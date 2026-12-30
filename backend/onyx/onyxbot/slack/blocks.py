@@ -67,6 +67,8 @@ from onyx.utils.text_processing import decode_escapes
 
 _MAX_BLURB_LEN = 45
 _MAX_APPROVAL_ARGUMENTS_CHARS = 1500
+# Slack refuses a longer button label.
+_MAX_BUTTON_LABEL_CHARS = 75
 WAITING_FOR_APPROVAL_TEXT = "_Waiting for your approval…_"
 WAITING_FOR_ANSWER_TEXT = "_Waiting for your answer…_"
 REPLY_TO_ANSWER_TEXT = "Reply in this thread to answer."
@@ -609,7 +611,7 @@ def build_tool_question_blocks(
                 elements=[
                     ButtonElement(
                         action_id=f"{TOOL_QUESTION_OPTION_ACTION_ID}:{index}",
-                        text=option.label[:75],
+                        text=option.label[:_MAX_BUTTON_LABEL_CHARS],
                         value=f"{request.question_request_id}:{index}",
                     )
                     for index, option in enumerate(request.questions[0].options)

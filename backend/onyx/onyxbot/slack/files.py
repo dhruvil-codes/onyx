@@ -23,6 +23,8 @@ from onyx.utils.threadpool_concurrency import start_thread_with_context
 
 logger = setup_logger()
 
+_DOWNLOAD_CHUNK_BYTES = 64 * 1024
+
 
 def _download(url: str, bot_token: str, max_bytes: int) -> bytes | None:
     with requests.get(
@@ -33,7 +35,7 @@ def _download(url: str, bot_token: str, max_bytes: int) -> bytes | None:
     ) as response:
         response.raise_for_status()
         content = bytearray()
-        for chunk in response.iter_content(chunk_size=64 * 1024):
+        for chunk in response.iter_content(chunk_size=_DOWNLOAD_CHUNK_BYTES):
             content.extend(chunk)
             if len(content) > max_bytes:
                 return None
