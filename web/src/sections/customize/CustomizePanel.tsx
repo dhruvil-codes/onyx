@@ -84,10 +84,10 @@ export interface HeaderPlainAction extends HeaderPendingAction {
 export type HeaderPrimaryAction = HeaderToggleAction | HeaderPlainAction;
 
 /** The actions of a detail page. Each slot has one place, left to right:
- * Edit, Delete, the secondary, the primary action, then More. An empty slot takes
- * no space, and the others keep their order. Try in chat places itself: a
- * labeled button when it is the header's only button, else the last item of
- * More. */
+ * Edit, Delete, the secondary, the primary action, Try in chat, then More.
+ * An empty slot takes no space, and the others keep their order. Try in chat
+ * is a labeled button when it is the header's only button or has `shown`,
+ * else the last item of More. */
 export interface DetailHeader {
   /** The gear: opens where the object is edited. */
   edit?: HeaderEditAction;
@@ -118,8 +118,9 @@ export interface DetailHeader {
     onClick: () => void;
     /** @default "Try in chat" */
     label?: string | RichStr;
-    /** The main action of the page: the rightmost button, beside the
-     * others, and the toggle before it is a plain secondary. */
+    /** The main action of the page: a filled button right after the
+     * primary action and before More, and that toggle is a plain
+     * secondary. */
     shown?: boolean;
   };
 }
