@@ -16,17 +16,17 @@ from onyx.configs.onyxbot_configs import (
 from onyx.context.search.models import BaseFilters
 from onyx.db.chat import get_slack_thread_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.models import Persona, SlackChannelConfig, User
-from onyx.db.persona import get_persona_by_id
-from onyx.db.users import get_or_create_slack_service_account, get_user_by_email
+from onyx.db.models import SlackChannelConfig, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.onyxbot.slack.delivery import AnswerDelivery
 from onyx.onyxbot.slack.files import store_message_files
 from onyx.onyxbot.slack.handlers.handle_regular_answer import (
     SLACK_PERSONA_ACCESS_DENIED_MESSAGE,
+    load_answer_setup,
     rate_limits,
     resolve_channel_references,
+    usable_search_tool_id,
 )
 from onyx.onyxbot.slack.handlers.handle_tool_cards import answer_with_reply
 from onyx.onyxbot.slack.models import (
@@ -59,9 +59,7 @@ from onyx.server.query_and_chat.models import (
     SendMessageRequest,
 )
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
-from onyx.tools.constants import SEARCH_TOOL_ID
 from onyx.tools.models import CapabilityEntry, ToolOptions
-from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.utils.logger import OnyxLoggingAdapter
 
 
@@ -181,49 +179,8 @@ def handle_agent_answer(
         logger.warning("No persona found for channel config, using default persona")
         persona_id = DEFAULT_PERSONA_ID
 
-    # Read everything the answer needs in one short session. The answer opens
-    # its own sessions, so no connection stays checked out across the LLM,
-    # search, rate-limit waits and Slack calls.
-    persona: Persona | None = None
-    usage_user: User | None = None
-    document_set_names: list[str] = []
-    preferred_search_tool_id: int | None = None
-    with get_session_with_current_tenant() as db_session:
-        resolved_user = (
-            get_user_by_email(message_info.email, db_session)
-            if message_info.email
-            else None
-        )
-        user = resolved_user or get_anonymous_user()
-
-        try:
-            persona = get_persona_by_id(
-                persona_id=persona_id,
-                user=user,
-                db_session=db_session,
-                is_for_edit=False,
-            )
-        except ValueError:
-            pass
-
-        if persona is not None:
-            usage_user = resolved_user or get_or_create_slack_service_account(
-                db_session
-            )
-            document_set_names = [
-                document_set.name for document_set in persona.document_sets
-            ]
-            preferred_search_tool_id = next(
-                (
-                    tool.id
-                    for tool in persona.tools
-                    if tool.in_code_tool_id == SEARCH_TOOL_ID and tool.enabled
-                ),
-                None,
-            )
-
-    # usage_user is set whenever persona is; the check narrows its type.
-    if persona is None or usage_user is None:
+    setup = load_answer_setup(message_info.email, persona_id)
+    if setup is None:
         logger.info("Skipping Slack answer: user cannot access persona %s", persona_id)
         private = bool(message_info.sender_id) and not message_info.is_bot_dm
         respond_in_thread_or_channel(
@@ -238,8 +195,8 @@ def handle_agent_answer(
 
     logger.info(
         "Using persona %s for channel config. Restricting bot to use document sets: %s",
-        persona.name,
-        document_set_names,
+        setup.persona.name,
+        setup.document_set_names,
     )
 
     *history_messages, user_message = messages
@@ -264,7 +221,9 @@ def handle_agent_answer(
 
     # A public answer runs as the anonymous user, so it reads only public documents.
     search_user = (
-        user if message_info.is_bot_dm or send_as_ephemeral else get_anonymous_user()
+        setup.user
+        if message_info.is_bot_dm or send_as_ephemeral
+        else get_anonymous_user()
     )
 
     if not message_ts_to_respond_to and not is_slash_command:
@@ -275,7 +234,7 @@ def handle_agent_answer(
     # Same budgets as the chat route, charged to the principal that records
     # this answer's usage.
     try:
-        check_token_rate_limits(usage_user)
+        check_token_rate_limits(setup.usage_user)
     except OnyxError as e:
         if e.error_code != OnyxErrorCode.RATE_LIMITED:
             raise
@@ -319,15 +278,11 @@ def handle_agent_answer(
 
             # Prefer retrieval when this persona has usable search. Evidence and
             # citation safeguards still apply when the model chooses to search.
-            if preferred_search_tool_id is not None:
-                with get_session_with_current_tenant() as db_session:
-                    search_available = SearchTool.is_available(db_session)
-                if not search_available:
-                    preferred_search_tool_id = None
+            preferred_search_tool_id = usable_search_tool_id(setup)
 
             chat_session_id, is_new_session = _resolve_chat_session(
                 message_info=message_info,
-                persona_id=persona.id,
+                persona_id=setup.persona.id,
                 search_user=search_user,
             )
             if slack_thread_id is not None:
@@ -384,7 +339,7 @@ def handle_agent_answer(
                 else None,
                 internal_search_filters=BaseFilters(
                     source_type=None,
-                    document_set=document_set_names,
+                    document_set=setup.document_set_names,
                     tags=channel_tags or None,
                 ),
             ),
@@ -398,7 +353,7 @@ def handle_agent_answer(
         parts = live_parts(
             new_message_request,
             user=search_user,
-            usage_user_id=usage_user.id,
+            usage_user_id=setup.usage_user.id,
             additional_context=UNTAGGED_MESSAGE_INSTRUCTION
             if message_info.is_thread_follow_up
             else None,

@@ -47,8 +47,9 @@
   shows 1-4 multiple-choice questions and waits like an approval request. The
   user answers on the card, or types a message, which the agent reads as the
   answer to every waiting question of the response; a Stop of a live turn
-  cancels the questions ([[tools-framework]]). Discord turns and Slack turns as
-  the anonymous user get no question tool, because no one can answer them. Slack
+  cancels the questions ([[tools-framework]]). Discord turns, Slack turns as the
+  anonymous user and Slack slash commands get no question tool, because no one
+  can answer them. Slack
   shows the questions as cards ([[slack-bot]]). Bot turns get no sandbox.
   A resumed turn has no request origin, so `prepare_chat_turn` also counts a
   resumed turn in an `onyxbot_flow` session as a bot turn.
@@ -95,7 +96,8 @@
 - **Bots.** The Slack bot runs the same turn in-process and reads its packets
   as they arrive (`onyxbot/slack/thread_turn.py:live_parts`). The Discord bot
   calls the HTTP endpoint (`onyxbot/discord/api_client.py`). A change here
-  reaches both. The Slack bot passes `INTERACTIVE` and shows approval cards; the
+  reaches both. With `SLACKBOT_V2_ENABLED` on, the Slack bot passes `INTERACTIVE`
+  and shows approval cards (off, it passes `NO_APPROVER`); the
   runtime makes that `NO_APPROVER` for the anonymous user of a public channel.
   The Discord bot has no approver, so an action that is still Ask is not
   offered ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]).

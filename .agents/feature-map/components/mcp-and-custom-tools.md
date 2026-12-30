@@ -1307,8 +1307,9 @@ shown as Manual, or `auto`). In the Auto mode (`ToolOptions.chat_auto`), an
 Ask that is left becomes Auto, unless the Ask is the locked admin or link
 value (the user's own Ask over an admin or link Allow still becomes Auto). A
 task link takes the mode too (`integrations/policy.py:with_chat_auto`): an
-automation run's chat is always Auto. A bot run is `NO_APPROVER`, so step 6
-blocks first. An `always_asks`
+automation run's chat is always Auto. A Discord bot run, and a Slack bot run
+in a public channel or with `SLACKBOT_V2_ENABLED` off, is `NO_APPROVER`, so
+step 6 blocks first. An `always_asks`
 action skips the user's Allow and steps 5 to 7, so it never reaches the Auto
 Approve Model. No link that holds the integration
 blocks each action. `integrations/policy.py:decide_action_policy` applies the
@@ -1577,7 +1578,8 @@ default agent, is Blocked.
     into the system prompt or tool descriptions. The root agent's question
     tool ([[tools-framework]]) asks the user where an approval can wait: a
     signed-in user's single-model turn that keeps content, asks for approval
-    (`chat/process_message.py:prepare_chat_turn`,
+    and is not a bot turn without a Slack thread, so no Discord turn and no
+    Slack slash command (`chat/process_message.py:prepare_chat_turn`,
     `ChatTurnSetup.question_tool`). A question parks and resumes through the
     same flow, and its rows are `question_request`
     (`chat/tool_questions.py`). Turns the server starts (queued messages,
@@ -1588,7 +1590,8 @@ default agent, is Blocked.
     questions in `pending_tool_questions`. The
     run's `ApprovalMode` (`ChatTurnSetup.approval_mode`,
     `construct_tools(approval_mode=...)`) decides what Ask does: the Slack
-    bot passes `INTERACTIVE` (the runtime makes it `NO_APPROVER` for the
+    bot passes `INTERACTIVE` with `SLACKBOT_V2_ENABLED` on, else
+    `NO_APPROVER` (the runtime makes it `NO_APPROVER` for the
     anonymous user, so Ask is Blocked and not built there), evals pass
     `RUN_WITHOUT_ASKING` (Ask runs), and
     `server/query_and_chat/chat_backend.py:handle_send_chat_message` passes

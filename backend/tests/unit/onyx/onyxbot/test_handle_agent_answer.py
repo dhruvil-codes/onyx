@@ -34,6 +34,7 @@ from onyx.server.query_and_chat.streaming_models import (
     SectionEnd,
     StreamingError,
 )
+from onyx.utils.threadpool_concurrency import start_thread_with_context
 from shared_configs.contextvars import get_current_user_id
 from tests.unit.onyx.onyxbot.slack_turn_fakes import (
     chat_outcome,
@@ -44,6 +45,7 @@ from tests.unit.onyx.onyxbot.slack_turn_fakes import (
 )
 
 _HANDLER = "onyx.onyxbot.slack.handlers.handle_agent_answer"
+_SETUP = "onyx.onyxbot.slack.handlers.handle_regular_answer"
 _CHAT_TURN = "onyx.onyxbot.slack.thread_turn.handle_stream_message_objects"
 _SESSION_ID = UUID("00000000-0000-0000-0000-00000000abcd")
 _ANONYMOUS = MagicMock(id="anonymous")
@@ -61,6 +63,8 @@ class _Answer:
         user: MagicMock | None = None,
         tools: list[MagicMock] | None = None,
         tags: list[Tag] | None = None,
+        get_persona_by_id: MagicMock | None = None,
+        search_available: bool = True,
         **handler_mocks: Any,
     ) -> None:
         self.turns: list[dict[str, Any]] = []
@@ -77,12 +81,7 @@ class _Answer:
 
         mocks: dict[str, Any] = {
             "get_session_with_current_tenant": lambda: nullcontext(MagicMock()),
-            "get_user_by_email": MagicMock(return_value=user),
             "get_anonymous_user": MagicMock(return_value=_ANONYMOUS),
-            "get_or_create_slack_service_account": MagicMock(
-                return_value=_SERVICE_ACCOUNT
-            ),
-            "get_persona_by_id": MagicMock(return_value=persona),
             "get_channel_name_from_id": MagicMock(return_value=("general", False)),
             "check_token_rate_limits": DEFAULT,
             "store_message_files": MagicMock(return_value=([], [])),
@@ -92,12 +91,25 @@ class _Answer:
             "remember_seen_message": DEFAULT,
             **handler_mocks,
         }
+        setup_mocks: dict[str, Any] = {
+            "get_session_with_current_tenant": lambda: nullcontext(MagicMock()),
+            "get_user_by_email": MagicMock(return_value=user),
+            "get_anonymous_user": MagicMock(return_value=_ANONYMOUS),
+            "get_or_create_slack_service_account": MagicMock(
+                return_value=_SERVICE_ACCOUNT
+            ),
+            "get_persona_by_id": get_persona_by_id or MagicMock(return_value=persona),
+            "SearchTool": MagicMock(
+                is_available=MagicMock(return_value=search_available)
+            ),
+        }
         if tags:
             mocks["resolve_channel_references"] = MagicMock(
                 return_value=("Question", tags)
             )
         with (
             patch.multiple(_HANDLER, **mocks) as patched,
+            patch.multiple(_SETUP, **setup_mocks),
             patch(_CHAT_TURN, side_effect=turn),
         ):
             self.failed = handle_agent_answer(
@@ -171,9 +183,7 @@ def test_usable_search_tool_is_preferred(
     enabled: bool, available: bool, preferred: int | None
 ) -> None:
     tool = MagicMock(id=77, in_code_tool_id="SearchTool", enabled=enabled)
-    search = MagicMock()
-    search.is_available.return_value = available
-    result = _Answer(message_info(), tools=[tool], SearchTool=search)
+    result = _Answer(message_info(), tools=[tool], search_available=available)
 
     chosen = result.turns[0]["new_msg_req"].tool_options.preferred
     assert (chosen.tool_id if chosen else None) == preferred
@@ -286,9 +296,9 @@ def test_messages_in_one_thread_take_turns() -> None:
         with one_turn_per_thread("C1", "1.0"):
             second_ran.set()
 
-    waiter = threading.Thread(target=second)
     with one_turn_per_thread("C1", "1.0"):
-        waiter.start()
+        # The lock is per tenant, so the thread keeps this one's tenant.
+        waiter = start_thread_with_context(second)
         with one_turn_per_thread("C1", "2.0"):
             assert not second_ran.wait(timeout=0.2)
     waiter.join(timeout=5)

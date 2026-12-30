@@ -178,7 +178,7 @@ def dm(
     db_session.commit()
     # The scripted tools hold no search tool, so the turn must not prefer one.
     monkeypatch.setattr(
-        f"{_HANDLERS}.handle_agent_answer.SearchTool.is_available", lambda _db: False
+        f"{_HANDLERS}.handle_regular_answer.SearchTool.is_available", lambda _db: False
     )
     owner, other = make_test_user("slack_owner"), make_test_user("slack_other")
     try:
