@@ -820,7 +820,11 @@ class ChatTurnExecution:
             # The presenter and the run store use the configured tools for
             # display ids only.
             presenter = ResponsePresenter(
-                emitter, tool_ids={tool.name: tool.id for tool in tools}
+                emitter,
+                tool_ids={tool.name: tool.id for tool in tools},
+                mention_names={
+                    run.persona_id: run.name for run in self.setup.agent_mentions
+                },
             )
             store: ChatRunStore | None = None
             if record_mode_persists_content(self.setup.incognito_record_mode):

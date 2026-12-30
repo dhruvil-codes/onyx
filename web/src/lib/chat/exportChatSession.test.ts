@@ -243,6 +243,44 @@ describe("exportChatSession", () => {
     );
   });
 
+  it("exports input sent after a named answer between that answer and the chat agent's text", async () => {
+    const session = makeSession([
+      makeMessage("user", "@Budget plan it", {
+        message_id: 1,
+        mentions: [{ type: "agent", persona_id: 7, name: "Budget" }],
+      }),
+      makeMessage("assistant", "Budget:\nAt most 500.\n\nBook the hotel.", {
+        message_id: 2,
+        parent_message: 1,
+      }),
+    ]);
+    session.packets = [
+      [
+        ...mentionCall(0, 7, "At most 500."),
+        {
+          placement: { turn_index: 1 },
+          obj: {
+            type: "user_message",
+            id: "accepted",
+            message: "Thanks.",
+            mentions: [],
+          },
+        },
+        {
+          placement: { turn_index: 2, tab_index: 0 },
+          obj: { type: "message_delta", content: "Book the hotel." },
+        },
+      ],
+    ];
+    mockFetchOk(session);
+
+    await exportChatSession("session-1", "Trip", "text");
+
+    expect(lastDownload().content).toBe(
+      "Trip\n\nUser:\n@Budget plan it\n\nBudget:\nAt most 500.\n\nUser:\nThanks.\n\nAssistant:\nBook the hotel.\n"
+    );
+  });
+
   it("names an answer's agents from its own question, not from a later edit", async () => {
     const session = makeSession([
       makeMessage("user", "@Budget plan it", {

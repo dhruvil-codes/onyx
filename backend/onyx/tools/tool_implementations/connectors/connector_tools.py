@@ -18,10 +18,12 @@ from pydantic import BaseModel, JsonValue
 from typing_extensions import override
 
 from onyx.agents.tools import ToolInvocation, ToolProgress
+from onyx.chat.delegation import MAX_DELEGATED_NAME_CHARS, capped_text
 from onyx.db.chat import get_chat_session_by_id
 from onyx.db.chat_connections import list_offers, offer_apps__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import User
+from onyx.db.persona import get_persona_names
 from onyx.integrations.chat_tools import chat_apps
 from onyx.integrations.directory import directory_entries, rank_entries
 from onyx.integrations.models import (
@@ -33,6 +35,7 @@ from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.connector_tools import (
     CLAUDE_AUTH_NOTE,
+    CONNECT_ASKED_BY_AGENT_NOTE,
     OPENAI_AUTH_NOTE,
     PLUGINS_NAMESPACE_DESCRIPTION,
     REQUEST_CONNECTOR_AUTH_DESCRIPTION,
@@ -212,6 +215,10 @@ def _open_offer(
         return None
     if invocation.run_id is None:
         return ConnectionOffer(apps=carded, scopes=list(scopes))
+    asked_by = _asked_by_other_agents(turn, carded)
+    carded = [entry for entry in carded if entry.id not in asked_by]
+    if not carded:
+        return ConnectionOffer(apps=[], scopes=list(scopes), asked_by=asked_by or None)
     # A program's call shows its cards on the program's call, as replay does
     # by the call's index.
     tool_call_id = (
@@ -247,7 +254,57 @@ def _open_offer(
         )
     )
     return ConnectionOffer(
-        apps=carded, scopes=list(scopes), question_request_ids=list(cards)
+        apps=carded,
+        scopes=list(scopes),
+        question_request_ids=list(cards),
+        asked_by=asked_by or None,
+    )
+
+
+def _asked_by_other_agents(
+    turn: ConnectorTurn, entries: Sequence[DirectoryEntry]
+) -> dict[str, str]:
+    """For the chat's agent: the entries whose app an open card of another
+    agent (one that the user named or that Onyx called) asks for, with that
+    agent's name. That agent goes on after the user connects, so the chat's
+    agent must not replace its card or do its task."""
+    if turn.agent_id is not None:
+        return {}
+    with get_session_with_current_tenant() as db_session:
+        held = {
+            offer.target.integration_id: offer.target.agent_id
+            for offer in list_offers(db_session, turn.chat_session_id)
+            if offer.outcome is None and offer.target.agent_id is not None
+        }
+        wanted = {
+            entry.id: held[entry.integration_id]
+            for entry in entries
+            if entry.integration_id in held
+        }
+        if not wanted:
+            return {}
+        names = get_persona_names(
+            db_session, [agent_id for agent_id in wanted.values() if agent_id]
+        )
+    return {
+        entry_id: capped_text(
+            names.get(agent_id or 0) or "another agent", MAX_DELEGATED_NAME_CHARS
+        )
+        for entry_id, agent_id in wanted.items()
+    }
+
+
+def asked_by_note(
+    asked_by: Mapping[str, str], entries: Sequence[DirectoryEntry]
+) -> str:
+    """What the chat's agent reads for apps that another agent asked for."""
+    return " ".join(
+        CONNECT_ASKED_BY_AGENT_NOTE.format(
+            app=capped_text(entry.name, MAX_DELEGATED_NAME_CHARS),
+            agent=asked_by[entry.id],
+        )
+        for entry in entries
+        if entry.id in asked_by
     )
 
 
@@ -300,12 +357,27 @@ class _PluginOfferTool(ConnectorTool):
             )
         offer = _open_offer(self.turn, invocation, offered, scopes, proactive=proactive)
         shown = offer.apps if offer is not None else []
+        asked_by = (offer.asked_by if offer is not None else None) or {}
         value = PluginOfferResult(
             shown=[entry.id for entry in shown],
-            enabled_in_chat=[entry.id for entry in offered if entry not in shown],
-            message="The user sees a card for each shown plugin in the "
-            "conversation. Continue with independent work; you are informed "
-            "when the user connects.",
+            enabled_in_chat=[
+                entry.id
+                for entry in offered
+                if entry not in shown and entry.id not in asked_by
+            ],
+            message=" ".join(
+                part
+                for part in (
+                    "The user sees a card for each shown plugin in the "
+                    "conversation. Continue with independent work; you are "
+                    "informed when the user connects."
+                    if shown
+                    else "",
+                    asked_by_note(asked_by, offered),
+                )
+                if part
+            )
+            or None,
         )
         return _PLUGIN_OFFER_RESULT.result(
             value, details=_summary(self.name, value, offer)
@@ -450,11 +522,13 @@ class SuggestConnectorsTool(ConnectorTool):
         )
         if isinstance(offered, str):
             return _registry_result(self.name, {"error": offered}, is_error=True)
-        return _registry_result(
-            self.name,
-            {"connectors": [_registry_entry(entry) for entry in offered]},
-            offer=_open_offer(self.turn, invocation, offered, ()),
-        )
+        offer = _open_offer(self.turn, invocation, offered, ())
+        value: dict[str, JsonValue] = {
+            "connectors": [_registry_entry(entry) for entry in offered]
+        }
+        if offer is not None and offer.asked_by:
+            value["note"] = asked_by_note(offer.asked_by, offered)
+        return _registry_result(self.name, value, offer=offer)
 
 
 def _openai_auth_note(

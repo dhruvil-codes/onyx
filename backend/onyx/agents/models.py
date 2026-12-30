@@ -521,6 +521,9 @@ class RunHooks(BaseModel):
     step_limit: int | None = Field(default=None, ge=1)
     prepare_step: Callable[[StepInput], PreparedStep] | None = None
     after_step: Callable[[StepResult], bool] | None = None
+    # Whether a step with no text and no call is a full answer, also on a
+    # step that lets no tool run; None: it never is.
+    accepts_empty_answer: Callable[[AssistantMessage], bool] | None = None
     before_tool_call: (
         Callable[[ToolCallContext], ToolResult | PendingToolInput | None] | None
     ) = None

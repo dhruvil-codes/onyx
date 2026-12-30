@@ -209,7 +209,9 @@ def test_the_chats_agent_learns_the_called_agent_and_loads_none_of_its_tools(
     chats = _chat_connections()
     called, own = _answer(), _answer(None)
 
-    assert chats.called_agents([called, own]) == {called.request_id: "Sales"}
+    assert chats.called_agents([called, own]) == {
+        called.request_id: connections.CardAgent(name="Sales")
+    }
     # The chat's links do not give Orders, so the chat's agent gets no tool.
     assert chats.tools({ORDERS_ID}) == []
     built.assert_not_called()

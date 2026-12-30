@@ -45,6 +45,7 @@ from onyx.db.models import (
 from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations.models import ActionSettings, ApprovalMode
 from onyx.llm.override_models import LLMOverride
+from onyx.prompts.chat_prompts import MENTION_ANSWERED_MARK, MENTION_RESULT_NOTE
 from onyx.server.api_key.models import APIKeyArgs
 from onyx.server.query_and_chat.models import (
     ChatSessionCreationRequest,
@@ -2619,10 +2620,12 @@ def test_an_approval_uses_the_integrations_of_the_mentioned_agent(
         conditions=RequestConditions(prompt_contains=[nonce]),
     )
     decisions: list[dict[str, str]] = []
+    asked_by: list[str | None] = []
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
     ) -> httpx2.Response | None:
+        asked_by.append(request.agent_name)
         decided = _decide(admin_user, request.approval_id, "approve_once")
         decided.raise_for_status()
         decisions.append(decided.json())
@@ -2631,7 +2634,7 @@ def test_an_approval_uses_the_integrations_of_the_mentioned_agent(
     _converse(
         streaming_api,
         admin_user,
-        _request(chat_session_id, f"Say hello. {nonce}").model_copy(
+        _request(chat_session_id, f"@{mentioned.name} say hello. {nonce}").model_copy(
             update={"mentions": [AgentMention(persona_id=mentioned.id)]}
         ),
         on_request,
@@ -2651,6 +2654,28 @@ def test_an_approval_uses_the_integrations_of_the_mentioned_agent(
     )
     tool_result = mock_llm.requests_in(nonce)[1].tool_result(CALL_ID)
     assert tool_result is not None and "Hello, team!" in tool_result
+    # The resumed root reads the same marked input as on the direct path:
+    # the question says that the agent answered, and its answer comes once
+    # after the note.
+    resumed_root = mock_llm.requests_in(nonce)[2]
+    assert (
+        resumed_root.prompt_text.count(
+            MENTION_ANSWERED_MARK.format(name=mentioned.name)
+        )
+        == 1
+    )
+    assert (
+        resumed_root.prompt_text.count(MENTION_RESULT_NOTE.format(name=mentioned.name))
+        == 1
+    )
+    # The card names the named agent, live and after a reload.
+    assert asked_by == [mentioned.name]
+    replayed = [
+        packet["agent_name"]
+        for packet in ChatSessionManager.get_replay_packets(chat_session_id, admin_user)
+        if packet["type"] == "tool_approval_request"
+    ]
+    assert replayed == [mentioned.name]
 
 
 def test_a_mentioned_agents_parked_subagent_resumes_with_that_agents_tools(

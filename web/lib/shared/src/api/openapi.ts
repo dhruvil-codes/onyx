@@ -25190,7 +25190,7 @@ export interface components {
             file_descriptors: components["schemas"]["FileDescriptor"][];
             /**
              * Mentions
-             * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the question is accepted, goes to the model after the question in this turn and later ones. Skills the user cannot use are ignored, and the message text never tags anything. An `agent` mention names the agent that answers this message in place of the chat's agent.
+             * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the question is accepted, goes to the model after the question in this turn and later ones. Skills the user cannot use are ignored, and the message text never tags anything. An `agent` mention names an agent that answers this message as a subagent, also in a new chat's first message; the chat's agent stays the one that answers the chat, and adds only what the agents' answers leave out.
              */
             mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["AgentMention"])[];
             /**

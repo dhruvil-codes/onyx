@@ -142,7 +142,8 @@ prompt holds and the compaction prompt text.
 
 ```
 Agent (history, checkpoint, tools, feature, on_drained)
-  feature.bind() -> RunHooks (the feature's tools; prepare_step / after_step,
+  feature.bind() -> RunHooks (the feature's tools; prepare_step / after_step /
+       accepts_empty_answer,
        before_tool_call / prepare_tool_result / after_tool_call /
        on_finish / on_suspend hooks; capture_state)
   start() -> Run (one request, step budget, own cancellation signal,

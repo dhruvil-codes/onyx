@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@tests/setup/test-utils";
 import { SidebarStateProvider } from "@opal/layouts";
 import {
-  setAgentChip,
+  stopAgentChip,
   useActiveAgent,
   useAgentChip,
   useNewChatChipLifetime,
@@ -80,9 +80,9 @@ jest.mock("@/hooks/useChatSessions", () => () => ({
 
 /** The new chat page's parts that show the current agent: the sidebar, the
  * greeting (`AppPage` greets the agent that `useActiveAgent` gives) and the
- * @ pick (the chat title's agent once the chat has messages). New Session is
- * the way back to Onyx on the empty page; Stop Using in the title menu clears
- * the pick in a chat. */
+ * chip of the agent that the chat starts with. `@` names a subagent and
+ * changes none of them. New Session is the way back to Onyx on the empty
+ * page; Stop using stops the chosen agent. */
 function NewChatPage() {
   const chip = useAgentChip();
   useNewChatChipLifetime(chip.key);
@@ -93,13 +93,7 @@ function NewChatPage() {
       <PinnedAgentsSection sensors={[]} />
       <p data-testid="greeting">{current?.name}</p>
       <p data-testid="chip">{chip.agent?.name ?? ""}</p>
-      <button type="button" onClick={() => setAgentChip(chip.key, beta.id)}>
-        @Beta
-      </button>
-      <button type="button" onClick={() => setAgentChip(chip.key, unpinned.id)}>
-        @Gamma
-      </button>
-      <button type="button" onClick={() => setAgentChip(chip.key, null)}>
+      <button type="button" onClick={() => stopAgentChip(chip.key)}>
         Stop using
       </button>
       <button type="button" onClick={() => position.openNewSession()}>
@@ -144,7 +138,7 @@ beforeEach(() => {
   mockUrl = new URL("http://onyx.test/app");
 });
 
-afterEach(() => act(() => setAgentChip(null, null)));
+afterEach(() => act(() => stopAgentChip(null)));
 
 test("the sidebar, the greeting and the chip show one current agent", () => {
   render(<NewChatPage />);
@@ -153,9 +147,6 @@ test("the sidebar, the greeting and the chip show one current agent", () => {
 
   clickPinned(alpha);
   expect(shown()).toEqual(current(alpha));
-
-  fireEvent.click(screen.getByRole("button", { name: "@Beta" }));
-  expect(shown()).toEqual(current(beta));
 
   fireEvent.click(screen.getByRole("button", { name: "New Session" }));
   expect(shown()).toEqual(none);
@@ -167,7 +158,7 @@ test("the sidebar, the greeting and the chip show one current agent", () => {
   clickPinned(alpha);
   expect(shown()).toEqual(current(alpha));
 
-  fireEvent.click(screen.getByRole("button", { name: "@Gamma" }));
+  act(() => mockGo(`/app?agentId=${unpinned.id}`));
   expect(shown()).toEqual({
     // The current agent shows as an unpinned row.
     highlighted: [unpinned.name],
@@ -187,13 +178,13 @@ test("a link to /app?agentId=N greets N on each visit", () => {
   expect(shown()).toEqual(current(beta));
 });
 
-test("clicking the pinned agent of the open page drops an @ pick", () => {
+test("clicking the pinned agent of the open page drops its stop", () => {
   render(<NewChatPage />);
   clickPinned(alpha);
-  fireEvent.click(screen.getByRole("button", { name: "@Beta" }));
-  expect(shown()).toEqual(current(beta));
+  fireEvent.click(screen.getByRole("button", { name: "Stop using" }));
+  expect(shown().chip).toBe("");
 
-  // The same URL as before: the row still drops the pick.
+  // The same URL as before: the row still drops the stop.
   clickPinned(alpha);
   expect(shown()).toEqual(current(alpha));
 });

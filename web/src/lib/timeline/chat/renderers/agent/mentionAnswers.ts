@@ -148,22 +148,29 @@ function paragraphs(
   return [...groups.values()].map(textOf).filter(Boolean).join("\n\n");
 }
 
+/** A part of a saved response that names agents, at its turn. */
+export type MentionResponsePart =
+  | {
+      kind: "answer";
+      turnIndex: number;
+      agentId: number | null;
+      text: string;
+      failed: boolean;
+      answered: boolean;
+    }
+  | { kind: "own"; turnIndex: number; text: string };
+
 /**
- * A saved response's parts in order: each named agent's answer, then the
- * chat agent's own text. Null for a response that names no agent.
+ * A saved response's parts in turn order: each named agent's answer and the
+ * chat agent's own text of each turn. Null for a response that names no
+ * agent.
  */
-export function mentionResponseParts(packets: readonly Packet[]): {
-  answers: {
-    agentId: number | null;
-    text: string;
-    failed: boolean;
-    answered: boolean;
-  }[];
-  ownText: string;
-} | null {
+export function mentionResponseParts(
+  packets: readonly Packet[]
+): MentionResponsePart[] | null {
   const starts = packets.filter(isMentionCallPacket);
   if (starts.length === 0) return null;
-  const answers = starts.map((start) => {
+  const answers: MentionResponsePart[] = starts.map((start) => {
     const { turn_index, tab_index } = start.placement;
     const call = packets.filter(
       ({ placement }) =>
@@ -174,6 +181,8 @@ export function mentionResponseParts(packets: readonly Packet[]): {
     const { args, failed } = readCustomToolCall(own);
     const agentId = args?.agent_id;
     return {
+      kind: "answer",
+      turnIndex: turn_index,
       agentId: typeof agentId === "number" ? agentId : null,
       text: paragraphs(call.filter(isNestedPacket), (packet) =>
         String(packet.placement.sub_turn_index)
@@ -182,9 +191,23 @@ export function mentionResponseParts(packets: readonly Packet[]): {
       answered: hasResult(own),
     };
   });
-  const ownText = paragraphs(
-    packets.filter((packet) => !isNestedPacket(packet)),
-    ({ placement }) => `${placement.turn_index}-${placement.tab_index ?? 0}`
+  const ownByTurn = new Map<number, Packet[]>();
+  for (const packet of packets) {
+    if (isNestedPacket(packet)) continue;
+    const turn = packet.placement.turn_index;
+    const group = ownByTurn.get(turn);
+    if (group) group.push(packet);
+    else ownByTurn.set(turn, [packet]);
+  }
+  const own: MentionResponsePart[] = [...ownByTurn].flatMap(
+    ([turnIndex, group]) => {
+      const text = paragraphs(
+        group,
+        ({ placement }) => `${placement.turn_index}-${placement.tab_index ?? 0}`
+      );
+      return text ? [{ kind: "own" as const, turnIndex, text }] : [];
+    }
   );
-  return { answers, ownText };
+  // Stable: at one turn, an answer comes before the chat agent's text.
+  return [...answers, ...own].sort((a, b) => a.turnIndex - b.turnIndex);
 }

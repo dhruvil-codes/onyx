@@ -19,7 +19,7 @@ import { useLlmManager } from "@/lib/hooks";
 import { useToolConfiguration } from "@/lib/tools/hooks";
 import { useChatSessionQueue } from "@/lib/chat/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
-import { setAgentChip } from "@/lib/agents/hooks";
+import { stopAgentChip } from "@/lib/agents/hooks";
 import { Button } from "@opal/components";
 import type { ToolSnapshot } from "@/lib/tools/types";
 import type { ChatState, Message } from "@/app/app/types";
@@ -180,13 +180,14 @@ jest.mock("@/lib/agents/hooks", () => ({
   useActiveAgent: () => undefined,
   useSessionAgent: () => undefined,
   useAgentStates: () => ({ isLoading: false, error: undefined }),
-  // Only a new chat has a chip; an existing chat names agents as tiles.
+  // Only a new chat has a chip, the agent that it starts with; `@` names
+  // agents as tiles in every chat.
   useAgentChip: () => ({
     key: mockChatId === null ? "new:null" : null,
     agent: mockChatId === null ? mockChipAgent : undefined,
   }),
   useAgents: () => ({ agents: mockAgents }),
-  setAgentChip: jest.fn(),
+  stopAgentChip: jest.fn(),
 }));
 const mockProjectsContext: {
   currentMessageFiles: ProjectFile[];
@@ -355,7 +356,7 @@ test.each([
   ["a new chat with a file", null, "", true, false],
   ["a chat with messages", "chat-a", "", false, false],
 ])(
-  "Backspace in %s stops the picked agent only when nothing else is typed",
+  "Backspace in %s stops the chosen agent only when nothing else is typed",
   async (_name, chatId, text, withFile, stops) => {
     mockChatId = chatId;
     mockChipAgent = { ...agent, id: 5, name: "Budget" };
@@ -364,7 +365,7 @@ test.each([
     render(<Composer />);
     await user.click(screen.getByRole("textbox"));
     if (text) await user.keyboard(text);
-    jest.mocked(setAgentChip).mockClear();
+    jest.mocked(stopAgentChip).mockClear();
 
     await user.keyboard("{Backspace}");
     // An IME composition's Backspace edits the composition.
@@ -374,10 +375,10 @@ test.each([
     });
 
     if (stops) {
-      expect(setAgentChip).toHaveBeenCalledTimes(1);
-      expect(setAgentChip).toHaveBeenCalledWith("new:null", null);
+      expect(stopAgentChip).toHaveBeenCalledTimes(1);
+      expect(stopAgentChip).toHaveBeenCalledWith("new:null");
     } else {
-      expect(setAgentChip).not.toHaveBeenCalled();
+      expect(stopAgentChip).not.toHaveBeenCalled();
     }
   }
 );
@@ -394,15 +395,18 @@ test("@ with a name of several words picks that agent", async () => {
     const user = setupUser();
     render(<Composer />);
     await user.click(screen.getByRole("textbox"));
-    jest.mocked(setAgentChip).mockClear();
+    jest.mocked(stopAgentChip).mockClear();
 
     await user.keyboard("@data  an");
     expect(await screen.findByText("Data Analyst")).toBeVisible();
     expect(screen.queryByText("Data Engineer")).not.toBeInTheDocument();
     await user.keyboard("{Enter}");
 
-    expect(setAgentChip).toHaveBeenCalledWith("new:null", 7);
-    expect(screen.getByRole("textbox")).toHaveTextContent("");
+    // A new chat names the agent as a tile too; its chip does not change.
+    expect(stopAgentChip).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("textbox").querySelector('[data-mention-type="agent"]')
+    ).toHaveAttribute("data-text", "@Data Analyst");
   } finally {
     Range.prototype.getBoundingClientRect = rangeRect;
   }
@@ -428,13 +432,12 @@ test("@ with words that match no agent closes the menu, and Enter sends the text
     const user = setupUser();
     render(<Composer onSubmit={onSubmit} />);
     await user.click(screen.getByRole("textbox"));
-    jest.mocked(setAgentChip).mockClear();
+    jest.mocked(stopAgentChip).mockClear();
 
     await user.keyboard("@foo bar");
     expect(screen.queryByText("Data Analyst")).not.toBeInTheDocument();
     await user.keyboard("{Enter}");
 
-    expect(setAgentChip).not.toHaveBeenCalled();
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ message: "@foo bar" })
     );
@@ -456,7 +459,6 @@ test("@ in an existing chat puts the agent's tile in the text, and the send name
       .getByRole("textbox")
       .querySelector<HTMLElement>('[data-mention-type="agent"]');
     expect(tile).toHaveAttribute("data-text", "@Data Analyst");
-    expect(setAgentChip).not.toHaveBeenCalled();
 
     await user.keyboard("check this{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
@@ -465,6 +467,50 @@ test("@ in an existing chat puts the agent's tile in the text, and the send name
         { type: "agent", persona_id: 7, name: "Data Analyst", index: 0 },
       ],
     });
+  }));
+
+test.each([
+  ["one agent", ["@data an"], [7]],
+  ["two agents", ["@data an", "@data en"], [7, 8]],
+])(
+  "@ in a new chat names %s as subagents, and the first message sends them",
+  (_name, picks, ids) =>
+    withCaretRects(async () => {
+      mockChatId = null;
+      mockAgents = [analyst, { ...agent, id: 8, name: "Data Engineer" }];
+      const onSubmit = jest.fn();
+      const user = setupUser();
+      render(<Composer onSubmit={onSubmit} />);
+      await user.click(screen.getByRole("textbox"));
+
+      for (const pick of picks) {
+        await user.keyboard(pick);
+        await user.keyboard("{Enter}");
+      }
+      await user.keyboard("check this{Enter}");
+
+      expect(stopAgentChip).not.toHaveBeenCalled();
+      const [[sent]] = onSubmit.mock.calls;
+      expect(
+        sent.mentions.map(
+          (mention: { persona_id?: number }) => mention.persona_id
+        )
+      ).toEqual(ids);
+    })
+);
+
+test("@ in a new chat of an agent leaves that agent out of the menu", () =>
+  withCaretRects(async () => {
+    mockChatId = null;
+    mockChipAgent = analyst;
+    mockAgents = [analyst, { ...agent, id: 8, name: "Data Engineer" }];
+    const user = setupUser();
+    render(<Composer />);
+    await user.click(screen.getByRole("textbox"));
+
+    await user.keyboard("@data");
+    expect(await screen.findByText("Data Engineer")).toBeVisible();
+    expect(screen.queryByText("Data Analyst")).not.toBeInTheDocument();
   }));
 
 test("the @ menu offers no more agents at the limit of five", () =>

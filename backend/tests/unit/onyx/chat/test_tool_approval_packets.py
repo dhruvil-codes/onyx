@@ -79,6 +79,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionRequest,
     ToolQuestionResolved,
 )
+from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     CodeModeCallStarted,
@@ -921,3 +922,41 @@ def test_a_call_that_failed_after_its_approval_shows_the_failure() -> None:
     packets = replay_response(response, {}, {}, {}, approvals={("1", CALL.id): [saved]})
 
     assert len(_failure_markers(packets)) == 1
+
+
+@pytest.mark.parametrize("named", [True, False])
+def test_a_named_agents_request_shows_under_its_name(named: bool) -> None:
+    """A request of the agent that the question names shows on its call
+    under its name, as a background agent's does, not under the model's."""
+    live: list[Packet] = []
+    presenter = ResponsePresenter(
+        Emitter(live.append), mention_names={7: "DeepWiki Researcher"}
+    )
+    parent_call = ToolCall(
+        id="onyx_mention_0",
+        name=ASK_MENTIONED_AGENT_TOOL_NAME if named else "spawn_agent",
+        arguments={"agent_id": 7},
+    )
+    presenter.tools[("root", "root:0", parent_call.id)] = ToolRenderer(
+        parent_call, Placement(turn_index=0)
+    )
+    presenter.consume(
+        InputRequiredEvent(
+            run_id="child",
+            parent_run_id="root",
+            parent_message_id="root:0",
+            parent_tool_call_id=parent_call.id,
+            message_id="child:0",
+            step_index=0,
+            tool_call=CALL,
+            request=PendingToolInput(
+                request_id=str(APPROVAL_ID),
+                prompt="Allow?",
+                mode=InputMode.EXECUTE,
+                approval=True,
+            ),
+        )
+    )
+
+    [request] = [p.obj for p in live if isinstance(p.obj, ToolApprovalRequest)]
+    assert request.agent_name == ("DeepWiki Researcher" if named else None)

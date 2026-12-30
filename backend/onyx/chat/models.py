@@ -1290,6 +1290,9 @@ class ChatTurnSetup(BaseModel):
     # The agents that the question names, in order; empty for a turn that
     # continues a response.
     agent_mentions: tuple[MentionedAgentRun, ...] = ()
+    # The question is only the agents' `@` names, with no file: their answers
+    # end the turn, and the root takes no step of its own.
+    mentions_only: bool = False
     cache: CacheBackend
     admission: ChatTurnAdmission
     slack_context: SlackContext | None

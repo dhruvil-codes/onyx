@@ -2566,9 +2566,12 @@ def _complete_step(run: Run) -> None:
             and bool(previous.message.tool_calls)
         )
         should_continue = bool(calls) and not took_extra_step
+        accepts_empty = run.config.hooks.accepts_empty_answer
         if should_continue:
             step_limit = progress.step_index + 2
-        elif not step.message.text.strip():
+        elif not step.message.text.strip() and not (
+            not calls and accepts_empty is not None and accepts_empty(step.message)
+        ):
             raise RuntimeError(
                 "The model did not return a final answer after tool execution."
             )

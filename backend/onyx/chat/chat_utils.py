@@ -62,6 +62,7 @@ from onyx.server.query_and_chat.models import (
     ChatSessionCreationRequest,
 )
 from onyx.tools.tool_implementations.images.models import ImageResult
+from onyx.tools.tool_implementations.subagents.mention_tools import prompt_name
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -302,13 +303,13 @@ def capture_chat_history(
     history: list[ChatHistoryMessage] = []
     for message in messages:
         response_messages: list[Message] = []
+        step_messages: list[Message] = []
         if message.message_type == MessageType.ASSISTANT:
             if message.response_status is not None and record_mode_persists_content(
                 message.chat_session.incognito_record_mode
             ):
-                response_messages = messages_for_model(
-                    messages_from_steps(read_response_steps(message))
-                )
+                step_messages = messages_from_steps(read_response_steps(message))
+                response_messages = messages_for_model(step_messages)
                 restore_response_sources(
                     response_messages,
                     {
@@ -337,6 +338,7 @@ def capture_chat_history(
             question = message.parent_message
             answers, response_messages = expand_mention_answers(
                 response_messages,
+                stopped_calls=step_messages,
                 response_id=message.id,
                 turn_agent_id=turn_agent_id,
                 names={
@@ -352,7 +354,7 @@ def capture_chat_history(
                 and agent.id != turn_agent_id
                 and response_messages
             ):
-                label = OTHER_AGENT_ANSWER_LABEL.format(name=agent.name)
+                label = OTHER_AGENT_ANSWER_LABEL.format(name=prompt_name(agent.name))
                 response_messages.insert(
                     0,
                     UserMessage(

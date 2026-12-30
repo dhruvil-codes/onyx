@@ -720,7 +720,10 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         # Restoration must use the conversation's tenant, not the worker's context.
         return self._with_tenant(
             lambda: restore_subagent(
-                with_mention_thread(load_agent_history(self._input_branch, saved.id)),
+                with_mention_thread(
+                    load_agent_history(self._input_branch, saved.id),
+                    in_sandbox=self._sandbox_tools,
+                ),
                 saved.depth,
             )
         )
@@ -735,7 +738,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             lambda: with_mention_thread(
                 load_agent_history(
                     self._input_branch, agent_id, before_response_id=response_id
-                )
+                ),
+                in_sandbox=self._sandbox_tools,
             )
         )
         return AgentState(messages=history.messages, checkpoint=history.checkpoint)

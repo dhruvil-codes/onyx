@@ -110,8 +110,6 @@ export interface UseContentEditableReturn {
     options?: { focus?: boolean }
   ) => void;
   clearMessage: () => void;
-  /** Delete `token` around the caret: `token.before` ends at the caret. */
-  deleteToken: (token: CaretText) => boolean;
   handleInput: (event: React.SyntheticEvent<HTMLDivElement>) => string;
   handleCompositionStart: () => void;
   handleCompositionEnd: () => void;
@@ -826,20 +824,6 @@ export function useContentEditable({
     onContentChangeRef.current?.("");
   }, [resize, clearTileSelection, clearUndoHistory, setMentions]);
 
-  const deleteToken = useCallback(
-    (token: CaretText): boolean => {
-      const el = ref.current;
-      if (!el) return false;
-      const snapshot = captureSnapshot(el);
-      if (!deleteTokenAtCursor(el, token)) return false;
-      pushUndoSnapshot(snapshot);
-      syncFromDOM();
-      resize();
-      return true;
-    },
-    [pushUndoSnapshot, syncFromDOM, resize]
-  );
-
   const insertTextAtCursor = useCallback(
     (text: string) => {
       if (!ref.current) return;
@@ -1300,7 +1284,6 @@ export function useContentEditable({
     mentions,
     setMessage,
     clearMessage,
-    deleteToken,
     handleInput,
     handleCompositionStart,
     handleCompositionEnd,

@@ -1,7 +1,14 @@
 "use client";
 
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Button,
@@ -123,6 +130,8 @@ interface AgentRowProps {
   row: DropdownRowState;
   /** Without it, the row has no Stop: a reader of a shared chat. */
   onStop?: (agentId: string) => Promise<void>;
+  /** Gets the name that the row shows, for type-ahead. */
+  onName: (agentId: string, name: string) => void;
 }
 
 /** The agent's name as the rows show it. */
@@ -135,7 +144,7 @@ function agentName(agent: ChatSubagent): string {
  * has worked, which hover, focus or the keyboard's highlight swaps for its
  * Stop; a finished agent shows its outcome.
  */
-function AgentRow({ agent, row, onStop }: AgentRowProps) {
+function AgentRow({ agent, row, onStop, onName }: AgentRowProps) {
   const t = useTranslations("chat.activity.agents");
   const finished = finishedState(agent);
   // An agent that Onyx called or that the user named shows that agent: its
@@ -150,6 +159,7 @@ function AgentRow({ agent, row, onStop }: AgentRowProps) {
     [agent.persona_id, persona, fallbackName]
   );
   const name = calledAgent?.name ?? agentName(agent);
+  useEffect(() => onName(agent.id, name), [onName, agent.id, name]);
   const live = finished === null;
   const avatarIcon = useMemo(
     () =>
@@ -301,19 +311,31 @@ export default function ChatActivity({
   const opensAgents = useContext(SubagentLinksContext);
   const { open: openAgent } = useSubagentNavigation();
   const onStop = shared ? undefined : stopAgent;
+  // The name that each row shows, once it loads its agent.
+  const [shownNames, setShownNames] = useState<Record<string, string>>({});
+  const onName = useCallback(
+    (agentId: string, name: string) =>
+      setShownNames((names) =>
+        names[agentId] === name ? names : { ...names, [agentId]: name }
+      ),
+    []
+  );
   const agentRow = (agent: ChatSubagent): DropdownMenuRow => ({
     kind: "custom",
     id: `agent-${agent.id}`,
     // Type-ahead matches the first keyword: the name that the row shows.
-    keywords: agent.agent_name
-      ? [agent.agent_name, agentName(agent)]
-      : [agentName(agent)],
+    keywords: [
+      shownNames[agent.id] ?? agent.agent_name ?? agentName(agent),
+      agentName(agent),
+    ],
     // A row that opens nothing leaves the menu as it is.
     keepOpen: !opensAgents,
     onActivate: opensAgents ? () => openAgent(agent) : undefined,
     onSecondary:
       onStop && !isFinished(agent) ? () => void onStop(agent.id) : undefined,
-    render: (row) => <AgentRow agent={agent} row={row} onStop={onStop} />,
+    render: (row) => (
+      <AgentRow agent={agent} row={row} onStop={onStop} onName={onName} />
+    ),
   });
   // Agents that start while the chat shows open the card, once per run of
   // agents. In the first list, only runs that started just before the card

@@ -35,7 +35,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, aliased
 
 from onyx.configs.constants import MessageType
-from onyx.db.chat import lock_agent
+from onyx.db.chat import agent_session_path, lock_agent
 from onyx.db.enums import QuestionOutcome
 from onyx.db.models import (
     ChatMessage,
@@ -233,6 +233,20 @@ def connections_since_previous_turn(
             .order_by(QuestionRequest.resolved_at, QuestionRequest.id)
         )
     ]
+
+
+def card_agent_path(db_session: Session, request_id: UUID) -> str | None:
+    """The path of the agent whose message showed card `request_id`, as
+    `list_agents` shows it; None for a card of the chat's agent."""
+    agent = db_session.scalar(
+        select(ChatSession)
+        .join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id)
+        .join(QuestionRequest, QuestionRequest.chat_message_id == ChatMessage.id)
+        .where(QuestionRequest.id == request_id)
+    )
+    if agent is None or agent.spawned_by_message_id is None:
+        return None
+    return agent_session_path(db_session, agent)
 
 
 def follow_up_due(db_session: Session, response_id: int) -> bool:

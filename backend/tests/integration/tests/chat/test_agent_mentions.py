@@ -5,17 +5,25 @@ message asks for more."""
 
 import io
 import json
-from uuid import UUID
+from concurrent.futures import ThreadPoolExecutor
+from uuid import UUID, uuid4
 
 import pytest
+from httpx2 import HTTPStatusError
 from PIL import Image
 from sqlalchemy import select
+from tenacity import Retrying, retry_if_result, stop_before_delay, wait_fixed
 
 from onyx.chat.mention_models import AgentMention
 from onyx.configs.constants import MessageType
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import ChatMessage, ChatSession
-from onyx.prompts.chat_prompts import MENTION_ONLY_TASK, MENTION_RESULT_NOTE
+from onyx.prompts.chat_prompts import (
+    MENTION_ONLY_FIRST_TASK,
+    MENTION_ONLY_TASK,
+    MENTION_RESULT_NOTE,
+    MENTION_STOPPED_NOTE,
+)
 from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -36,6 +44,8 @@ from tests.integration.common_utils.test_models import (
 from tests.integration.mock_services.mock_llm_server.models import (
     RecordedRequest,
     Reply,
+    RequestConditions,
+    ToolCall,
 )
 
 AGENT_MODEL_NAME = "agent-mock-model"
@@ -190,20 +200,19 @@ def test_several_agents_answer_in_parallel_and_a_name_alone_asks_the_latest(
         Reply(text="Onyx one."),
         Reply(text="Agent answer.", required=True),
         Reply(text="Agent answer.", required=True),
-        Reply(text=""),
     )
     chat = ChatSessionManager.create(user_performing_action=admin_user)
     _send(admin_user, chat, "What is a haiku?")
     _send(admin_user, chat, f"@{reviewer.name} @{poet.name}", (reviewer, poet))
 
-    _, first, second, root = mock_llm.requests_in("chat")
+    # A message of only names gives the root no step of its own.
+    _, first, second = mock_llm.requests_in("chat")
     prompts = {REVIEWER_PROMPT in r.prompt_text for r in (first, second)}
     assert prompts == {True, False}
     assert any(POET_PROMPT in r.prompt_text for r in (first, second))
     # A message of only names asks each agent to answer the latest message.
     for request in (first, second):
         assert MENTION_ONLY_TASK in request.prompt_text
-    assert _count(root, "Agent answer.") == 2
     answer = [
         m
         for m in ChatSessionManager.get_chat_history(chat, admin_user)
@@ -308,13 +317,10 @@ def test_feedback_on_a_named_agents_answer_is_saved(
                 ChatMessage.message_type == MessageType.ASSISTANT,
             )
         )
-    response = client.post(
-        f"{API_SERVER_URL}/chat/create-chat-message-feedback",
-        json={"chat_message_id": child_answer, "is_positive": True},
-        headers=admin_user.headers,
-        cookies=admin_user.cookies,
+    assert child_answer is not None
+    ChatSessionManager.create_chat_message_feedback(
+        child_answer, is_positive=True, user_performing_action=admin_user
     )
-    assert response.status_code == 200, response.text
     # The agents list gives the vote back, as a reload reads it, and says
     # that the user named the agent.
     listed = client.get(
@@ -353,29 +359,176 @@ def test_feedback_on_a_named_agents_answer_is_saved(
     ] == [(child_answer, "like")]
     # Once the chat is deleted, its named agent's answer takes no feedback.
     ChatSessionManager.soft_delete(chat, admin_user)
-    after_delete = client.post(
-        f"{API_SERVER_URL}/chat/create-chat-message-feedback",
-        json={"chat_message_id": child_answer, "is_positive": False},
-        headers=admin_user.headers,
-        cookies=admin_user.cookies,
+    with pytest.raises(HTTPStatusError) as refused:
+        ChatSessionManager.create_chat_message_feedback(
+            child_answer, is_positive=False, user_performing_action=admin_user
+        )
+    assert refused.value.response.status_code == 404
+
+
+@pytest.mark.parametrize("agent_count", [1, 2])
+def test_a_new_chats_first_message_runs_the_named_agents(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+    agent_count: int,
+) -> None:
+    """`@` in a new chat calls a subagent too: the chat stays Onyx's, and
+    each named agent answers the first message with no conversation before
+    it. The chat's agent adds nothing."""
+    agents = (
+        _agent(admin_user, mock_llm, REVIEWER_PROMPT),
+        _agent(admin_user, mock_llm, POET_PROMPT),
+    )[:agent_count]
+    replies = [
+        Reply(
+            text="Reviewer says yes.",
+            conditions=RequestConditions(prompt_contains=[REVIEWER_PROMPT]),
+        )
+    ]
+    if agent_count == 2:
+        replies.append(
+            Reply(
+                text="Poet says yes.",
+                conditions=RequestConditions(prompt_contains=[POET_PROMPT]),
+            )
+        )
+    end = ToolCall(id="end-1", name="end_turn", arguments={})
+    mock_llm.conversation(
+        "chat",
+        *replies,
+        Reply(tool_calls=[end], conditions=RequestConditions(offers=["end_turn"])),
     )
-    assert after_delete.status_code == 404, after_delete.text
+    chat = ChatSessionManager.create(user_performing_action=admin_user)
+    names = " ".join(f"@{agent.name}" for agent in agents)
+    _send(admin_user, chat, f"{names} is this OK?", agents)
+
+    history = ChatSessionManager.get_chat_history(chat, admin_user)
+    [answer] = [m for m in history if m.message_type == MessageType.ASSISTANT]
+    assert answer.persona_id == 0
+    assert f"{agents[0].name}:\nReviewer says yes." in answer.message
+    if agent_count == 2:
+        assert f"{agents[1].name}:\nPoet says yes." in answer.message
+    # The named agent reads only its task: the chat has no earlier messages.
+    [first] = [
+        r for r in mock_llm.requests_in("chat") if REVIEWER_PROMPT in r.prompt_text
+    ]
+    assert [role for role, _ in _messages(first)].count("assistant") == 0
+
+
+def test_a_first_message_that_only_names_an_agent_asks_it_to_greet(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    """A message that is only a mention gives the root no step: the agent
+    answers, and the turn ends."""
+    reviewer = _agent(admin_user, mock_llm, REVIEWER_PROMPT)
+    mock_llm.conversation("chat", Reply(text="Hi, I review plans."))
+    chat = ChatSessionManager.create(user_performing_action=admin_user)
+    answer = _send(admin_user, chat, f"@{reviewer.name}", (reviewer,))
+
+    [named] = mock_llm.requests_in("chat")
+    assert _count(named, MENTION_ONLY_FIRST_TASK) == 1
+    assert "Hi, I review plans." in answer
+
+
+def test_a_root_that_calls_end_turn_adds_nothing_and_its_text_stays_hidden(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    """The root ends its turn with end_turn after the named answer: one
+    model call, and the text that it wrote with the call shows nowhere, not
+    in the saved text and not in the next turn's history."""
+    reviewer = _agent(admin_user, mock_llm, REVIEWER_PROMPT)
+    end = ToolCall(id="end-1", name="end_turn", arguments={})
+    mock_llm.conversation(
+        "chat",
+        Reply(
+            text="Reviewer says yes.",
+            conditions=RequestConditions(prompt_contains=[REVIEWER_PROMPT]),
+        ),
+        Reply(text="The Reviewer answered fully.", tool_calls=[end]),
+    )
+    chat = ChatSessionManager.create(user_performing_action=admin_user)
+    _send(admin_user, chat, f"@{reviewer.name} is this OK?", (reviewer,))
+
+    assert len(mock_llm.requests_in("chat")) == 2
+    history = ChatSessionManager.get_chat_history(chat, admin_user)
+    [answer] = [m for m in history if m.message_type == MessageType.ASSISTANT]
+    assert answer.message == f"{reviewer.name}:\nReviewer says yes."
+    replayed = ChatSessionManager.get_replay_packets(chat.id, admin_user)
+    assert any(packet["type"] == "quiet_end" for packet in replayed)
+
+    mock_llm.conversation("next", Reply(text="Sure."))
+    _send(admin_user, chat, "Thanks")
+    [later] = mock_llm.requests_in("next")
+    assert _count(later, "The Reviewer answered fully.") == 0
+    assert _count(later, "Reviewer says yes.") == 1
+
+
+def test_a_roots_own_call_of_the_mention_tool_shows_as_no_named_answer(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    """The server refuses the root's own call of ask_mentioned_agent. It
+    shows no card, and the saved text and history have no answer for it."""
+    reviewer = _agent(admin_user, mock_llm, REVIEWER_PROMPT)
+    own_call = ToolCall(
+        id="model-1", name="ask_mentioned_agent", arguments={"agent_id": 0}
+    )
+    mock_llm.conversation(
+        "chat",
+        Reply(
+            text="Reviewer says yes.",
+            conditions=RequestConditions(prompt_contains=[REVIEWER_PROMPT]),
+        ),
+        Reply(tool_calls=[own_call]),
+        Reply(text="", conditions=RequestConditions(has_results_for=["model-1"])),
+    )
+    chat = ChatSessionManager.create(user_performing_action=admin_user)
+    _send(admin_user, chat, f"@{reviewer.name} is this OK?", (reviewer,))
+
+    history = ChatSessionManager.get_chat_history(chat, admin_user)
+    [answer] = [m for m in history if m.message_type == MessageType.ASSISTANT]
+    assert answer.message == f"{reviewer.name}:\nReviewer says yes."
+    replayed = ChatSessionManager.get_replay_packets(chat.id, admin_user)
+    starts = [
+        packet
+        for packet in replayed
+        if packet["type"] == "custom_tool_start"
+        and packet["tool_name"] == "ask_mentioned_agent"
+    ]
+    assert len(starts) == 1
 
 
 @pytest.mark.parametrize("through_session_info", [False, True])
-def test_a_chat_created_with_an_agent_answers_with_it(
+def test_a_new_chat_of_an_agent_runs_another_named_agent(
     reset: None,  # noqa: ARG001
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
     through_session_info: bool,
 ) -> None:
-    """A new chat picks its agent when it is made, and sends no agent
-    mention: `@` in a new chat picks the chat's agent."""
-    agent = PersonaManager.create(
-        user_performing_action=admin_user, system_prompt=REVIEWER_PROMPT
+    """A chat whose agent the user chose answers with it, and `@B` in its
+    first message runs B as a subagent; a new chat made with
+    `chat_session_info` takes the mention too."""
+    agent = _agent(admin_user, mock_llm, POET_PROMPT)
+    reviewer = _agent(admin_user, mock_llm, REVIEWER_PROMPT)
+    mock_llm.conversation(
+        "chat",
+        Reply(
+            text="Reviewer says yes.",
+            conditions=RequestConditions(prompt_contains=[REVIEWER_PROMPT]),
+        ),
+        Reply(text="The poet adds a line."),
     )
-    mock_llm.conversation("chat", Reply(text="One."))
-    body: dict[str, object] = {"message": "Hi", "stream": False}
+    body: dict[str, object] = {
+        "message": f"@{reviewer.name} is this OK? Then add a line.",
+        "stream": False,
+        "mentions": [{"type": "agent", "persona_id": reviewer.id}],
+    }
     if through_session_info:
         body["chat_session_info"] = {"persona_id": agent.id}
     else:
@@ -385,15 +538,54 @@ def test_a_chat_created_with_an_agent_answers_with_it(
             ).id
         )
 
-    client.post(
+    response = client.post(
         f"{API_SERVER_URL}/chat/send-chat-message",
         json=body,
         headers=admin_user.headers,
         cookies=admin_user.cookies,
-    ).raise_for_status()
+    )
+    response.raise_for_status()
 
-    (request,) = mock_llm.requests_in("chat")
-    assert REVIEWER_PROMPT in request.prompt_text
+    answer = response.json()["answer"]
+    assert answer.startswith(f"{reviewer.name}:\nReviewer says yes.")
+    assert answer.endswith("The poet adds a line.")
+    root = mock_llm.requests_in("chat")[-1]
+    assert POET_PROMPT in root.prompt_text
+
+
+def test_an_edit_of_the_first_message_runs_the_named_agent_again(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    reviewer = _agent(admin_user, mock_llm, REVIEWER_PROMPT)
+    mock_llm.conversation(
+        "chat",
+        Reply(text="Reviewer says yes."),
+        Reply(text=""),
+        Reply(text="Reviewer says no."),
+        Reply(text=""),
+    )
+    chat = ChatSessionManager.create(user_performing_action=admin_user)
+    _send(admin_user, chat, f"@{reviewer.name} is this OK?", (reviewer,))
+    [question] = [
+        m
+        for m in ChatSessionManager.get_chat_history(chat, admin_user)
+        if m.message_type == MessageType.USER
+    ]
+
+    edited = _send(
+        admin_user,
+        chat,
+        f"@{reviewer.name} is this plan OK?",
+        (reviewer,),
+        question.parent_message_id,
+    )
+
+    assert "Reviewer says no." in edited
+    # The edit is a first message too: the agent reads no earlier answer.
+    edit_request = mock_llm.requests_in("chat")[2]
+    assert _count(edit_request, "Reviewer says yes.") == 0
 
 
 def test_a_root_that_fails_after_the_named_agent_shows_its_error(
@@ -503,3 +695,127 @@ def test_a_named_agent_reads_the_questions_files_and_earlier_ones(
     root_has_image = "image_url" in json.dumps(root_request.body)
     assert root_has_image
     assert "image_url" in json.dumps(reviewer_request.body)
+
+
+@pytest.mark.parametrize("as_member", [False, True])
+def test_a_stop_during_a_named_answer_keeps_its_partial_text(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    basic_user: DATestUser,
+    mock_llm: MockLLMScript,
+    as_member: bool,
+) -> None:
+    """The user stops the turn while a named agent writes. The saved text and
+    later history keep what the agent wrote, marked as stopped, as the web
+    shows it, also after the agent gets a later message. A member names an
+    agent that it does not own the same way, and regenerates the question."""
+    user = basic_user if as_member else admin_user
+    reviewer = _agent(admin_user, mock_llm, REVIEWER_PROMPT)
+    gate = f"stop-{uuid4().hex}"
+    mock_llm.conversation(
+        "chat",
+        # Heartbeats while paused let the agent read the stop.
+        Reply(
+            text="Half of the review. The rest",
+            pause_after_first_chunk=gate,
+            heartbeat_while_paused=True,
+        ),
+        conditions=RequestConditions(prompt_contains=[REVIEWER_PROMPT]),
+    )
+    chat = ChatSessionManager.create(user_performing_action=user)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        try:
+            held = executor.submit(
+                ChatSessionManager.send_message,
+                chat_session_id=chat.id,
+                message=f"@{reviewer.name} review this",
+                user_performing_action=user,
+                mentions=[AgentMention(persona_id=reviewer.id)],
+            )
+            mock_llm.wait_for_requests(
+                "chat", 1, timeout=60, failure_message="the agent did not write"
+            )
+            client.post(
+                f"{API_SERVER_URL}/chat/stop-chat-session/{chat.id}",
+                headers=user.headers,
+                cookies=user.cookies,
+            ).raise_for_status()
+            Retrying(
+                retry=retry_if_result(bool),
+                stop=stop_before_delay(60),
+                wait=wait_fixed(0.2),
+            )(_processing, user, chat)
+        finally:
+            mock_llm.release_gate(gate)
+        held.result(timeout=60)
+
+    history = ChatSessionManager.get_chat_history(chat, user)
+    [question] = [m for m in history if m.message_type == MessageType.USER]
+    [answer] = [m for m in history if m.message_type == MessageType.ASSISTANT]
+    assert answer.message.startswith(f"{reviewer.name}:\nHalf")
+    assert MENTION_STOPPED_NOTE in answer.message
+
+    # The next turn sends the stopped agent a message, which it answers in
+    # its own chat; its earlier answer stays as it was.
+    send = ToolCall(
+        id="send-1",
+        name="send_message",
+        arguments={
+            "target": f"/root/agent-{reviewer.id}-{answer.id}",
+            "message": "Finish the review.",
+        },
+    )
+    mock_llm.conversation(
+        "go-on",
+        Reply(tool_calls=[send], conditions=RequestConditions(offers=["send_message"])),
+        Reply(text="Sent.", conditions=RequestConditions(has_results_for=["send-1"])),
+        # The agent's answer starts the root's follow-up turn.
+        Reply(text="It finished the review."),
+        conditions=RequestConditions(prompt_contains=["Go on"]),
+    )
+    mock_llm.conversation(
+        "rest",
+        Reply(text="The rest of the review."),
+        conditions=RequestConditions(prompt_contains=["Finish the review."]),
+    )
+    ChatSessionManager.send_message(chat.id, "Go on", user, accepts_follow_ups=True)
+    mock_llm.wait_for_requests(
+        "go-on", 3, timeout=60, failure_message="the root did not follow up"
+    )
+    Retrying(
+        retry=retry_if_result(bool), stop=stop_before_delay(60), wait=wait_fixed(0.2)
+    )(_processing, user, chat)
+    mock_llm.conversation(
+        "thanks",
+        Reply(text="Welcome."),
+        conditions=RequestConditions(prompt_contains=["Thanks"]),
+    )
+    _send(user, chat, "Thanks")
+    [later] = mock_llm.requests_in("thanks")
+    assert _count(later, "Half") == 1
+    assert _count(later, MENTION_STOPPED_NOTE) == 1
+
+    # A regeneration runs the agent again for the same question.
+    mock_llm.conversation(
+        "again",
+        Reply(
+            text="The full review.",
+            conditions=RequestConditions(prompt_contains=[REVIEWER_PROMPT]),
+        ),
+        Reply(text=""),
+        conditions=RequestConditions(prompt_contains=["review this"]),
+    )
+    regenerated = _send(
+        user, chat, f"@{reviewer.name} review this", (reviewer,), question.id
+    )
+    assert "The full review." in regenerated
+
+
+def _processing(user: DATestUser, chat: DATestChatSession) -> bool:
+    response = client.get(
+        f"{API_SERVER_URL}/chat/chat-session/{chat.id}/status",
+        headers=user.headers,
+        cookies=user.cookies,
+    )
+    response.raise_for_status()
+    return bool(response.json()["is_processing"])

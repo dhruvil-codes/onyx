@@ -758,12 +758,22 @@ lacks them and its type allows them (`ChatConnections.tools`,
 "<App> is connected." (`InputSource.CONNECTION`, ID `connection:<request
 ID>`, `ChatFeature._connection_notices`) when it has at least one of the
 integration's tools, also for one that it already loads (a reconnect).
-The chat's agent also tells of an answer to the card of an agent that Onyx
-called and that it does not load itself: "<App> is connected. The agent
-<Agent> asked for it. …" (`CONNECTED_FOR_AGENT_NOTICE`, same ID), so that it
-can call that agent again; it gets no tool of the integration. There is no
-such notice once the user cannot use the agent or the agent's links no
-longer load the integration (`ChatConnections.called_agents`). Not now, or a
+The card decides the notice: for an answer to the card of an agent that
+Onyx called, the chat's agent hears "<App> is connected. The agent <Agent>
+asked for it. …" (`CONNECTED_FOR_AGENT_NOTICE`, same ID), so that it calls
+that agent again, also when it can use the app itself; only a card of no
+other agent gives the plain notice. For an
+agent that the user named with `@` in the chat, also one with
+`allow_delegation` off, the notice gives the path of the agent's own chat
+(`CONNECTED_FOR_NAMED_AGENT_NOTICE`, `db/chat_connections.py:card_agent_path`),
+and tells the chat's agent to call `send_message` to it now and not to use
+the app for that task itself; Connect on such a card is accepted for the
+same agents (`chat/connections.py:card_agent`). The chat's agent opens no
+card of its own for an app that another agent's open card asks for
+(`tools/tool_implementations/connectors/connector_tools.py:_asked_by_other_agents`), and a named agent's result
+says that it waits for its card (`MENTION_CONNECT_PENDING_NOTE`).
+There is no such notice once the user cannot use the agent or the agent's
+links no longer load the integration (`ChatConnections.called_agents`). Not now, or a
 card that a new offer supersedes, tells nothing.
 Without code mode the chat's next turn loads the tools and tells. Only
 cards that this owner opened count; a released build's connect requests,

@@ -90,7 +90,7 @@ class PostgresChatHistoryStore(ChatHistoryStore):
             message_id=self.message_id,
             chat_session_id=self.chat_session_id,
             expected_persist_content=True,
-            response=with_mention_answers(response),
+            response=with_mention_answers(response, response_id=self.message_id),
         )
 
 

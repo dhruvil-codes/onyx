@@ -61,11 +61,22 @@ function shownSubagent(): string | null {
   return new URLSearchParams(window.location.search).get("subagent");
 }
 
-function serve(agents: ChatSubagent[], status = STATUS) {
+function serve(
+  agents: ChatSubagent[],
+  status = STATUS,
+  personas: Record<number, object> = {}
+) {
   jest.spyOn(global, "fetch").mockImplementation(async (input) => {
     const url = String(input);
-    const body = url.endsWith("/agents") ? agents : status;
-    return new Response(JSON.stringify(body), { status: 200 });
+    const persona = /\/api\/persona\/(\d+)$/.exec(url);
+    const body = persona
+      ? personas[Number(persona[1])]
+      : url.endsWith("/agents")
+        ? agents
+        : status;
+    return new Response(JSON.stringify(body ?? {}), {
+      status: body === undefined && persona ? 404 : 200,
+    });
   });
 }
 
@@ -414,22 +425,26 @@ test("each live agent has its own Stop, which stops only that agent", async () =
   expect(shownSubagent()).toBeNull();
 });
 
-test("type-ahead finds an agent row by the name that it shows", async () => {
+test("type-ahead finds an agent row by the name that it shows, also after a rename", async () => {
   serve(
     [
       agent("/root/poet", "running"),
       {
         ...agent("/root/agent-5-7", "running"),
         persona_id: 5,
-        agent_name: "Fact Checker",
+        // The name when the agent started; the agent is now "Fact Checker".
+        agent_name: "Rumor Buster",
       },
     ],
-    { ...STATUS, has_active_subagents: true }
+    { ...STATUS, has_active_subagents: true },
+    { 5: { id: 5, name: "Fact Checker" } }
   );
   renderActivity();
   const trigger = await screen.findByRole("button", { name: "Activity" });
   act(() => trigger.click());
+  // The label that the user sees comes from the loaded agent.
   expect(await screen.findByText("Fact Checker")).toBeVisible();
+  expect(screen.queryByText("Rumor Buster")).toBeNull();
 
   fireEvent.keyDown(trigger, { key: "f" });
   fireEvent.keyDown(trigger, { key: "Enter" });

@@ -646,7 +646,10 @@ const AgentMessage = React.memo(function AgentMessage({
           section,
           toolTurnGroups,
           index < sections.length - 1 || isComplete,
-          quietEnd && index === sections.length - 1
+          quietEnd && index === sections.length - 1,
+          sections
+            .slice(0, index)
+            .some((earlier) => earlier.mentionGroups.length > 0)
         ),
       })),
     [sections, toolTurnGroups, isComplete, quietEnd]
@@ -1296,7 +1299,9 @@ function buildSectionSegments(
   section: ResponseSection,
   allTurnGroups: TurnGroup[],
   ended: boolean,
-  quietEnd = false
+  quietEnd = false,
+  // An earlier section of the turn holds a named agent's answer.
+  afterMentions = false
 ): SectionSegment[] {
   const revealed = new Set(
     section.toolGroups.flatMap((group) => group.steps.map((step) => step.key))
@@ -1436,10 +1441,13 @@ function buildSectionSegments(
           (s.kind === "run" && !s.turnGroups.every(isReasoningOnly)))
     );
     // A turn that the server ends quietly (`QuietEnd`) hides its own steps,
-    // which only read, once it ends.
+    // which only read, and the text of the step that ended it (a root that
+    // calls end_turn), once it ends.
     const keepAfter = quietEnd ? lastMention : Math.max(lastMention, lastOwn);
     for (let i = segments.length - 1; i > keepAfter; i--) {
-      if (segments[i]?.kind === "run") segments.splice(i, 1);
+      const kind = segments[i]?.kind;
+      if (kind === "run" || (quietEnd && kind === "text"))
+        segments.splice(i, 1);
     }
     const own = segments.findIndex(
       (s, i) =>
@@ -1447,6 +1455,16 @@ function buildSectionSegments(
         (s.kind === "text" ||
           (s.kind === "outputs" && ownOutputs(s.outputs)) ||
           (s.kind === "run" && s.turnGroups.length > 0))
+    );
+    if (own !== -1) segments.splice(own, 0, { kind: "label" });
+  } else if (afterMentions) {
+    // After input that the user sent below the named answers, the chat
+    // agent's own output still shows under its name.
+    const own = segments.findIndex(
+      (s) =>
+        s.kind === "text" ||
+        s.kind === "outputs" ||
+        (s.kind === "run" && s.turnGroups.length > 0)
     );
     if (own !== -1) segments.splice(own, 0, { kind: "label" });
   }

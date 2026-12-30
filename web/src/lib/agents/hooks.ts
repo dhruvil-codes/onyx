@@ -540,30 +540,29 @@ export function useSessionAgent(): MinimalAgent | undefined {
   ]);
 }
 
-const useAgentChipStore = create<{
-  key: string | null;
-  agentId: number | null;
-}>(() => ({ key: null, agentId: null }));
+// The new chat (`key`) whose chosen agent the user stopped.
+const useAgentChipStore = create<{ key: string | null }>(() => ({ key: null }));
 
-/** Sets the chip of the new chat that `key` names; a null agent removes it. */
-export function setAgentChip(key: string | null, agentId: number | null) {
-  useAgentChipStore.setState({ key, agentId });
+/** Stops the chip of the new chat that `key` names (the greeting's stop
+ * control and Backspace), so the session's agent answers; null forgets any
+ * stop. */
+export function stopAgentChip(key: string | null) {
+  useAgentChipStore.setState({ key });
 }
 
-/** Removes the choice of a new chat's chip (the chat that `key` names, or
- * any new chat), so the chip starts again from the URL's agent. A sent chat
- * keeps its choice. */
+/** Forgets the stop of a new chat's chip (the chat that `key` names, or any
+ * new chat), so the chip starts again from the URL's agent. */
 export function resetNewChatChip(key?: string) {
   const stored = useAgentChipStore.getState();
   if (!stored.key?.startsWith("new:")) return;
   if (key !== undefined && stored.key !== key) return;
-  setAgentChip(null, null);
+  stopAgentChip(null);
 }
 
-/** A new chat's chip choice lasts while its page is open and shows. The
- * next visit to the same URL, or New Session on it, starts from the URL's
- * agent again, as the first visit did. A kept page stays mounted while
- * another page shows, so hiding it ends the choice too. */
+/** A new chat's chip stop lasts while its page is open and shows. The next
+ * visit to the same URL, or New Session on it, starts from the URL's agent
+ * again, as the first visit did. A kept page stays mounted while another
+ * page shows, so hiding it ends the stop too. */
 export function useNewChatChipLifetime(key: string | null) {
   const shown = useKeptPageShown();
   useEffect(() => {
@@ -581,16 +580,16 @@ export function useNewChatChipLifetime(key: string | null) {
   }, [key]);
 }
 
-/** A new chat's chip: the agent that the user picked with `@`. The chat
- * starts with it as its agent. A bookmark (`?agentId=N`) starts with N. `key`
- * is null in an existing chat, in a project and outside the chat pages (the
- * extension's new tab). In an existing chat, `@` names a subagent for one
- * message and does not change the chat's agent. */
+/** A new chat's chip: the agent that the user chose to start the chat with
+ * (`?agentId=N`, from a pinned row, the agent page or card, a starter or a
+ * bookmark). The greeting's stop control and Backspace remove it
+ * (`stopAgentChip`). `key` is null in an existing chat, in a project
+ * and outside the chat pages (the extension's new tab). `@`, in a new chat
+ * and in an existing one, names a subagent for one message and does not
+ * change the chat's agent. */
 export function useAgentChip(): {
   key: string | null;
   agent: MinimalAgent | undefined;
-  /** The user set the chip in this new chat. */
-  chosen: boolean;
   /** The URL names an agent that the user cannot read, so the session's
    * agent answers in its place. */
   unavailable: boolean;
@@ -612,7 +611,7 @@ export function useAgentChip(): {
     !(appPosition.isNewSession() || appPosition.isAgent())
       ? null
       : `new:${appPosition.agent()}`;
-  const agentId = stored.key === key ? stored.agentId : appPosition.agent();
+  const agentId = stored.key === key ? null : appPosition.agent();
   const agent = [
     ...agents,
     ...(path === "/app" ? (seeds.agents ?? []) : []),
@@ -624,7 +623,6 @@ export function useAgentChip(): {
       key !== null && !incognito && agent?.id !== sessionAgent?.id
         ? agent
         : undefined,
-    chosen: stored.key === key,
     unavailable:
       key !== null &&
       stored.key !== key &&

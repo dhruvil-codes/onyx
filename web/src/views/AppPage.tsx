@@ -62,7 +62,7 @@ import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
 import MultiModelSelector from "@/sections/model-selector/MultiModelSelector";
 import {
-  setAgentChip,
+  stopAgentChip,
   useActiveAgent,
   useAgentChip,
   useAgentLinkNotice,
@@ -1239,7 +1239,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       isDefaultAgent={isPlainChat}
                       onStop={
                         chip.agent && answeringAgent?.id === chip.agent.id
-                          ? () => setAgentChip(chip.key, null)
+                          ? () => stopAgentChip(chip.key)
                           : undefined
                       }
                     />

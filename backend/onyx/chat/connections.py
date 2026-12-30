@@ -10,17 +10,26 @@ no response runs, the chat's next turn starts by itself and does the same.
 """
 
 from collections.abc import Callable, Collection, Sequence
+from typing import NamedTuple
 from uuid import UUID
 
 from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
-from onyx.db.chat import get_chat_session_by_id, lock_agent
-from onyx.db.chat_connections import Connection, connections_since_previous_turn
+from onyx.db.chat import get_chat_session_by_id, get_named_agent_ids, lock_agent
+from onyx.db.chat_connections import (
+    Connection,
+    card_agent_path,
+    connections_since_previous_turn,
+)
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
 from onyx.db.models import ChatSession, User
-from onyx.db.persona import get_delegated_personas_for_user
+from onyx.db.persona import (
+    get_delegated_personas_for_user,
+    get_persona_names,
+    user_can_access_persona,
+)
 from onyx.db.question_request import resolve_question_requests__no_commit
 from onyx.db.scheduled_task import resume_needs_integration_run__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -34,6 +43,30 @@ from onyx.integrations.service import check_chat_can_use
 from onyx.tools.interface import Tool
 from onyx.tools.models import IntegrationChatRequest
 from onyx.tools.tool_implementations.question.models import ConnectTarget
+
+
+class CardAgent(NamedTuple):
+    """The agent of a connect card that the chat can use again."""
+
+    name: str
+    # The user named it with `@` in the chat: its chat goes on with
+    # `send_message` to this path. Else (None) Onyx calls it again.
+    path: str | None = None
+
+
+def card_agent(
+    db_session: Session, user: User, chat_session: ChatSession, agent_id: int
+) -> CardAgent | None:
+    """The agent of a card that Onyx called or that the user named with `@`
+    in the chat, while the user can still use it; else None."""
+    if agent_id in get_named_agent_ids(db_session, chat_session):
+        # Viewing is enough: a shared or public agent is not the user's own.
+        if user_can_access_persona(db_session, agent_id, user):
+            name = get_persona_names(db_session, [agent_id]).get(agent_id)
+            return CardAgent(name=name, path="") if name else None
+        return None
+    personas = get_delegated_personas_for_user(db_session, user, agent_id)
+    return CardAgent(name=personas[0].name) if personas else None
 
 
 def answer_connect_card__no_commit(
@@ -57,7 +90,7 @@ def answer_connect_card__no_commit(
         check_chat_can_use(target.integration_id, target.name, user, db_session)
         if (
             target.agent_id is not None
-            and not get_delegated_personas_for_user(db_session, user, target.agent_id)
+            and card_agent(db_session, user, chat_session, target.agent_id) is None
         ) or target.integration_id not in chat_apps(
             db_session, user, chat_session, target.agent_id
         ).connectable:
@@ -117,27 +150,28 @@ class ChatConnections:
                 db_session, self._chat_session_id, self._response_id
             )
 
-    def called_agents(self, connections: Sequence[Connection]) -> dict[UUID, str]:
-        """For the chat's agent: the name of the agent that showed the card of
-        each of those answers, by request ID, when Onyx called that agent,
-        the user can still use it, and its links still load the integration.
-        The chat's agent can then call it again; it does not load the
-        integration itself. Empty for an agent that Onyx called."""
+    def called_agents(self, connections: Sequence[Connection]) -> dict[UUID, CardAgent]:
+        """For the chat's agent: the agent that showed the card of each of
+        those answers, by request ID, when Onyx called it or the user named
+        it with `@`, the user can still use it, and its links still load the
+        integration (`card_agent`). The chat's agent can then call it again,
+        or go on with its chat; it does not load the integration itself.
+        Empty for an agent that Onyx called."""
         if self._agent_id is not None:
             return {}
         called = [c for c in connections if c.agent_id is not None]
-        names: dict[UUID, str] = {}
+        agents: dict[UUID, CardAgent] = {}
         if not called:
-            return names
+            return agents
         with get_session_with_current_tenant() as db_session:
             chat_session = get_chat_session_by_id(
                 self._chat_session_id, self._user.id, db_session
             )
             for agent_id in dict.fromkeys(c.agent_id for c in called):
-                personas = get_delegated_personas_for_user(
-                    db_session, self._user, agent_id
-                )
-                if not personas:
+                if agent_id is None:
+                    continue
+                agent = card_agent(db_session, self._user, chat_session, agent_id)
+                if agent is None:
                     continue
                 loaded = chat_apps(
                     db_session, self._user, chat_session, agent_id
@@ -147,8 +181,17 @@ class ChatConnections:
                         connection.agent_id == agent_id
                         and connection.integration_id in loaded
                     ):
-                        names[connection.request_id] = personas[0].name
-        return names
+                        # A named agent goes on in the chat that showed the
+                        # card.
+                        agents[connection.request_id] = (
+                            agent
+                            if agent.path is None
+                            else agent._replace(
+                                path=card_agent_path(db_session, connection.request_id)
+                                or ""
+                            )
+                        )
+        return agents
 
     def tools(self, integration_ids: Collection[int]) -> list[Tool]:
         """The tools of those integrations that this chat uses; none for one

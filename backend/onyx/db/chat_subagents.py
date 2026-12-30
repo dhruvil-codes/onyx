@@ -688,6 +688,61 @@ def first_response_ids(
     return {row[0]: row[1] for row in rows}
 
 
+class NamedAgentText(NamedTuple):
+    """What an agent that a root response named wrote, and how its latest
+    run ended."""
+
+    texts: list[str]
+    status: RunStatus | None
+    failure: RunFailure | None
+
+
+def named_agent_texts(
+    db_session: Session, response_id: int
+) -> dict[int, NamedAgentText]:
+    """The non-blank texts of the saved steps of the answer of each agent that
+    a root response named with `@` (the first response of its `mention:` child
+    chat), by agent, in order, with how that response ended. A stopped step
+    keeps the text that the agent wrote."""
+    first = aliased(ChatMessage)
+    first_response = (
+        select(func.min(first.id))
+        .where(
+            first.chat_session_id == ChatSession.id,
+            first.message_type == MessageType.ASSISTANT,
+        )
+        .correlate(ChatSession)
+        .scalar_subquery()
+    )
+    rows = db_session.execute(
+        select(
+            ChatSession.persona_id,
+            ChatMessage.response_status,
+            ChatMessage.response_failure,
+            ChatResponseItem.message,
+        )
+        .join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id)
+        .join(ChatResponseItem, ChatResponseItem.chat_message_id == ChatMessage.id)
+        .where(
+            ChatSession.spawned_by_message_id == response_id,
+            ChatSession.agent_type.startswith(MENTIONED_AGENT_PREFIX),
+            # The response of the call that named the agent, which a
+            # resumption continues; a later message to the agent is another.
+            ChatMessage.id == first_response,
+        )
+        .order_by(ChatResponseItem.step_index)
+    ).all()
+    agents: dict[int, NamedAgentText] = {}
+    for persona_id, status, failure, message in rows:
+        if persona_id is None:
+            continue
+        agent = agents.setdefault(persona_id, NamedAgentText([], None, None))
+        if text := message.text.strip():
+            agent.texts.append(text)
+        agents[persona_id] = agent._replace(status=status, failure=failure)
+    return agents
+
+
 class CalledAgent(NamedTuple):
     """The agent that a child session runs, and whether the user named it."""
 

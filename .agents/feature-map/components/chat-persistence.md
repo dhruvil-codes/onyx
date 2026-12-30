@@ -715,10 +715,11 @@ Community downgrade clears it ([[billing]]).
     which `ChatMessageDetail` fills in with the agent's name and avatar. A
     question that names agents with `@` keeps a `RecordedAgentMention` for
     each; their answers are saved in subagent chats (`mention:<id>`) and in
-    the root answer's text under their names. File access and
-    argument-override headers cover every agent that answered
-    (`get_chat_session_agent_ids`) and the agents that the turn's question
-    names.
+    the root answer's text under their names. Argument-override headers
+    cover every agent that answered (`get_chat_session_agent_ids`), every
+    agent that a message of the chat named (`db/chat.py:get_named_agent_ids`)
+    and the agents that the turn's question names. A named agent's child
+    adds that agent's files to the chat's files (`delegated_child_setup`).
 
 ---
 

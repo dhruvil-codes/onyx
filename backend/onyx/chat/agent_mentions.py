@@ -2,13 +2,14 @@
 as a foreground subagent of the turn's root response (`mention:<id>`), and
 the chat's agent stays the one that answers."""
 
-from collections.abc import Callable, Mapping, Sequence
+import re
+from collections.abc import Callable, Collection, Mapping, Sequence
 
 from sqlalchemy.orm import Session
 
 from onyx.agents.compaction import is_input_context
-from onyx.chat.citation_processor import remove_citation_markers
-from onyx.chat.delegation import MAX_DELEGATED_NAME_CHARS, capped_text
+from onyx.agents.models import RunFailure, RunFailureKind, RunStatus
+from onyx.chat.citation_processor import markdown_code_at, text_without_citations
 from onyx.chat.mention_models import (
     MAX_AGENT_MENTIONS,
     AgentMention,
@@ -18,6 +19,7 @@ from onyx.chat.mention_models import (
 )
 from onyx.chat.models import ChatHistoryResult, ChatResponseSnapshot, PromptMetadata
 from onyx.db.api_key import ApiKeyChatScope
+from onyx.db.chat_subagents import named_agent_texts
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import ChatSession, User
 from onyx.db.persona import get_persona_names, user_can_access_persona
@@ -27,20 +29,25 @@ from onyx.llm.models import (
     AssistantMessage,
     Message,
     TextContent,
+    ToolCall,
     ToolResultMessage,
     UserMessage,
 )
 from onyx.prompts.chat_prompts import (
     MENTION_ANSWERED_MARK,
     MENTION_IMAGES_NOTE,
+    MENTION_ONLY_FIRST_TASK,
     MENTION_ONLY_TASK,
+    MENTION_STOPPED_NOTE,
     OTHER_AGENT_ANSWER_LABEL,
 )
-from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME
+from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME, END_TURN_TOOL_NAME
 from onyx.tools.tool_implementations.subagents.mention_tools import (
-    mention_result_name,
-    split_mention_result,
+    is_scripted_mention_call,
+    mention_input_text,
+    prompt_name,
 )
+from onyx.tools.tool_implementations.subagents.models import MentionAnswerDetails
 
 
 def mentioned_agent_ids(
@@ -124,19 +131,28 @@ def question_attachments(
     ]
 
 
-def mention_task_text(question: str, mentions: Sequence[RecordedAgentMention]) -> str:
+def mention_task_text(
+    question: str,
+    mentions: Sequence[RecordedAgentMention],
+    *,
+    starts_chat: bool = False,
+) -> str:
     """The first message of each named agent: the question, or the fixed
-    task when the question is only the agents' `@` names."""
+    task when the question is only the agents' `@` names. In a chat's first
+    message there is no conversation to answer, so the agent greets."""
     rest = question
     # A longer name first, so a shorter one cannot take part of it.
     for mention in sorted(mentions, key=lambda m: len(m.name), reverse=True):
         rest = rest.replace(f"@{mention.name}", "")
-    return question if rest.strip() else MENTION_ONLY_TASK
+    if rest.strip():
+        return question
+    return MENTION_ONLY_FIRST_TASK if starts_chat else MENTION_ONLY_TASK
 
 
 def expand_mention_answers(
     messages: list[Message],
     *,
+    stopped_calls: Sequence[Message] = (),
     response_id: int,
     turn_agent_id: int | None,
     names: Mapping[int, str],
@@ -146,16 +162,60 @@ def expand_mention_answers(
     agents that its question named, then the root's own messages. Each
     answer becomes an answer of its agent, as a past answer is: the turn's
     agent reads its own as its own, and another agent's after a label with
-    that agent's name. The scripted call and its results leave."""
+    that agent's name. The scripted call and its results leave.
+    `stopped_calls` are the saved messages before incomplete calls leave: a
+    stop leaves a named agent's call with no result, and its answer is then
+    what the agent wrote, from its own chat."""
     calls: dict[str, int] = {}
     answers: list[Message] = []
     rest: list[Message] = []
+    stopped: dict[int, str] | None = None
+
+    def stopped_text(agent_id: int, default: str) -> str:
+        # A stop leaves the call with no result; the agent's own chat keeps
+        # what it wrote.
+        nonlocal stopped
+        if stopped is None:
+            stopped = partial_mention_answers(response_id)
+        return stopped.get(agent_id, default)
+
+    def add_answer(agent_id: int, answer: str, result_id: str | None) -> None:
+        # The answer's citation numbers are its own run's; the root's history
+        # would read them as its own.
+        answer = text_without_citations(answer)
+        if agent_id != turn_agent_id:
+            label = OTHER_AGENT_ANSWER_LABEL.format(
+                name=prompt_name(names.get(agent_id, "another agent"))
+            )
+            answers.append(
+                UserMessage(
+                    id=f"chat:{response_id}:mention:{agent_id}:agent",
+                    content=label,
+                    metadata=PromptMetadata(
+                        token_count=token_counter(label),
+                        is_input_context=True,
+                        labels_next=True,
+                    ),
+                )
+            )
+        # The answer keeps its result's ID, so a compaction checkpoint that
+        # ends at the last result still finds its cutoff.
+        answers.append(
+            AssistantMessage(
+                id=result_id or f"chat:{response_id}:mention:{agent_id}",
+                content=[TextContent(text=answer)],
+                metadata=PromptMetadata(token_count=token_counter(answer)),
+            )
+        )
+
+    results: set[str] = set()
+    hidden: set[str] = set()
     for message in messages:
         if (
             isinstance(message, AssistantMessage)
             and message.tool_calls
             and all(
-                call.name == ASK_MENTIONED_AGENT_TOOL_NAME
+                is_scripted_mention_call(call.name, call.id)
                 for call in message.tool_calls
             )
         ):
@@ -164,32 +224,40 @@ def expand_mention_answers(
                 if isinstance(agent_id, int):
                     calls[call.id] = agent_id
             continue
+        # A step that only ends the turn or calls the mention tool itself,
+        # which the server refused, shows nowhere: the user never saw its
+        # text, so history leaves it out with its results.
+        if (
+            isinstance(message, AssistantMessage)
+            and message.tool_calls
+            and all(_is_hidden_root_call(call) for call in message.tool_calls)
+        ):
+            hidden.update(call.id for call in message.tool_calls)
+            continue
+        if isinstance(message, ToolResultMessage) and message.tool_call_id in hidden:
+            continue
         if isinstance(message, ToolResultMessage) and message.tool_call_id in calls:
+            results.add(message.tool_call_id)
             agent_id = calls[message.tool_call_id]
-            name = names.get(agent_id, "another agent")
-            if agent_id != turn_agent_id:
-                label = OTHER_AGENT_ANSWER_LABEL.format(name=name)
-                answers.append(
-                    UserMessage(
-                        id=f"chat:{response_id}:mention:{agent_id}:agent",
-                        content=label,
-                        metadata=PromptMetadata(
-                            token_count=token_counter(label),
-                            is_input_context=True,
-                            labels_next=True,
-                        ),
-                    )
-                )
-            answer = split_mention_result(message.content)
-            answers.append(
-                AssistantMessage(
-                    id=f"chat:{response_id}:mention:{agent_id}",
-                    content=[TextContent(text=answer)],
-                    metadata=PromptMetadata(token_count=token_counter(answer)),
-                )
+            answer = message.content
+            add_answer(
+                agent_id,
+                answer if answer.strip() else stopped_text(agent_id, ""),
+                message.id,
             )
             continue
         rest.append(message)
+    for message in stopped_calls:
+        if isinstance(message, AssistantMessage):
+            for call in message.tool_calls:
+                agent_id = call.arguments.get("agent_id")
+                if is_scripted_mention_call(call.name, call.id) and isinstance(
+                    agent_id, int
+                ):
+                    calls.setdefault(call.id, agent_id)
+    for call_id, agent_id in calls.items():
+        if call_id not in results:
+            add_answer(agent_id, stopped_text(agent_id, ""), None)
     # A root that added nothing to its agents' answers leaves no answer.
     if answers and not any(
         isinstance(message, AssistantMessage) and (message.text or message.tool_calls)
@@ -199,12 +267,38 @@ def expand_mention_answers(
     return answers, rest
 
 
-def _marked_name(name: str) -> str:
-    """An agent's name, which its creator wrote, inside the root's note:
-    on one line and capped as the delegated agents' names are, and with no
-    bracket that could end the note early."""
-    return (
-        capped_text(name, MAX_DELEGATED_NAME_CHARS).replace("[", "(").replace("]", ")")
+def _is_hidden_root_call(call: ToolCall) -> bool:
+    """end_turn, or a model's call of the mention tool, which the server
+    refuses."""
+    return call.name == END_TURN_TOOL_NAME or (
+        call.name == ASK_MENTIONED_AGENT_TOOL_NAME
+        and not is_scripted_mention_call(call.name, call.id)
+    )
+
+
+def _marked_mentions(text: str, names: Collection[str]) -> str:
+    """`text` with each `@Name` of `names` as the note that the agent already
+    answered: a whole mention only, and not in code. The `@` of a mention
+    starts the text or a line, or follows white space or an opening bracket
+    or quote, as the composer writes a tile; no word character follows the
+    name. An address such as `ops+@Reviewer.com` and code keep their text."""
+    if not names:
+        return text
+    # A longer name first, so a shorter one cannot take part of it.
+    mention = re.compile(
+        r"(?:^|(?<=[\s([{\"'\u201c\u2018]))@("
+        + "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+        + r")(?!\w)",
+        re.MULTILINE,
+    )
+    in_code = markdown_code_at(text)
+    return mention.sub(
+        lambda match: (
+            match.group(0)
+            if in_code(match.start())
+            else MENTION_ANSWERED_MARK.format(name=prompt_name(match.group(1)))
+        ),
+        text,
     )
 
 
@@ -227,7 +321,7 @@ def mention_results_as_input(
             isinstance(message, AssistantMessage)
             and message.tool_calls
             and all(
-                call.name == ASK_MENTIONED_AGENT_TOOL_NAME
+                is_scripted_mention_call(call.name, call.id)
                 for call in message.tool_calls
             )
         ):
@@ -246,13 +340,14 @@ def mention_results_as_input(
             calls.update(call.id for call in message.tool_calls)
             continue
         if isinstance(message, ToolResultMessage) and message.tool_call_id in calls:
-            if (name := mention_result_name(message.content)) is not None:
-                answered.append(name)
+            if isinstance(message.details, MentionAnswerDetails):
+                answered.append(message.details.agent_name)
+            content = mention_input_text(message)
             assembled.append(
                 UserMessage(
                     id=message.id,
-                    content=message.content,
-                    metadata=PromptMetadata(token_count=token_counter(message.content)),
+                    content=content,
+                    metadata=PromptMetadata(token_count=token_counter(content)),
                 )
             )
             continue
@@ -260,12 +355,7 @@ def mention_results_as_input(
     if question_index is not None:
         question = assembled[question_index]
         if isinstance(question, UserMessage) and isinstance(question.content, str):
-            content = question.content
-            # A longer name first, so a shorter one cannot take part of it.
-            for name in sorted(answered, key=len, reverse=True):
-                content = content.replace(
-                    f"@{name}", MENTION_ANSWERED_MARK.format(name=_marked_name(name))
-                )
+            content = _marked_mentions(question.content, answered)
             if content != question.content:
                 assembled[question_index] = question.model_copy(
                     update={"content": content}
@@ -273,48 +363,121 @@ def mention_results_as_input(
     return assembled
 
 
+def partial_mention_answer(
+    texts: Sequence[str], status: RunStatus | None, failure: RunFailure | None
+) -> str:
+    """What a named agent wrote while its call had no result. Only a user's
+    stop, also during a wait, adds the note that the user stopped it: a
+    cancelled run with no failure, or one stopped by the user. An agent that
+    waits, failed, timed out, lost its approval or hit its step limit gets no
+    note."""
+    stopped = status is RunStatus.CANCELLED and (
+        failure is None or failure.kind is RunFailureKind.STOPPED_BY_USER
+    )
+    return "\n\n".join([*texts, *([MENTION_STOPPED_NOTE] if stopped else [])])
+
+
+def partial_mention_answers(response_id: int) -> dict[int, str]:
+    """What each named agent of a root response wrote, by agent, from its own
+    chat (`partial_mention_answer`)."""
+    with get_session_with_current_tenant() as db_session:
+        written = named_agent_texts(db_session, response_id)
+    return {
+        persona_id: answer
+        for persona_id, agent in written.items()
+        if (answer := partial_mention_answer(agent.texts, agent.status, agent.failure))
+    }
+
+
 def mention_answers_text(
     calls: Sequence[tuple[str, Mapping[str, object] | None, str | None]],
+    *,
+    stopped: Callable[[], Mapping[int, str]] | None = None,
 ) -> str:
     """The answers of the named agents among a response's calls (name,
     arguments, result), each under its agent's name, for a caller that reads
-    one answer text."""
+    one answer text. With `stopped`, a call that a stop left with no result
+    reads what its agent wrote before the stop, by agent."""
     answers = [
         (agent_id, result)
         for name, arguments, result in calls
         if name == ASK_MENTIONED_AGENT_TOOL_NAME
         and arguments is not None
         and isinstance(agent_id := arguments.get("agent_id"), int)
-        and result is not None
+        and (result is not None or stopped is not None)
     ]
     if not answers:
         return ""
+    texts = {
+        agent_id: result if result is not None else "" for agent_id, result in answers
+    }
+    if stopped is not None and any(not text.strip() for text in texts.values()):
+        written = stopped()
+        texts = {
+            agent_id: text if text.strip() else written.get(agent_id, "")
+            for agent_id, text in texts.items()
+        }
     with get_session_with_current_tenant() as db_session:
-        names = get_persona_names(db_session, [a for a, _ in answers])
+        names = get_persona_names(db_session, list(texts))
     return "\n\n".join(
         # The answer's citation numbers are its own run's, which this text
         # keeps no map of.
-        f"{names.get(agent_id) or 'Agent'}:\n"
-        + remove_citation_markers(split_mention_result(result))
-        for agent_id, result in answers
+        f"{names.get(agent_id) or 'Agent'}:\n" + text_without_citations(text)
+        for agent_id, text in texts.items()
     )
 
 
-def with_mention_answers(response: ChatResponseSnapshot) -> ChatResponseSnapshot:
+def _partial_from_runs(response: ChatResponseSnapshot) -> dict[int, str]:
+    """What each named agent wrote, from the response's own child runs: the
+    agent's chat can save its text after the root saves."""
+    agents = {
+        call.tool_call_id: agent_id
+        for call in response.tool_calls
+        if is_scripted_mention_call(call.tool_name, call.tool_call_id)
+        and isinstance(agent_id := call.tool_call_arguments.get("agent_id"), int)
+    }
+    written: dict[int, str] = {}
+    for child in response.response.child_runs if response.response else []:
+        agent_id = agents.get(child.parent_tool_call_id or "")
+        texts = [text for step in child.steps if (text := step.message.text.strip())]
+        answer = partial_mention_answer(texts, child.status, child.failure)
+        if agent_id is not None and answer:
+            written[agent_id] = answer
+    return written
+
+
+def with_mention_answers(
+    response: ChatResponseSnapshot, *, response_id: int | None = None
+) -> ChatResponseSnapshot:
     """The response with its named agents' answers, each under its agent's
     name, before its own text: the saved text that search, exports and
     clients that read only text show. The model's history reads the saved
     steps, so the answers reach it once; usage comes from the model runs, so
     the text charges nothing again."""
+
+    def stopped() -> dict[int, str]:
+        from_db = (
+            partial_mention_answers(response_id) if response_id is not None else {}
+        )
+        return from_db | _partial_from_runs(response)
+
     answers = mention_answers_text(
         [
             (call.tool_name, call.tool_call_arguments, call.tool_call_response)
             for call in response.tool_calls
-        ]
+            if is_scripted_mention_call(call.tool_name, call.tool_call_id)
+        ],
+        stopped=stopped,
     )
     if not answers:
         return response
-    own = response.answer or ""
+    # Text that the root wrote in the step that ended its turn is not shown.
+    ended = response.response is not None and any(
+        call.name == END_TURN_TOOL_NAME
+        for step in response.response.steps[-1:]
+        for call in step.message.tool_calls
+    )
+    own = "" if ended else response.answer or ""
     return response.model_copy(
         update={"answer": f"{answers}\n\n{own}" if own else answers}
     )

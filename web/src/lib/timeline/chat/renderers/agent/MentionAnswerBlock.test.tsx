@@ -246,6 +246,32 @@ test("the chat's agent continues under its own name after the answers", async ()
   expect(blocks()[0]).not.toHaveTextContent("Here is the plan.");
 });
 
+test("the chat's agent keeps its name after input that the user sent below the answers", async () => {
+  await renderAnswer(
+    [
+      ...mentionCall(0, 7, "Spend at most 500 dollars."),
+      {
+        placement: { turn_index: 1, tab_index: 0 },
+        obj: {
+          type: PacketType.USER_MESSAGE,
+          id: "follow-up",
+          message: "Thanks.",
+          mentions: [],
+        },
+      },
+      ...ownText("And book the hotel.", 2),
+      STOP,
+    ],
+    [BUDGET]
+  );
+  expect(labelNames()).toEqual(["Budget", "Planner"]);
+  const labels = screen.getAllByTestId("answer-agent");
+  const own = screen.getByText("And book the hotel.");
+  expect(
+    labels[1]!.compareDocumentPosition(own) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+});
+
 test("an agent without a record or access still shows, with a fallback name", async () => {
   await renderAnswer([...mentionCall(0, 9, "Done."), STOP], []);
   expect(labelNames(blocks()[0])).toEqual(["Agent"]);
@@ -432,6 +458,22 @@ test("a chat agent whose steps only read and that ends quietly shows nothing of 
   );
   expect(labelNames()).toEqual(["Budget"]);
   expect(screen.queryByText("Checked memory")).not.toBeInTheDocument();
+});
+
+test("a chat agent that ends its turn quietly shows none of the text it wrote then", async () => {
+  await renderAnswer(
+    [
+      ...mentionCall(0, 7, "Spend at most 500 dollars."),
+      ...ownText("The Budget agent answered fully."),
+      { placement: { turn_index: 0 }, obj: { type: PacketType.QUIET_END } },
+      STOP,
+    ],
+    [BUDGET]
+  );
+  expect(labelNames()).toEqual(["Budget"]);
+  expect(
+    screen.queryByText("The Budget agent answered fully.")
+  ).not.toBeInTheDocument();
 });
 
 test("a chat agent's step stays when the turn does not end quietly", async () => {

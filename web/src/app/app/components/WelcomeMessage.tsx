@@ -22,8 +22,8 @@ function GreetingLogo(props: IconProps) {
 export interface WelcomeMessageProps {
   agent?: MinimalAgent;
   isDefaultAgent: boolean;
-  /** Stops the agent that the user picked with `@`, so the chat's own agent
-   * answers. Absent when nothing was picked. */
+  /** Stops the agent that the user chose to start the chat with, so the
+   * session's agent answers. Absent when no agent was chosen. */
   onStop?: () => void;
 }
 

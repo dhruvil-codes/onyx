@@ -96,12 +96,16 @@ from onyx.prompts.chat_prompts import (
     SUBAGENT_INSTRUCTIONS,
     SUBAGENT_ROLE,
 )
-from onyx.prompts.connector_tools import CONNECTED_FOR_AGENT_NOTICE, CONNECTED_NOTICE
+from onyx.prompts.connector_tools import (
+    CONNECTED_FOR_AGENT_NOTICE,
+    CONNECTED_FOR_NAMED_AGENT_NOTICE,
+    CONNECTED_NOTICE,
+)
 from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.skills.built_in import built_in_agent_definition
 from onyx.skills.models import AgentDefinition, ChatSkill
 from onyx.skills.naming import MENTIONED_AGENT_PREFIX, mentioned_persona_id
-from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME
+from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME, END_TURN_TOOL_NAME
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -172,6 +176,7 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
 )
 from onyx.tools.tool_implementations.subagents.mention_tools import (
     AskMentionedAgentTool,
+    EndTurnTool,
     mention_calls,
 )
 from onyx.tools.tool_implementations.subagents.shapes import (
@@ -623,6 +628,7 @@ class ChatFeature(AgentFeature):
             ),
             prepare_step=self._prepare_step,
             after_step=self._after_step,
+            accepts_empty_answer=self._adds_nothing,
             prepare_tool_result=partial(self._prepare_sandbox_result, self.sandbox_turn)
             if self.sandbox_turn is not None
             else None,
@@ -632,6 +638,12 @@ class ChatFeature(AgentFeature):
             capture_state=self.capture_state,
             step_limit=None if self.definition is None else self.definition.max_turns,
         )
+
+    def _adds_nothing(self, message: AssistantMessage) -> bool:
+        """A root whose named agents answered may add nothing: the user sees
+        their answers. Only a normal end counts as that; a refusal, a cut-off
+        or a quota stop still fails, after their answers."""
+        return self.mention_calls is not None and ended_normally(message)
 
     def _unknown_tool_hint(self, name: str) -> str | None:
         """What a call of `name`, a tool that the agent does not offer, says
@@ -669,13 +681,16 @@ class ChatFeature(AgentFeature):
             for message in messages
             if isinstance(message, ToolResultMessage)
         }
+        # A result shows a program at one moment; the latest status of each
+        # cell counts.
+        cell_status: dict[int, str] = {}
         for message in messages:
             if not isinstance(message, AssistantMessage):
                 continue
             if message.text:
                 return False
             for call in message.tool_calls:
-                if call.name == ASK_MENTIONED_AGENT_TOOL_NAME:
+                if call.name in (ASK_MENTIONED_AGENT_TOOL_NAME, END_TURN_TOOL_NAME):
                     continue
                 result = results.get(call.id)
                 if result is None or result.is_error:
@@ -687,9 +702,16 @@ class ChatFeature(AgentFeature):
                         for inner in execution.all_calls()
                     ):
                         return False
+                    cell_status[execution.cell_id] = (
+                        execution.closing.status
+                        if execution.closing is not None
+                        else execution.status
+                    )
                 elif not reads_only(call.name):
                     return False
-        return True
+        # A program that still runs can still write; one that failed, timed
+        # out or stopped is a failure that the user must see.
+        return all(status == "completed" for status in cell_status.values())
 
     def add_deferred_tools(self, tools: Sequence[Tool]) -> bool:
         """Offer `tools` as DEFERRED code mode functions of this agent, for
@@ -717,9 +739,9 @@ class ChatFeature(AgentFeature):
         tools it has. The connected integrations that the chat uses and this
         agent's type allows join its tools first, as deferred code mode
         functions, when it lacks them. An agent without code mode gets the
-        tools, and tells its model, in the chat's next turn. The chat's agent
-        also tells of an answer to the card of an agent that Onyx called,
-        once, with that agent's name and not its integration."""
+        tools, and tells its model, in the chat's next turn. For a card of an
+        agent that the user named or that Onyx called, the chat's agent gets
+        that agent's notice once instead, also when it loads the app."""
         if self._connections is None:
             return []
         recent = self._connections.recent()
@@ -781,24 +803,33 @@ class ChatFeature(AgentFeature):
                         integration_id,
                     )
         usable = loaded().keys()
-        # The chat's agent tells of a card of an agent that Onyx called
-        # without loading its integration, so that it can call the agent
-        # again. An integration that it loads itself gives the plain notice.
-        called = self._connections.called_agents(
-            [c for c in untold if c.integration_id not in usable]
-        )
+        # The card decides the notice: a card of an agent that the user named
+        # or that Onyx called tells the chat's agent to have that agent go
+        # on, also when the chat's agent can use the app itself; the task is
+        # that agent's. Any other card gives the plain notice.
+        called = self._connections.called_agents(untold)
 
         def content(connection: Connection) -> str | None:
-            if connection.integration_id in usable:
-                return CONNECTED_NOTICE.format(name=connection.name)
             agent = called.get(connection.request_id)
             if agent is None:
-                return None
+                return (
+                    CONNECTED_NOTICE.format(name=connection.name)
+                    if connection.integration_id in usable
+                    else None
+                )
             # Users choose these names; the model reads the notice as an
             # instruction.
+            app = capped_text(connection.name, MAX_DELEGATED_NAME_CHARS)
+            name = capped_text(agent.name, MAX_DELEGATED_NAME_CHARS)
+            if agent.path:
+                return CONNECTED_FOR_NAMED_AGENT_NOTICE.format(
+                    name=app, agent=name, path=agent.path
+                )
+            if agent.path is not None:
+                return None
             return CONNECTED_FOR_AGENT_NOTICE.format(
-                name=capped_text(connection.name, MAX_DELEGATED_NAME_CHARS),
-                agent=capped_text(agent, MAX_DELEGATED_NAME_CHARS),
+                name=app,
+                agent=name,
             )
 
         return [
@@ -979,7 +1010,10 @@ class ChatFeature(AgentFeature):
         available_tool_names = {
             tool.name for tool in callable_tools(self.application_tools)
         }
-        if state.step.is_last:
+        # The scripted step runs its calls also as the last step.
+        if state.step.is_last and not (
+            self.mention_calls is not None and state.step.index == 0
+        ):
             tool_choice = ToolChoiceOptions.NONE
             allowed_tool_names = frozenset()
             available_tool_names = set()
@@ -1199,12 +1233,7 @@ class ChatFeature(AgentFeature):
             )
             # With no reason from the provider, an empty reply waits for the
             # response's agents: an unread result starts the next response.
-            # A root whose named agents answered may add nothing: the user
-            # sees their answers. Only a normal end counts as that; a refusal,
-            # a cut-off or a quota stop still fails, after their answers.
-            nothing_to_add = self.mention_calls is not None and ended_normally(
-                result.message
-            )
+            nothing_to_add = self._adds_nothing(result.message)
             if error.error_code != EMPTY_LLM_RESPONSE_CODE or not (
                 nothing_to_add
                 or (
@@ -1330,7 +1359,11 @@ def build_chat_agent(
         else None
     )
     if mention_tool is not None:
-        tools = [*tools, mention_tool]
+        tools = [
+            *tools,
+            mention_tool,
+            EndTurnTool(names_agents=bool(setup.agent_mentions)),
+        ]
     feature = ChatFeature(
         create_subagent=create_subagent if with_subagents else None,
         agent_types=agent_types if with_subagents else (),
@@ -1428,6 +1461,7 @@ def mentioned_agents_tool(
             depth=1,
         ),
         max_steps=MAX_LLM_CYCLES,
+        ends_turn=setup.mentions_only,
     )
 
 

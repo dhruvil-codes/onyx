@@ -175,6 +175,7 @@ from onyx.microvm.availability import (
 from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.prompts.browser_tools import BROWSER_SWITCH_ACCEPTED_MESSAGE
+from onyx.prompts.chat_prompts import MENTION_ONLY_FIRST_TASK, MENTION_ONLY_TASK
 from onyx.prompts.prompt_utils import substitute_user_placeholders
 from onyx.server.query_and_chat.models import (
     OTHER_SURFACE_ORIGINS,
@@ -1510,6 +1511,11 @@ def prepare_chat_turn(
                     if accepts_question and accepted_text is not None
                     else parent_message.message,
                     agent_mentions,
+                    # No answer before the question: a new chat's first message.
+                    starts_chat=not any(
+                        message.message_type == MessageType.ASSISTANT
+                        for message in chat_history
+                    ),
                 )
                 if agent_mentions
                 else ""
@@ -1748,6 +1754,13 @@ def prepare_chat_turn(
             skill_authoring=skill_authoring,
             delegated_agents=delegated_agents,
             agent_mentions=mention_runs,
+            mentions_only=bool(mention_runs)
+            and mention_task in (MENTION_ONLY_TASK, MENTION_ONLY_FIRST_TASK)
+            and not (
+                new_msg_req.file_descriptors
+                if accepts_question
+                else parent_message.files
+            ),
             can_delegate=not search_only
             and chat_can_delegate(persona.id, chat_session.project_id),
             agent_definitions=built_in_agent_definitions(
@@ -2406,7 +2419,7 @@ def gather_stream_full(
     snapshot = outcome.response
     # The saved text: the named agents' answers, under their names, before
     # the response's own text.
-    final_answer = with_mention_answers(snapshot).answer or ""
+    final_answer = with_mention_answers(snapshot, response_id=message_id).answer or ""
 
     reasoning = snapshot.reasoning
 

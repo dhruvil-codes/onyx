@@ -49,7 +49,7 @@ import EntryPickerPopover from "@/sections/input/EntryPickerPopover";
 import { useChatSkills, useEntryPicker } from "@/lib/skills/hooks";
 import type { PickerEntry, PickerSections } from "@/lib/skills/picker";
 import {
-  setAgentChip,
+  stopAgentChip,
   useAgentChip,
   useAgentStates,
   useAgents,
@@ -355,7 +355,6 @@ const AppInputBar = React.memo(function AppInputBar({
     setMessage,
     clearMessage,
     insertMentionTile,
-    deleteToken,
     appendMentionTile,
     handleInput,
     handleCompositionStart,
@@ -415,8 +414,8 @@ const AppInputBar = React.memo(function AppInputBar({
   const appMode = state.phase === "idle" ? state.appMode : undefined;
   const isSearchMode = (isNewSession && appMode === "search") || isSearchActive;
 
-  // In a new chat, the `@` menu sets the chip: the agent that the chat starts
-  // with. The greeting shows it, not the composer.
+  // A new chat that the user started with an agent (a pinned row, the agent
+  // page, a starter or `?agentId=N`) shows it as the chip in the greeting.
   const { key: chipKey, agent: chipAgent } = useAgentChip();
   const sessionAgent = useSessionAgent();
   const { agents } = useAgents();
@@ -425,10 +424,11 @@ const AppInputBar = React.memo(function AppInputBar({
   const agentStates = useAgentStates();
   const agentPending =
     !activeAgent && agentStates.isLoading && !agentStates.error;
-  const chipOffered =
-    chipKey !== null && !incognitoEnabled && !isSearchMode && !editing;
-  const shownChipAgent = chipOffered ? chipAgent : undefined;
-  // In an existing chat, the `@` menu puts an agent's tile in the text: the
+  const shownChipAgent =
+    chipKey !== null && !incognitoEnabled && !isSearchMode && !editing
+      ? chipAgent
+      : undefined;
+  // In a chat, new or not, the `@` menu puts an agent's tile in the text: the
   // agent runs as a subagent for that message. The server refuses agents in
   // a project chat and in an incognito chat.
   const activeProject = useActiveProject();
@@ -437,7 +437,7 @@ const AppInputBar = React.memo(function AppInputBar({
   const questionWaits = useWaitingQuestionIds().length > 0;
   // An answer is text only, so no agent can run with it.
   const agentTilesOffered =
-    appPosition.chat() !== null &&
+    (appPosition.chat() !== null || chipKey !== null) &&
     activeProject === null &&
     !incognitoEnabled &&
     !isSearchMode &&
@@ -532,13 +532,14 @@ const AppInputBar = React.memo(function AppInputBar({
         mention.type === "agent" ? [mention.persona_id] : []
       )
     );
-    const offered = chipOffered
-      ? agents.filter((agent) => agent.id !== DEFAULT_AGENT_ID)
-      : agentTilesOffered && agentMentionFits(mentions)
+    // The chat's agent answers anyway: a new chat's chip, else the session's.
+    const chatAgentId = shownChipAgent?.id ?? sessionAgent?.id;
+    const offered =
+      agentTilesOffered && agentMentionFits(mentions)
         ? agents.filter(
             (agent) =>
               agent.id !== DEFAULT_AGENT_ID &&
-              agent.id !== sessionAgent?.id &&
+              agent.id !== chatAgentId &&
               !named.has(agent.id)
           )
         : [];
@@ -547,15 +548,16 @@ const AppInputBar = React.memo(function AppInputBar({
       integrations: [],
       agents: offered.map((agent) => ({ kind: "agent", agent })),
     };
-  }, [chipOffered, agentTilesOffered, mentions, agents, sessionAgent?.id]);
+  }, [
+    agentTilesOffered,
+    mentions,
+    agents,
+    shownChipAgent?.id,
+    sessionAgent?.id,
+  ]);
   const pickAgent = useCallback(
     (entry: PickerEntry, token: CaretText) => {
       if (entry.kind !== "agent") return;
-      if (chipKey !== null) {
-        deleteToken(token);
-        setAgentChip(chipKey, entry.agent.id);
-        return;
-      }
       insertMentionTile(
         {
           type: "agent",
@@ -565,7 +567,7 @@ const AppInputBar = React.memo(function AppInputBar({
         token
       );
     },
-    [chipKey, deleteToken, insertMentionTile]
+    [insertMentionTile]
   );
   const agentPicker = useEntryPicker({
     trigger: AGENT_TRIGGER,
@@ -1849,7 +1851,7 @@ const AppInputBar = React.memo(function AppInputBar({
                   data-empty={!message ? "" : undefined}
                   onKeyDown={(event) => {
                     // Backspace in an empty new chat (no text, no files)
-                    // stops the `@` pick, as the greeting's stop control
+                    // stops the chosen agent, as the greeting's stop control
                     // does. It runs before the tile guard, which takes
                     // Backspace at the start. A new chat has no queued
                     // messages to delete.
@@ -1863,7 +1865,7 @@ const AppInputBar = React.memo(function AppInputBar({
                       shownChipAgent
                     ) {
                       event.preventDefault();
-                      setAgentChip(chipKey, null);
+                      stopAgentChip(chipKey);
                       return;
                     }
                     if (handleInputNavKeys(event, queueNav, handleTileKeyDown))

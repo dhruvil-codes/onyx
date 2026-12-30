@@ -6,6 +6,7 @@ import type { RecordedMention } from "@/lib/chat/types";
 import {
   mentionedAgent,
   mentionResponseParts,
+  type MentionResponsePart,
 } from "@/lib/timeline/chat/renderers/agent/mentionAnswers";
 
 export type ChatExportFormat = "text" | "markdown";
@@ -28,10 +29,29 @@ interface TranscriptEntry {
   text: string;
 }
 
+function partEntry(
+  part: MentionResponsePart,
+  questionMentions: RecordedMention[] | undefined
+): TranscriptEntry {
+  if (part.kind === "own") {
+    return { role: roleLabel("assistant"), text: part.text };
+  }
+  const role =
+    mentionedAgent(part.agentId, questionMentions, [])?.name || UNKNOWN_AGENT;
+  // As the chat shows it: a failed or a stopped agent keeps its heading,
+  // with a notice under the text that it wrote.
+  const notice = part.failed
+    ? `${role} could not finish its answer.`
+    : part.answered
+      ? ""
+      : STOPPED_NOTICE;
+  return { role, text: [part.text, notice].filter(Boolean).join("\n\n") };
+}
+
 // Messages sent while a response ran join it as user_message packets, as the
 // chat shows them. They come before its answer, which the last step writes.
-// The agents that a question names with `@` answer first, each under its
-// own name; the chat's agent continues as the assistant.
+// In a response that names agents with `@`, each agent's answer, under its
+// own name, the input and the chat agent's text keep their turn order.
 function transcriptEntries(session: BackendChatSession): TranscriptEntry[] {
   let responseIndex = 0;
   // Each answer's own question names its agents, also on another branch.
@@ -50,31 +70,38 @@ function transcriptEntries(session: BackendChatSession): TranscriptEntry[] {
           ? undefined
           : mentionsByQuestion.get(message.parent_message);
       const packets = session.packets[responseIndex] ?? [];
-      for (const packet of packets) {
-        if (packet.obj.type !== PacketType.USER_MESSAGE) continue;
+      responseIndex++;
+      // Input that the user sent during the response, at its turn.
+      const inputs = packets.flatMap((packet) => {
+        if (packet.obj.type !== PacketType.USER_MESSAGE) return [];
         // SAFETY: the type check above makes this a user_message packet.
         const text = (packet.obj as UserMessage).message.trim();
-        if (text) entries.push({ role: roleLabel("user"), text });
-      }
-      responseIndex++;
+        return text
+          ? [
+              {
+                turnIndex: packet.placement.turn_index,
+                role: roleLabel("user"),
+                text,
+              },
+            ]
+          : [];
+      });
       const parts = mentionResponseParts(packets);
-      if (parts) {
-        for (const answer of parts.answers) {
-          const role =
-            mentionedAgent(answer.agentId, questionMentions, [])?.name ||
-            UNKNOWN_AGENT;
-          // As the chat shows it: a failed or a stopped agent keeps its
-          // heading, with a notice under the text that it wrote.
-          const notice = answer.failed
-            ? `${role} could not finish its answer.`
-            : answer.answered
-              ? ""
-              : STOPPED_NOTICE;
-          const text = [answer.text, notice].filter(Boolean).join("\n\n");
+      if (!parts) {
+        entries.push(...inputs.map(({ role, text }) => ({ role, text })));
+      } else {
+        const ordered = [
+          ...inputs,
+          ...parts.map((part) => ({
+            turnIndex: part.turnIndex,
+            ...partEntry(part, questionMentions),
+          })),
+        ]
+          // Stable: the chat shows input at a turn before that turn's text.
+          .sort((a, b) => a.turnIndex - b.turnIndex);
+        for (const { role, text } of ordered) {
           if (text) entries.push({ role, text });
         }
-        if (parts.ownText)
-          entries.push({ role: roleLabel("assistant"), text: parts.ownText });
         return entries;
       }
     }

@@ -9,12 +9,13 @@ from sqlalchemy.orm import Session
 from onyx.agents.models import CompactionCheckpoint
 from onyx.chat.agent_mentions import question_attachments
 from onyx.chat.chat_utils import capture_chat_history, convert_chat_history
-from onyx.chat.files import load_chat_files
+from onyx.chat.files import chat_upload_path, load_chat_files
 from onyx.chat.models import SavedAgentContext
 from onyx.configs.constants import MessageType
 from onyx.db.chat import (
     checkpoint_from_summary,
     find_summary_for_branch,
+    get_chat_session_user_files,
     load_message_branch,
 )
 from onyx.db.chat_subagents import spawning_question
@@ -31,11 +32,15 @@ def mention_thread(
     db_session: Session,
     chat_history: list[ChatMessage],
     persona_id: int,
+    *,
+    in_sandbox: bool,
 ) -> tuple[list[Message], CompactionCheckpoint | None]:
     """What the agent `persona_id` that a question names reads before its
     task: the conversation, where each answer that another agent wrote has
     that agent's name before it, then the question's attachments.
-    `chat_history` is the branch up to the question."""
+    `chat_history` is the branch up to the question. `in_sandbox`: the turn
+    has the sandbox, so each attachment names its sandbox path, as in the
+    agent's first run."""
     tokenizer = get_tokenizer(None, None)
     captured = capture_chat_history(
         chat_history,
@@ -60,7 +65,20 @@ def mention_thread(
             for descriptor in message.files or []
         },
     )
-    converted = convert_chat_history(captured, files, {})
+    converted = convert_chat_history(
+        captured,
+        files,
+        {
+            str(user_file.file_id): chat_upload_path(
+                str(user_file.file_id), user_file.name
+            )
+            for user_file in get_chat_session_user_files(
+                chat_history[0].chat_session_id, db_session
+            )
+        }
+        if in_sandbox and chat_history
+        else {},
+    )
     return (
         [
             *converted.messages[: converted.input_start],
@@ -72,7 +90,9 @@ def mention_thread(
     )
 
 
-def with_mention_thread(saved: SavedAgentContext) -> SavedAgentContext:
+def with_mention_thread(
+    saved: SavedAgentContext, *, in_sandbox: bool
+) -> SavedAgentContext:
     """A child's saved history, after what it read as it started when the
     user named it with `@`. A parked or idle child that runs again rebuilds
     the same history. Other children are unchanged."""
@@ -87,7 +107,10 @@ def with_mention_thread(saved: SavedAgentContext) -> SavedAgentContext:
             chat_session_id, question_id, db_session, any_branch=True
         )
         thread, checkpoint = mention_thread(
-            db_session, chain, mentioned_persona_id(saved.agent_type) or 0
+            db_session,
+            chain,
+            mentioned_persona_id(saved.agent_type) or 0,
+            in_sandbox=in_sandbox,
         )
     return saved.model_copy(
         update={

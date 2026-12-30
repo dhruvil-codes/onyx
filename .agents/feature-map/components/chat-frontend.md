@@ -60,26 +60,31 @@
   ([[skills]]): sent into the running response, they apply to that response.
   Pending submission takes no attached files and is unavailable in incognito
   and for anonymous users.
-- **`@` picks a new chat's agent, and names subagents in an existing chat.**
+- **`@` names subagents, in a new chat and in an existing one.**
   A second `useEntryPicker` in `sections/input/AppInputBar.tsx`
-  (`AGENT_TRIGGER`) opens the agent list. On a new chat page it sets the new
+  (`AGENT_TRIGGER`) opens the agent list. A pick never changes the chat's
+  agent, greeting, starter prompts, model, title or sidebar highlight. A new
+  chat's agent comes only from an explicit choice: a pinned row, Chat on the
+  agent page or card, a starter, or `/app?agentId=N`. That choice is the new
   chat's agent chip (`useAgentChip`, key `new:<agentId>`); the composer shows
   no chip. The chip's agent, else the session's, is the one current agent
   (`useActiveAgent`): the new chat's greeting, starter prompts and model
-  follow it, after an `@` pick and after `/app?agentId=N`, and the chat is
-  created with that agent and sends no agent mention. The empty new chat names
+  follow it, and the chat is created with that agent. The empty new chat names
   the agent only in its greeting, with a Stop Using control
   (`app/app/components/WelcomeMessage.tsx`); Backspace in the empty composer
   (no text, no files, not during IME composition), New Session and leaving
-  the page (a kept page that another page hides) also drop the pick. A `/app?agentId=N` link to an agent
+  the page (a kept page that another page hides) also drop the choice. A `/app?agentId=N` link to an agent
   that the user cannot read sets no chip: the session's agent answers, and a
   toast gives the agent page's not-available words, which do not tell whether
   the agent exists (`useAgentLinkNotice`). It waits for the agent list and
-  shows nothing when that list fails. In a chat with messages, a pick inserts
-  an inline agent tile (`@name`, `lib/chat/mentions.ts`, `NamedAgentMention`)
+  shows nothing when that list fails. In a new chat and in a chat with
+  messages alike, a pick inserts an inline agent tile (`@name`,
+  `lib/chat/mentions.ts`, `NamedAgentMention`)
   that sends an `agent` mention, at most `MAX_AGENT_MENTIONS` (5); the list
   leaves out the chat's agent and agents already named, and is not offered in
-  incognito, project chats or search mode. With several models picked, a
+  incognito, project chats, search mode or while a question of the agent
+  waits. With several models picked, or in an answer to a waiting question
+  (`sections/input/AppInputBar.tsx`, `lib/chat/submitUserText.ts`), a
   message with an agent tile shows a hint and does not send. An agent tile
   and its chip in the sent message show the agent's avatar
   (`lib/chat/components.tsx:AgentTileAvatars`). Each named
@@ -89,10 +94,14 @@
   into its subagent view)
   (`lib/timeline/chat/renderers/agent/MentionAnswerBlock.tsx`, from the
   `ask_mentioned_agent` calls' nested packets), before the chat agent's own
-  text ([[core-chat-loop#mentioned-agents]]). A chat agent that adds
+  text ([[core-chat-loop#mentioned-agents]]). An answer shows Completed only
+  when its call has the agent's result, else Stopped. The export writes each
+  answer under its agent's name in turn order with input sent during the
+  turn, and a notice for a failed or a stopped agent
+  (`lib/chat/exportChatSession.ts`, `lib/timeline/chat/renderers/agent/mentionAnswers.ts:mentionResponseParts`). A chat agent that adds
   nothing shows nothing, also when its steps only read and the turn ends with
   a `quiet_end` packet: Regenerate for the whole message is the last control
-  of the last named answer's toolbar, and an agent that the user named does
+  of the toolbar of the last named answer in any section, and an agent that the user named does
   not open the Activity card (`ChatSubagent.named_by_user`). Chat find searches the named
   answers (`lib/chatFind/match.ts`). A chat with messages names the
   agent in its title, `agent / chat`
@@ -102,7 +111,8 @@
   its integrations as logo tags, from the composer's
   `useAgentChatIntegrations` list. An answer of a custom chat agent shows its
   name and avatar (`sections/chat/AnswerAgentLabel.tsx`); Onyx answers show no
-  label, except before the chat agent's own text after named agents' answers.
+  label, except before the chat agent's own output after named agents'
+  answers, also after input that the user sent below them.
   A message that names agents, sent during a response, waits in the queue for
   its own turn. Pages outside chat (the extension's new tab) offer no agents.
   Refusals map by error code (`lib/chat/mentions.ts:agentRejection`).
@@ -213,7 +223,10 @@
   `pasteTiles`, and `lib/chat/components.tsx:PasteTiles` portals an Opal
   `Tag` with a hover `Popover` into each one. An undo snapshot keeps the
   host empty. A check that reads `textContent` to find an empty input must
-  also look for tiles. Mention tiles are still raw DOM.
+  also look for tiles. Mention tiles are raw DOM, and
+  `lib/chat/components.tsx:AgentTileAvatars` portals each agent tile's
+  avatar into it; an undo snapshot removes those avatars too
+  (`lib/contentEditable.ts`).
 - **An answer with other versions swaps in place.** The row of such an
   answer has one React key for all its versions
   (`sections/chat/ChatUI.tsx:AnswerSwap`), so the left and right buttons
@@ -2085,14 +2098,14 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     them from loaded rows only, so a switch never waits on the network. Rows
     use `lib/chat/rowIds.ts:messageRowId`.
 
-16. `agent-chip-is-composer-state` **The new chat's agent pick is composer
-    state (`web/src/lib/agents/hooks.ts:useAgentChip`).** The server keeps no
-    current agent. Only a new chat page has a chip; it ends when its page
-    closes or the user selects New Session (`useNewChatChipLifetime`), so
-    each visit to `/app?agentId=N` starts with N and plain `/app` starts with
-    Onyx. A new chat is created with the picked agent. In a chat with
-    messages, the current agent is the chat's, and agents named with `@` run
-    as subagents of that message only.
+16. `agent-chip-is-composer-state` **The new chat's explicitly chosen agent
+    is composer state (`web/src/lib/agents/hooks.ts:useAgentChip`).** The
+    server keeps no current agent. Only a new chat page has a chip, set by an
+    explicit choice, never by `@`; it ends when its page closes or the user
+    selects New Session (`useNewChatChipLifetime`), so each visit to
+    `/app?agentId=N` starts with N and plain `/app` starts with Onyx. A new
+    chat is created with the chosen agent. Agents named with `@`, also in the
+    first message, run as subagents of that message only.
 
 ---
 

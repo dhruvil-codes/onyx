@@ -4,6 +4,7 @@ in one reminder, so a warm prompt prefix stays the same while the run tool's
 definition never changes."""
 
 import json
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -11,7 +12,7 @@ from uuid import uuid4
 
 import pytest
 
-from onyx.agents.models import AgentState
+from onyx.agents.models import AgentState, RunStatus
 from onyx.agents.runtime import Agent
 from onyx.agents.tools import ToolInvocation, ToolOutcome
 from onyx.chat.agent import ChatFeature
@@ -37,10 +38,13 @@ from onyx.db.memory import MAX_MEMORY_INDEX_CHARS
 from onyx.file_store.models import ExtractedContextFiles
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
+from onyx.llm.model_request import ChatCompletionMessage
 from onyx.llm.model_response import (
     ChatCompletionDeltaToolCall,
     Delta,
+    ModelResponseStream,
     ResponseFunctionCall,
+    StreamingChoice,
 )
 from onyx.llm.models import (
     AssistantMessage,
@@ -53,12 +57,16 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
-from onyx.prompts.chat_prompts import MENTION_RESULT_NOTE
 from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
 from onyx.skills.models import SkillsCatalog, SkillsCatalogEntry
-from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME
+from onyx.tools.constants import END_TURN_TOOL_NAME, EXECUTE_CODE_TOOL_NAME
 from onyx.tools.models import ToolContext
-from onyx.tools.tool_implementations.code_mode.models import DeferredNamespace
+from onyx.tools.tool_implementations.code_mode.models import (
+    CellClosing,
+    CodeModeExecutionResult,
+    CodeModeStatus,
+    DeferredNamespace,
+)
 from onyx.tools.tool_implementations.code_mode.prompt import (
     MAX_DEFERRED_NAMESPACES_BYTES,
     deferred_namespaces_change_text,
@@ -71,7 +79,9 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryReadTool
 from onyx.tools.tool_implementations.subagents.mention_tools import (
     AskMentionedAgentTool,
+    EndTurnTool,
 )
+from onyx.tools.tool_implementations.subagents.models import MentionAnswerDetails
 from tests.unit.onyx.agents.fakes import EchoTool, ScriptedLLM, run_agent
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool, FakeTool
 
@@ -844,7 +854,8 @@ def _answered(
 ) -> ToolOutcome:
     """A named agent's answer at once, for its call."""
     return ToolResult(
-        content=f"{MENTION_RESULT_NOTE.format(name='Reviewer')}\n\nIt is fine."
+        content="It is fine.",
+        details=MentionAnswerDetails(agent_name="Reviewer"),
     )
 
 
@@ -881,6 +892,180 @@ def test_a_named_agents_turn_replays_the_roots_thinking_at_its_next_step() -> No
     assert not any("ask_mentioned_agent" in json.dumps(message) for message in first)
     assert second[: len(first)] == first
     assert "Check it." in json.dumps(second[len(first)])
+
+
+def _observation(call_id: str, name: str, status: CodeModeStatus) -> list[Message]:
+    """A call of the program tool and its result: cell 1 at one moment."""
+    return [
+        AssistantMessage(content=[ToolCall(id=call_id, name=name, arguments={})]),
+        ToolResultMessage(
+            tool_call_id=call_id,
+            tool_name=name,
+            content=status,
+            details=CodeModeExecutionResult(cell_id=1, status=status),
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("observations", "quiet"),
+    [
+        # The program still runs: it can call a tool that changes something.
+        ([("run", "running")], False),
+        ([("run", "running"), ("wait", "completed")], True),
+        ([("run", "completed")], True),
+        # A failure is shown, not hidden by a quiet end.
+        ([("run", "failed")], False),
+        ([("run", "running"), ("wait", "timed_out")], False),
+        ([("run", "cancelled")], False),
+    ],
+)
+def test_a_program_that_still_runs_ends_no_turn_quietly(
+    observations: list[tuple[str, CodeModeStatus]], quiet: bool
+) -> None:
+    shape = CLAUDE_CODE_MODE
+    run = MentionedAgentRun(persona_id=3, name="Reviewer", task="t", messages=[])
+    mention = AskMentionedAgentTool((run,), MagicMock(), max_steps=1)
+    feature = _feature(ScriptedLLM([], family=ToolFamily.CLAUDE), [EchoTool(), mention])
+    feature.mention_calls = mention.calls
+    names = {"run": shape.run_name, "wait": shape.wait_name}
+    messages = [
+        message
+        for index, (kind, status) in enumerate(observations)
+        for message in _observation(f"c{index}", names[kind], status)
+    ]
+
+    assert feature._ends_quietly(messages) is quiet
+
+
+def test_a_program_that_failed_after_the_pause_ends_no_turn_quietly() -> None:
+    """A running cell whose closing record, saved when the run paused, says
+    it failed is a failure, though its result is no error."""
+    shape = CLAUDE_CODE_MODE
+    run = MentionedAgentRun(persona_id=3, name="Reviewer", task="t", messages=[])
+    mention = AskMentionedAgentTool((run,), MagicMock(), max_steps=1)
+    feature = _feature(ScriptedLLM([], family=ToolFamily.CLAUDE), [EchoTool(), mention])
+    feature.mention_calls = mention.calls
+    [call, result] = _observation("c0", shape.run_name, "running")
+    assert isinstance(result, ToolResultMessage)
+    assert isinstance(result.details, CodeModeExecutionResult)
+    closed = result.model_copy(
+        update={
+            "details": result.details.model_copy(
+                update={"closing": CellClosing(reason="suspended", status="failed")}
+            )
+        }
+    )
+
+    assert feature._ends_quietly([call, closed]) is False
+
+
+class _StoppingLLM(ScriptedLLM):
+    """Ends each reply with a normal stop."""
+
+    def stream_raw(
+        self, prompt: list[ChatCompletionMessage], *args: Any, **kwargs: Any
+    ) -> Iterator[ModelResponseStream]:
+        assert not args
+        self.requests.append({"prompt": prompt, **kwargs})
+        yield ModelResponseStream(
+            id="test",
+            created="1",
+            choice=StreamingChoice(delta=next(self.steps), finish_reason="stop"),
+        )
+
+
+def test_a_root_may_add_nothing_on_the_step_that_lets_no_tool_run() -> None:
+    """On its last step the root's request lets no tool run. A normal stop
+    with no text after the named agents' answers still ends the turn."""
+    run = MentionedAgentRun(persona_id=3, name="Reviewer", task="t", messages=[])
+    mention = AskMentionedAgentTool((run,), MagicMock(), max_steps=1)
+    llm = _StoppingLLM([Delta(content="")])
+    feature = _feature(llm, [EchoTool(), mention])
+    feature.mention_calls = mention.calls
+    with patch.object(AskMentionedAgentTool, "_run", _answered):
+        result = run_agent(
+            feature.agent(AgentState()),
+            messages=[UserMessage(content="@Reviewer check this")],
+            max_steps=2,
+        )
+
+    assert result.output.text == ""
+    [request] = llm.requests
+    assert request["tool_choice"] == "none"
+
+
+def _end_turn(text: str = "") -> Delta:
+    return Delta(
+        content=text or None,
+        tool_calls=[
+            ChatCompletionDeltaToolCall(
+                index=0,
+                id="end-1",
+                function=ResponseFunctionCall(name=END_TURN_TOOL_NAME, arguments="{}"),
+            )
+        ],
+    )
+
+
+def test_end_turn_ends_the_roots_turn_after_its_named_agents_in_one_call() -> None:
+    """After the named agents' answers, the root calls end_turn: the run ends
+    there, with no further model call, and the step ends quietly."""
+    run = MentionedAgentRun(persona_id=3, name="Reviewer", task="t", messages=[])
+    mention = AskMentionedAgentTool((run,), MagicMock(), max_steps=1)
+    llm = ScriptedLLM([_end_turn("The Reviewer answered fully.")])
+    feature = _feature(llm, [EchoTool(), mention, EndTurnTool(names_agents=True)])
+    feature.mention_calls = mention.calls
+    with patch.object(AskMentionedAgentTool, "_run", _answered):
+        result = run_agent(
+            feature.agent(AgentState()),
+            messages=[UserMessage(content="@Reviewer check this")],
+            max_steps=5,
+        )
+
+    assert result.stop_reason is RunStatus.COMPLETE
+    assert len(llm.requests) == 1
+    # The step that ended the turn is the answer step, and it ends quietly.
+    assert [call.name for call in result.output.tool_calls] == [END_TURN_TOOL_NAME]
+    assert isinstance(result.output.metadata, ChatMessageMetadata)
+    assert result.output.metadata.ends_quietly
+
+
+def test_end_turn_in_a_turn_that_names_no_agent_is_refused() -> None:
+    """With no named agent's answer, end_turn would leave the user with no
+    answer: it is refused, and the root answers."""
+    llm = ScriptedLLM([_end_turn(), Delta(content="Here is the answer.")])
+    feature = _feature(llm, [EchoTool(), EndTurnTool(names_agents=False)])
+    result = run_agent(
+        feature.agent(AgentState()),
+        messages=[UserMessage(content="Check this")],
+        max_steps=5,
+    )
+
+    assert result.output.text == "Here is the answer."
+    assert len(llm.requests) == 2
+
+
+def test_the_named_agents_run_when_the_scripted_step_is_the_last() -> None:
+    """With a budget of one step, the scripted step still calls the named
+    agents, then the run ends at its limit."""
+    run = MentionedAgentRun(persona_id=3, name="Reviewer", task="t", messages=[])
+    mention = AskMentionedAgentTool((run,), MagicMock(), max_steps=1)
+    llm = ScriptedLLM([])
+    feature = _feature(llm, [EchoTool(), mention])
+    feature.mention_calls = mention.calls
+    with patch.object(
+        AskMentionedAgentTool, "_run", autospec=True, side_effect=_answered
+    ) as answered:
+        result = run_agent(
+            feature.agent(AgentState()),
+            messages=[UserMessage(content="@Reviewer check this")],
+            max_steps=1,
+        )
+
+    assert answered.call_count == 1
+    assert result.stop_reason is RunStatus.LIMIT
+    assert llm.requests == []
 
 
 class _TextOnlyLLM(ScriptedLLM):

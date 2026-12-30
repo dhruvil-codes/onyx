@@ -13,8 +13,8 @@ import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 /** Opens the chat's `/` menu; a picked mention shows as `/name` in the text. */
 export const MENTION_TRIGGER = "/";
 
-/** Opens the chat's `@` menu. In a new chat, a picked agent shows as the
- * composer's chip; in an existing chat, as an `@name` tile. */
+/** Opens the chat's `@` menu. A picked agent shows as an `@name` tile, in a
+ * new chat and in an existing one: it runs as a subagent for that message. */
 export const AGENT_TRIGGER = "@";
 
 /** Messages sent before `/` hold their skill and integration mentions as

@@ -3,7 +3,7 @@ import { SeedContext } from "@/lib/dev/hooks";
 import { toast } from "@opal/layouts";
 import { agents as examples } from "@/lib/dev/catalogExamples";
 import {
-  setAgentChip,
+  stopAgentChip,
   useActiveAgent,
   useAgentChip,
   useAgentFileIds,
@@ -445,10 +445,7 @@ it("starts each visit to a new agent chat from the URL's agent", () => {
     };
     expect(result.current.current).toBe(a);
 
-    act(() => setAgentChip(result.current.key, b!.id));
-    expect(result.current.current).toBe(b);
-
-    act(() => setAgentChip(result.current.key, null));
+    act(() => stopAgentChip(result.current.key));
     expect(result.current.current).toBe(session);
 
     visit(b!);
@@ -460,40 +457,40 @@ it("starts each visit to a new agent chat from the URL's agent", () => {
     expect(result.current.current).toBe(a);
   } finally {
     mockAgentParam = String(examples[1]!.id);
-    act(() => setAgentChip(null, null));
+    act(() => stopAgentChip(null));
   }
 });
 
-it("hiding a kept new chat page drops its agent pick", () => {
+it("hiding a kept new chat page drops the stop of its agent", () => {
   signedIn("resolved", []);
   const [session, a] = agents;
-  mockAgentParam = "";
+  mockAgentParam = String(a!.id);
   try {
     const { result, rerender } = renderHook(() => {
       const chip = useAgentChip();
       useNewChatChipLifetime(chip.key);
       return { key: chip.key, current: useActiveAgent() };
     });
-    act(() => setAgentChip(result.current.key, a!.id));
-    expect(result.current.current).toBe(a);
+    act(() => stopAgentChip(result.current.key));
+    expect(result.current.current).toBe(session);
 
     // Another page shows; the new chat page stays mounted, hidden.
     mockPageShown = false;
     rerender();
     mockPageShown = true;
     rerender();
-    expect(result.current.current).toBe(session);
+    expect(result.current.current).toBe(a);
   } finally {
     mockPageShown = true;
     mockAgentParam = String(examples[1]!.id);
-    act(() => setAgentChip(null, null));
+    act(() => stopAgentChip(null));
   }
 });
 
-it("New Session on the same URL drops a new chat's agent pick", () => {
+it("New Session on the same URL drops the stop of a new chat's agent", () => {
   signedIn("resolved", []);
   const [session, a] = agents;
-  mockAgentParam = "";
+  mockAgentParam = String(a!.id);
   try {
     const { result } = renderHook(() => {
       const chip = useAgentChip();
@@ -504,14 +501,14 @@ it("New Session on the same URL drops a new chat's agent pick", () => {
         position: useAppPosition(),
       };
     });
-    act(() => setAgentChip(result.current.key, a!.id));
-    expect(result.current.current).toBe(a);
+    act(() => stopAgentChip(result.current.key));
+    expect(result.current.current).toBe(session);
 
     act(() => result.current.position.openNewSession());
-    expect(result.current.current).toBe(session);
+    expect(result.current.current).toBe(a);
   } finally {
     mockAgentParam = String(examples[1]!.id);
-    act(() => setAgentChip(null, null));
+    act(() => stopAgentChip(null));
   }
 });
 
@@ -539,7 +536,7 @@ it("with no pins, starts a new chat with an agent that is on for the user", () =
   }
 });
 
-it("marks a link to an agent that the user cannot read, until the user picks one", () => {
+it("marks a link to an agent that the user cannot read, until the user stops it", () => {
   signedIn("resolved", []);
   const [session, a] = agents;
   try {
@@ -551,16 +548,16 @@ it("marks a link to an agent that the user cannot read, until the user picks one
     expect(result.current.chip.unavailable).toBe(true);
     expect(result.current.current).toBe(session);
 
-    act(() => setAgentChip(result.current.chip.key, a!.id));
+    act(() => stopAgentChip(result.current.chip.key));
     expect(result.current.chip.unavailable).toBe(false);
-    act(() => setAgentChip(null, null));
+    act(() => stopAgentChip(null));
 
     mockAgentParam = String(a!.id);
     rerender();
     expect(result.current.chip.unavailable).toBe(false);
   } finally {
     mockAgentParam = String(examples[1]!.id);
-    act(() => setAgentChip(null, null));
+    act(() => stopAgentChip(null));
   }
 });
 
@@ -598,7 +595,7 @@ it("with no pins, waits for the agent states before choosing", () => {
 
 it("offers no chip in an existing chat, so the chat's own agent answers", () => {
   signedIn("resolved", []);
-  const [session, a] = agents;
+  const [session] = agents;
   mockChatParam = "chat-1";
   try {
     const { result } = renderHook(() => ({
@@ -606,11 +603,10 @@ it("offers no chip in an existing chat, so the chat's own agent answers", () => 
       current: useActiveAgent(),
     }));
     expect(result.current.chip.key).toBeNull();
-    act(() => setAgentChip("chat-1", a!.id));
     expect(result.current.chip.agent).toBeUndefined();
     expect(result.current.current).toBe(session);
   } finally {
     mockChatParam = "";
-    act(() => setAgentChip(null, null));
+    act(() => stopAgentChip(null));
   }
 });

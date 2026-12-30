@@ -51,6 +51,7 @@ from onyx.tools.tool_implementations.scheduled_tasks.shapes import (
 )
 from onyx.tools.tool_implementations.subagents.mention_tools import (
     AskMentionedAgentTool,
+    EndTurnTool,
 )
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.tools.tool_implementations.subagents.subagent_tools import (
@@ -231,7 +232,7 @@ def restore_chat_agent(
         else None
     )
     if mentions is not None:
-        tools = [*tools, mentions]
+        tools = [*tools, mentions, EndTurnTool(names_agents=bool(mentions.calls))]
     chat = ChatFeature(
         is_subagent=not is_root,
         # A named agent streams inside its root's response, which shows its
