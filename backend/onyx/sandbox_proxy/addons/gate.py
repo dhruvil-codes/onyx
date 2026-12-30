@@ -855,7 +855,7 @@ class GateAddon:
             session, command, secret = None, None, ""
 
         # The agent of a registered command picks the integrations. A tag that
-        # does not verify matches each integration on the host, and
+        # does not verify matches each integration that the user can use, and
         # `_resolve_gated_session` then refuses the request.
         def chat_command() -> tuple[UUID, int] | None:
             if session is None or command is None:

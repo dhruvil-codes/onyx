@@ -120,14 +120,17 @@ caches the integration ids of each user for 30 seconds, and the evaluator and
 the resolver share it. A request whose session tag is a chat of the owner
 reads, on each request and with no cache, the integrations of the agent that
 started the tag's command (`integrations/policy.py:chat_session_integrations`
-with `agent_id`): that agent's links, or, in the chat of a scheduled run, the
+with `KnownAgent(agent_id)`): that agent's links, or, in the chat of a scheduled run, the
 task's current links, also after the run ends. The root agent and each
 subagent of a chat share one VM, so each agent's sandbox tools carry its
 agent ID (`tools/tool_implementations/sandbox/sandbox_tools.py:SandboxTool`),
 and the API server stores it with the command
 (`sandbox_proxy/approval_cache.py:register_command`, key
-`approval:command:{id}:agent`). A command with no agent key matches as a
-request of no chat, and the session check refuses it (`no_active_session`). When that agent is the chat's own agent, the chat's saved tool options
+`approval:command:{id}:agent`). A tag that does not verify, such as a
+command with no agent key, matches each integration that the user can use,
+turned on or not (`UsableIntegrationIds.accessible`), and the session check
+refuses it (`no_active_session`). An integration that the user cannot use
+stays unmatched, so the refusal does not show that it exists. When that agent is the chat's own agent, the chat's saved tool options
 narrow them (`apply_tool_options`), Required ones kept; the saved choices are
 that agent's, so another agent keeps all of its integrations. These can include a linked integration that the user
 turned off. A chat on a custom agent that the user can no longer access
@@ -448,7 +451,9 @@ and stores the credential.
   All commands of a chat run as one VM user, so a hostile script that one
   agent starts can read the proxy URL of another agent's running command
   and send requests with that agent's policies. Each agent can also only
-  write to its own commands (`ExecSessionRecord.agent_id`), but the VM
+  write to its own commands (`ExecSessionRecord.agent_id`; a record that an
+  older API pod saved without it takes the command's agent key,
+  `server/features/sandbox/daemon_harness.py:write_stdin`), but the VM
   itself is shared.
 
 ---

@@ -1337,7 +1337,12 @@ called in the chat. Each caller names the agent
 known agent, such as the run's agent in a run with no store
 (`StorelessAutoApprovals`). A response that the user does not have names no
 agent, and each action is Blocked. The command re-check uses the agent that
-started the command (`approval_cache.command_agent`). It reads the agent links that construction reads
+started the command (`approval_cache.command_agent`). A command with no
+agent key is Blocked. A failed first read of the key, before the decision
+is saved (`server/query_and_chat/command_approvals.py:CommandAgentUnreadable`),
+returns a retryable `SERVICE_UNAVAILABLE` and saves nothing. A failed read in
+the grant scan, after the decision is saved, keeps that decision and leaves
+the requests that the grant covers waiting. It reads the agent links that construction reads
 (`integrations/policy.py:agent_link_settings_by_integration`), so an
 integration that the user has no access to, or that the user turned off on the
 default agent, is Blocked.
