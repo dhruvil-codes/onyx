@@ -31,6 +31,7 @@ function AgentCrumb({ agent, onStop }: AgentCrumbProps) {
     <Dropdown width={60} align="start">
       <Dropdown.Trigger asChild>
         <SelectButton
+          variant="select-heavy"
           chevron
           size="md"
           icon={({ size }) => <AgentAvatar agent={agent} size={size} />}
