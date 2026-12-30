@@ -1,7 +1,5 @@
 import asyncio
-import contextvars
 import io
-import threading
 
 import requests
 from fastapi import BackgroundTasks, UploadFile
@@ -21,6 +19,7 @@ from onyx.server.features.projects.upload import (
 from onyx.server.query_and_chat.chat_utils import mime_type_to_chat_file_type
 from onyx.server.settings.store import load_settings
 from onyx.utils.logger import setup_logger
+from onyx.utils.threadpool_concurrency import start_thread_with_context
 
 logger = setup_logger()
 
@@ -108,12 +107,7 @@ def store_message_files(
             for user_file in result.user_files
         ]
     if in_process_work.tasks:
-        # A copy of this context keeps the tenant for the work's sessions.
-        threading.Thread(
-            target=contextvars.copy_context().run,
-            args=(asyncio.run, in_process_work()),
-            daemon=True,
-        ).start()
+        start_thread_with_context(asyncio.run, args=(in_process_work(),), daemon=True)
     rejected.extend(
         f"{rejected_file.filename} ({rejected_file.reason})"
         for rejected_file in result.rejected_files
