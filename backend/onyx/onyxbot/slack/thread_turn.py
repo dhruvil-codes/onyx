@@ -312,18 +312,18 @@ def continue_response(
         if cache.get(claim) == _DELIVERED or time.monotonic() >= deadline:
             return None
         time.sleep(CHAT_RESUME_POLL_INTERVAL_S)
-    stream = get_processing_stream(chat_session_id, cache)
-    if stream is not None and stream.resumed and response_id in stream.response_ids:
-        parts: Iterator[AnswerStreamPart] = resumed_parts(
-            chat_session_id, stream.stream_id
-        )
-    else:
-        completed = completed_parts(user_id, response_id)
-        if not completed:
-            cache.delete(claim)
-            return None
-        parts = iter(completed)
     try:
+        stream = get_processing_stream(chat_session_id, cache)
+        if stream is not None and stream.resumed and response_id in stream.response_ids:
+            parts: Iterator[AnswerStreamPart] = resumed_parts(
+                chat_session_id, stream.stream_id
+            )
+        else:
+            completed = completed_parts(user_id, response_id)
+            if not completed:
+                cache.delete(claim)
+                return None
+            parts = iter(completed)
         delivery, context = start_delivery()
         outcome = run_thread_turn(
             parts, partial(saved_answer, user_id), delivery, context

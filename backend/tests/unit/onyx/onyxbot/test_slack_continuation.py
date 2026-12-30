@@ -5,6 +5,8 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+import pytest
+
 from onyx.onyxbot.slack.files import upload_generated_files
 from onyx.onyxbot.slack.listener import sanitize_slack_payload
 from onyx.onyxbot.slack.models import TurnOutcome
@@ -20,7 +22,10 @@ class _Cache:
         self.checked = threading.Event()
 
     def set_if_absent(self, key: str, value: bytes, **_kw: Any) -> bool:
-        return self.values.setdefault(key, value) is value
+        if key in self.values:
+            return False
+        self.values[key] = value
+        return True
 
     def get(self, key: str) -> bytes | None:
         value = self.values.get(key)
@@ -74,6 +79,22 @@ def test_a_delivered_response_is_not_posted_again() -> None:
 
     assert _continue(cache, run) is None
     run.assert_not_called()
+
+
+def test_failed_stream_lookup_lets_the_next_input_deliver() -> None:
+    cache = _Cache()
+    with (
+        patch(f"{_TURN}.get_cache_backend", return_value=cache),
+        patch(f"{_TURN}.dispatch_pending_chat_messages"),
+        patch(f"{_TURN}.get_processing_stream", return_value=None),
+        patch(f"{_TURN}.completed_parts", side_effect=RuntimeError("DB down")),
+        pytest.raises(RuntimeError, match="DB down"),
+    ):
+        continue_response(uuid4(), uuid4(), 7, MagicMock())
+
+    run = MagicMock(return_value=TurnOutcome.FINISHED)
+    with patch(f"{_TURN}._CLAIM_WAIT_S", 0):
+        assert _continue(cache, run) is TurnOutcome.FINISHED
 
 
 def test_unreadable_answer_file_is_left_out() -> None:
