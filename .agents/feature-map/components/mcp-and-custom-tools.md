@@ -758,6 +758,13 @@ lacks them and its type allows them (`ChatConnections.tools`,
 "<App> is connected." (`InputSource.CONNECTION`, ID `connection:<request
 ID>`, `ChatFeature._connection_notices`) when it has at least one of the
 integration's tools, also for one that it already loads (a reconnect).
+The chat's agent also tells of an answer to the card of an agent that Onyx
+called and that it does not load itself: "<App> is connected. The agent
+<Agent> asked for it. …" (`CONNECTED_FOR_AGENT_NOTICE`, same ID), so that it
+can call that agent again; it gets no tool of the integration. There is no
+such notice once the user cannot use the agent or the agent's links no
+longer load the integration (`ChatConnections.called_agents`). Not now, or a
+card that a new offer supersedes, tells nothing.
 Without code mode the chat's next turn loads the tools and tells. Only
 cards that this owner opened count; a released build's connect requests,
 which paused their response, lack `ConnectTarget.proactive`. When the

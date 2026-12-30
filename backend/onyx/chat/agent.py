@@ -27,7 +27,12 @@ from onyx.chat.citation_utils import (
 )
 from onyx.chat.connections import ChatConnections
 from onyx.chat.context_snapshot import step_context
-from onyx.chat.delegation import DelegateBuilder, delegated_agents_reminder
+from onyx.chat.delegation import (
+    MAX_DELEGATED_NAME_CHARS,
+    DelegateBuilder,
+    capped_text,
+    delegated_agents_reminder,
+)
 from onyx.chat.errors import EMPTY_LLM_RESPONSE_CODE, build_empty_llm_response_error
 from onyx.chat.models import (
     ChatFeatureState,
@@ -61,6 +66,7 @@ from onyx.configs.chat_configs import (
 )
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, new_or_changed
+from onyx.db.chat_connections import Connection
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
 from onyx.llm.model_capabilities import (
@@ -85,7 +91,7 @@ from onyx.prompts.chat_prompts import (
     SUBAGENT_INSTRUCTIONS,
     SUBAGENT_ROLE,
 )
-from onyx.prompts.connector_tools import CONNECTED_NOTICE
+from onyx.prompts.connector_tools import CONNECTED_FOR_AGENT_NOTICE, CONNECTED_NOTICE
 from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.skills.built_in import built_in_agent_definition
 from onyx.skills.models import AgentDefinition, ChatSkill
@@ -632,7 +638,9 @@ class ChatFeature(AgentFeature):
         tools it has. The connected integrations that the chat uses and this
         agent's type allows join its tools first, as deferred code mode
         functions, when it lacks them. An agent without code mode gets the
-        tools, and tells its model, in the chat's next turn."""
+        tools, and tells its model, in the chat's next turn. The chat's agent
+        also tells of an answer to the card of an agent that Onyx called,
+        once, with that agent's name and not its integration."""
         if self._connections is None:
             return []
         recent = self._connections.recent()
@@ -694,14 +702,34 @@ class ChatFeature(AgentFeature):
                         integration_id,
                     )
         usable = loaded().keys()
+        # The chat's agent tells of a card of an agent that Onyx called
+        # without loading its integration, so that it can call the agent
+        # again. An integration that it loads itself gives the plain notice.
+        called = self._connections.called_agents(
+            [c for c in untold if c.integration_id not in usable]
+        )
+
+        def content(connection: Connection) -> str | None:
+            if connection.integration_id in usable:
+                return CONNECTED_NOTICE.format(name=connection.name)
+            agent = called.get(connection.request_id)
+            if agent is None:
+                return None
+            # Users choose these names; the model reads the notice as an
+            # instruction.
+            return CONNECTED_FOR_AGENT_NOTICE.format(
+                name=capped_text(connection.name, MAX_DELEGATED_NAME_CHARS),
+                agent=capped_text(agent, MAX_DELEGATED_NAME_CHARS),
+            )
+
         return [
             UserMessage(
                 id=connection.notice_id,
-                content=CONNECTED_NOTICE.format(name=connection.name),
+                content=text,
                 metadata=InputMessageMetadata(source=InputSource.CONNECTION),
             )
             for connection in untold
-            if connection.integration_id in usable
+            if (text := content(connection)) is not None
         ]
 
     @property

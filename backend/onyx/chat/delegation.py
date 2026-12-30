@@ -72,21 +72,23 @@ DELEGATED_AGENTS_TOKEN_BUDGET = 2000
 
 
 def _definition(persona: Persona) -> AgentDefinition:
-    name = _capped(persona.name, MAX_DELEGATED_NAME_CHARS)
+    name = capped_text(persona.name, MAX_DELEGATED_NAME_CHARS)
     return AgentDefinition(
         address=f"{DELEGATED_AGENT_PREFIX}{persona.id}",
         name=f"agent-{persona.id}",
         # A name right after the address made models send "agent:3: Name" as
         # the type.
         description=(
-            f"{_capped(persona.description, MAX_DELEGATED_DESCRIPTION_CHARS)}"
+            f"{capped_text(persona.description, MAX_DELEGATED_DESCRIPTION_CHARS)}"
             f" (The {name} agent.)"
         ),
         prompt=SUBAGENT_SPAWN_LINE,
     )
 
 
-def _capped(text: str, limit: int) -> str:
+def capped_text(text: str, limit: int) -> str:
+    """`text` on one line, with single spaces, at most `limit` characters:
+    a text that an agent's creator wrote, for a model's instructions."""
     text = " ".join(text.split())
     if len(text) <= limit:
         return text

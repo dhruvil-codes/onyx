@@ -122,10 +122,13 @@ def send(
     tool_options: ToolOptions | None = None,
     file_descriptors: Sequence[FileDescriptor] = (),
     parent_message_id: int | None = AUTO_PLACE_AFTER_LATEST_MESSAGE,
+    accepts_follow_ups: bool = False,
 ) -> list[AnswerStreamPart]:
     """Send a message and read its stream; `on_part` sees each part as it arrives.
     `tool_options` limits the agent's tools; `file_descriptors` attaches
-    files; `parent_message_id` picks the message to answer (a branch)."""
+    files; `parent_message_id` picks the message to answer (a branch);
+    `accepts_follow_ups` gives the agent its subagent tools, as the web chat
+    does."""
     parts: list[AnswerStreamPart] = []
     with (
         patch("onyx.chat.agent.CODE_MODE_ENABLED", code_mode),
@@ -146,6 +149,7 @@ def send(
                 tool_options=tool_options,
                 file_descriptors=list(file_descriptors),
                 parent_message_id=parent_message_id,
+                accepts_follow_ups=accepts_follow_ups,
             ),
             user=user,
         ):

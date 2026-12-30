@@ -1,7 +1,9 @@
 """An agent that Onyx calls shows connect cards for the integrations that
 its own links give it, though the chat's tool options leave them out. The
 card saves the agent, and Connect checks that agent's links and that the user
-can still use the agent. The chat's own cards do not change."""
+can still use the agent. The chat's own cards do not change. After Connect,
+the chat's agent learns the name of the agent to call again, not its
+integration."""
 
 from contextlib import nullcontext
 from typing import Any
@@ -13,6 +15,7 @@ import pytest
 from onyx.agents.tools import ToolInvocation
 from onyx.chat import connections
 from onyx.configs.constants import DEFAULT_PERSONA_ID
+from onyx.db.chat_connections import Connection
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations import chat_tools
 from onyx.integrations.models import ChatApps, DirectoryEntry, DirectoryState
@@ -175,3 +178,56 @@ def test_connect_on_a_card_of_an_agent_that_the_user_cannot_use_fails(
     with pytest.raises(OnyxError):
         _connect(_orders())
     answer["resolve_question_requests__no_commit"].assert_not_called()
+
+
+def _chat_connections(agent_id: int | None = None) -> connections.ChatConnections:
+    return connections.ChatConnections(
+        uuid4(), 1, MagicMock(), MagicMock(), agent_id=agent_id
+    )
+
+
+def _answer(agent_id: int | None = AGENT_ID) -> Connection:
+    return Connection(
+        request_id=uuid4(), integration_id=ORDERS_ID, name="Orders", agent_id=agent_id
+    )
+
+
+def test_the_chats_agent_learns_the_called_agent_and_loads_none_of_its_tools(
+    answer: dict[str, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built = MagicMock(return_value=[])
+    for name, mock in (
+        ("get_session_with_current_tenant", lambda: nullcontext(MagicMock())),
+        ("get_chat_session_by_id", MagicMock()),
+        ("build_integration_chat_tools", built),
+    ):
+        monkeypatch.setattr(connections, name, mock)
+    sales = MagicMock()
+    sales.name = "Sales"
+    answer["get_delegated_personas_for_user"].return_value = [sales]
+    chats = _chat_connections()
+    called, own = _answer(), _answer(None)
+
+    assert chats.called_agents([called, own]) == {called.request_id: "Sales"}
+    # The chat's links do not give Orders, so the chat's agent gets no tool.
+    assert chats.tools({ORDERS_ID}) == []
+    built.assert_not_called()
+    # A called agent reads its own cards as tools, not as names.
+    assert _chat_connections(AGENT_ID).called_agents([called]) == {}
+
+
+def test_no_name_once_the_user_cannot_use_the_agent_or_it_drops_the_integration(
+    answer: dict[str, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        connections, "get_session_with_current_tenant", lambda: nullcontext(MagicMock())
+    )
+    monkeypatch.setattr(connections, "get_chat_session_by_id", MagicMock())
+    answer["get_delegated_personas_for_user"].return_value = []
+    assert _chat_connections().called_agents([_answer()]) == {}
+
+    answer["get_delegated_personas_for_user"].return_value = [MagicMock()]
+    monkeypatch.setattr(connections, "chat_apps", lambda *_args: ChatApps())
+    assert _chat_connections().called_agents([_answer()]) == {}

@@ -9,7 +9,9 @@ app's open card as CANCELLED (superseded). Offers and answers take the
 chat's lock (`lock_agent`), so a chat has at most one open card per app.
 
 Each agent of the chat tells its model of a Connect answer once, with a step
-input whose ID is the answer's `notice_id`. When the chat's last response
+input whose ID is the answer's `notice_id`. The chat's agent also tells its
+model of an answer to the card of an agent that Onyx called, so that it can
+call that agent again; it does not load the integration. When the chat's last response
 ended without telling its model of an answer that came after it started,
 the chat's next turn starts by itself (`follow_up_due`).
 """
@@ -94,6 +96,9 @@ class Connection(BaseModel):
     request_id: UUID
     integration_id: int
     name: str
+    # The agent that Onyx called and that showed the card; None for a card
+    # of the chat's agent.
+    agent_id: int | None = None
 
     @property
     def notice_id(self) -> str:
@@ -207,12 +212,18 @@ def connections_since_previous_turn(
         .scalar_subquery()
     )
     return [
-        Connection(request_id=request_id, integration_id=integration_id, name=name)
-        for request_id, integration_id, name in db_session.execute(
+        Connection(
+            request_id=request_id,
+            integration_id=integration_id,
+            name=name,
+            agent_id=agent_id,
+        )
+        for request_id, integration_id, name, agent_id in db_session.execute(
             select(
                 QuestionRequest.id,
                 _TARGET["integration_id"].as_integer(),
                 _TARGET["name"].astext,
+                _TARGET["agent_id"].as_integer(),
             )
             .where(
                 QuestionRequest.chat_session_id == chat_session_id,

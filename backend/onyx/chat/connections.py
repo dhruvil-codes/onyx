@@ -9,7 +9,7 @@ model "<App> is connected." once (`ChatFeature._connection_notices`). When
 no response runs, the chat's next turn starts by itself and does the same.
 """
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from uuid import UUID
 
 from pydantic import JsonValue
@@ -116,6 +116,39 @@ class ChatConnections:
             return connections_since_previous_turn(
                 db_session, self._chat_session_id, self._response_id
             )
+
+    def called_agents(self, connections: Sequence[Connection]) -> dict[UUID, str]:
+        """For the chat's agent: the name of the agent that showed the card of
+        each of those answers, by request ID, when Onyx called that agent,
+        the user can still use it, and its links still load the integration.
+        The chat's agent can then call it again; it does not load the
+        integration itself. Empty for an agent that Onyx called."""
+        if self._agent_id is not None:
+            return {}
+        called = [c for c in connections if c.agent_id is not None]
+        names: dict[UUID, str] = {}
+        if not called:
+            return names
+        with get_session_with_current_tenant() as db_session:
+            chat_session = get_chat_session_by_id(
+                self._chat_session_id, self._user.id, db_session
+            )
+            for agent_id in dict.fromkeys(c.agent_id for c in called):
+                personas = get_delegated_personas_for_user(
+                    db_session, self._user, agent_id
+                )
+                if not personas:
+                    continue
+                loaded = chat_apps(
+                    db_session, self._user, chat_session, agent_id
+                ).loaded
+                for connection in called:
+                    if (
+                        connection.agent_id == agent_id
+                        and connection.integration_id in loaded
+                    ):
+                        names[connection.request_id] = personas[0].name
+        return names
 
     def tools(self, integration_ids: Collection[int]) -> list[Tool]:
         """The tools of those integrations that this chat uses; none for one
