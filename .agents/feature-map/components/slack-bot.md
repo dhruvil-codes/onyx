@@ -13,7 +13,7 @@
 
 ## User experience
 
-- **`ONYX_BOT_AGENT_THREADS` (default off) picks the answer path.** Off,
+- **`SLACKBOT_V2_ENABLED` (default off) picks the answer path.** Off,
   `backend/onyx/onyxbot/slack/handlers/handle_message.py` calls
   `backend/onyx/onyxbot/slack/handlers/handle_legacy_answer.py:handle_legacy_answer`:
   one `run_chat_turn` per tagged question, an `ONYX_BOT_REACT_EMOJI` reaction,

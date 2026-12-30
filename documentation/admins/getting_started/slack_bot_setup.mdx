@@ -161,7 +161,7 @@ For the default configuration and for each channel, you can set:
 - **Agent**: the Agent that answers in the channel. Use an Agent with a narrow knowledge scope so the bot does not answer from private data.
 - **Document Sets**: limit the search to selected [Document Sets](/admins/managing_features/document_sets).
 - **Respond to tags only**: answer only when a user tags @OnyxBot or sends a DM, instead of every message.
-- **Require @OnyxBot in threads** (needs `ONYX_BOT_AGENT_THREADS`): by default, the bot answers every reply in a thread where it has already answered. Each thread is one conversation, so the bot remembers the earlier questions and answers. Turn this on if replies in those threads must tag @OnyxBot. In a channel that answers in private (ephemeral) messages, replies always need a tag.
+- **Require @OnyxBot in threads** (needs `SLACKBOT_V2_ENABLED`): by default, the bot answers every reply in a thread where it has already answered. Each thread is one conversation, so the bot remembers the earlier questions and answers. Turn this on if replies in those threads must tag @OnyxBot. In a channel that answers in private (ephemeral) messages, replies always need a tag.
 - **Only respond if citations found**: stay silent when the answer has no supporting documents.
 - **Respond to user in a private (ephemeral) message**: show the answer only to the person who asked. They can click **Show everyone** to share it.
 - **Respond to specific users or groups**: limit who can trigger the bot in the channel.
@@ -175,7 +175,7 @@ For the default configuration and for each channel, you can set:
 ## How the bot answers
 
 <Note>
-  This section describes the new bot, which is in preview. On self-hosted deployments, set `ONYX_BOT_AGENT_THREADS=true` to turn it on (see [Advanced Configuration](#advanced-configuration-self-hosted)). Without it, the bot answers each tagged question once, reacts with an emoji while it works, and shows **Helpful** and **Not helpful** buttons on its answers.
+  This section describes the new bot, which is in preview. On self-hosted deployments, set `SLACKBOT_V2_ENABLED=true` to turn it on (see [Advanced Configuration](#advanced-configuration-self-hosted)). Without it, the bot answers each tagged question once, reacts with an emoji while it works, and shows **Helpful** and **Not helpful** buttons on its answers.
 </Note>
 
 - **Status while it works.** The thread status shows each step, such as searching or reading pages. The bot then posts the whole answer, with its sources, in one message.
@@ -201,14 +201,14 @@ Self-hosted deployments can set environment variables on the background worker t
 You can find the full list of configuration options [in the Onyx GitHub](https://github.com/onyx-dot-app/onyx/blob/main/backend/onyx/configs/onyxbot_configs.py).
 
 <AccordionGroup>
-  <Accordion title="ONYX_BOT_AGENT_THREADS">
+  <Accordion title="SLACKBOT_V2_ENABLED">
     Turns on the new bot (preview). Each Slack thread is one conversation, the bot answers replies in its threads without a tag, asks for approvals, reads attached files, and shows its steps and a **Stop** button while it works. See [How the bot answers](#how-the-bot-answers).
 
     Default: `false (bool)`
   </Accordion>
 
   <Accordion title="ONYX_BOT_NUM_RETRIES">
-    Number of attempts before failing. With `ONYX_BOT_AGENT_THREADS` on, this applies to each message that the bot posts to Slack, and the bot does not run an answer again. With it off, the bot tries to generate the answer again.
+    Number of attempts before failing. With `SLACKBOT_V2_ENABLED` on, this applies to each message that the bot posts to Slack, and the bot does not run an answer again. With it off, the bot tries to generate the answer again.
 
     Default: `5 (int)`
   </Accordion>
@@ -226,7 +226,7 @@ You can find the full list of configuration options [in the Onyx GitHub](https:/
   </Accordion>
 
   <Accordion title="ONYX_BOT_REACT_EMOJI">
-    Emoji reaction shown while Onyx considers a message. Only applies when `ONYX_BOT_AGENT_THREADS` is off.
+    Emoji reaction shown while Onyx considers a message. Only applies when `SLACKBOT_V2_ENABLED` is off.
 
     Default: `eyes (str)`
   </Accordion>
@@ -238,7 +238,7 @@ You can find the full list of configuration options [in the Onyx GitHub](https:/
   </Accordion>
 
   <Accordion title="ONYX_BOT_FEEDBACK_VISIBILITY">
-    Visibility for AI answer feedback submitted to OnyxBot. Only applies when `ONYX_BOT_AGENT_THREADS` is off. Options: `private` (only the clicking user), `anonymous` (public but anonymous), `public` (public with username).
+    Visibility for AI answer feedback submitted to OnyxBot. Only applies when `SLACKBOT_V2_ENABLED` is off. Options: `private` (only the clicking user), `anonymous` (public but anonymous), `public` (public with username).
 
     Default: `private (str)`
   </Accordion>
@@ -268,7 +268,7 @@ You can find the full list of configuration options [in the Onyx GitHub](https:/
   </Accordion>
 
   <Accordion title="ONYX_BOT_FEEDBACK_REMINDER">
-    Minutes after which a reminder DM is sent to request feedback on an answer. Set to `0` to disable. Only applies when `ONYX_BOT_AGENT_THREADS` is off.
+    Minutes after which a reminder DM is sent to request feedback on an answer. Set to `0` to disable. Only applies when `SLACKBOT_V2_ENABLED` is off.
 
     Default: `0 (disabled; 0 minutes)`
   </Accordion>

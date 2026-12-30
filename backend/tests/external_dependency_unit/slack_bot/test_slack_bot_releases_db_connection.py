@@ -32,7 +32,7 @@ from onyx.onyxbot.slack.listener import SlackbotHandler, process_message
 from onyx.onyxbot.slack.models import ChannelType
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
-from tests.unit.onyx.onyxbot.conftest import set_agent_threads
+from tests.unit.onyx.onyxbot.conftest import set_slackbot_v2
 from tests.unit.onyx.onyxbot.slack_turn_fakes import chat_outcome, turn_parts
 
 _CHANNEL_ID = "C0CONNTEST"
@@ -44,9 +44,9 @@ _CHAT_TURN = "onyx.onyxbot.slack.thread_turn.handle_stream_message_objects"
 
 
 @pytest.fixture(autouse=True)
-def _agent_threads_on() -> Generator[None, None, None]:
+def _slackbot_v2_on() -> Generator[None, None, None]:
     with ExitStack() as stack:
-        set_agent_threads(stack, True)
+        set_slackbot_v2(stack, True)
         yield
 
 

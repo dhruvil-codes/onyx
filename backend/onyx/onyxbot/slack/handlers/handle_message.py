@@ -7,9 +7,9 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.users import verify_email_domain, verify_email_is_invited
 from onyx.configs.onyxbot_configs import (
-    ONYX_BOT_AGENT_THREADS,
     ONYX_BOT_FEEDBACK_REMINDER,
     ONYX_BOT_REACT_EMOJI,
+    SLACKBOT_V2_ENABLED,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccountType
@@ -61,7 +61,7 @@ def send_msg_ack_to_user(details: SlackMessageInfo, client: WebClient) -> None:
         )
         return
 
-    if ONYX_BOT_AGENT_THREADS:
+    if SLACKBOT_V2_ENABLED:
         return
     update_emote_react(
         emoji=ONYX_BOT_REACT_EMOJI,
@@ -474,7 +474,7 @@ def handle_message(
     if used_standard_answer:
         return False
 
-    if not ONYX_BOT_AGENT_THREADS:
+    if not SLACKBOT_V2_ENABLED:
         return handle_legacy_answer(
             message_info=message_info,
             slack_channel_config=slack_channel_config,

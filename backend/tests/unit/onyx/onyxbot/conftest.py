@@ -11,14 +11,14 @@ _FLAG_READERS = [
 ]
 
 
-def set_agent_threads(stack: ExitStack, enabled: bool) -> None:
+def set_slackbot_v2(stack: ExitStack, enabled: bool) -> None:
     for module in _FLAG_READERS:
-        stack.enter_context(patch(f"{module}.ONYX_BOT_AGENT_THREADS", enabled))
+        stack.enter_context(patch(f"{module}.SLACKBOT_V2_ENABLED", enabled))
 
 
 @pytest.fixture(autouse=True)
-def agent_threads_on() -> Generator[None, None, None]:
-    """Most tests here cover the new bot, which ONYX_BOT_AGENT_THREADS turns on."""
+def slackbot_v2_on() -> Generator[None, None, None]:
+    """Most tests here cover the new bot, which SLACKBOT_V2_ENABLED turns on."""
     with ExitStack() as stack:
-        set_agent_threads(stack, True)
+        set_slackbot_v2(stack, True)
         yield

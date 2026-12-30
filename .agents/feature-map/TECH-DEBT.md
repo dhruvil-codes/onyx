@@ -108,9 +108,9 @@ link here from **Known issues** and do not restate the entry.
 - **Owner:** rohoswagger. **Added:** 2026-12-03.
 
 
-## Legacy Slack bot answer path behind `ONYX_BOT_AGENT_THREADS`
+## Legacy Slack bot answer path behind `SLACKBOT_V2_ENABLED`
 
-- **What:** With `ONYX_BOT_AGENT_THREADS` off (the default), the Slack bot
+- **What:** With `SLACKBOT_V2_ENABLED` off (the default), the Slack bot
   answers through a copy of the old answer path: one `run_chat_turn` per
   tagged question, an emoji reaction, Helpful/Not helpful buttons and the
   feedback reminder DM.

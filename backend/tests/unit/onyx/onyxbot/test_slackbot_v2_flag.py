@@ -1,4 +1,4 @@
-"""With ONYX_BOT_AGENT_THREADS off, the bot answers as it did before the
+"""With SLACKBOT_V2_ENABLED off, the bot answers as it did before the
 agent experience."""
 
 from collections.abc import Iterator
@@ -12,7 +12,7 @@ from slack_sdk.models.blocks import ActionsBlock, ButtonElement
 from onyx.onyxbot.slack.blocks import build_slack_response_blocks
 from onyx.onyxbot.slack.constants import LIKE_BLOCK_ACTION_ID
 from onyx.onyxbot.slack.listener import prefilter_requests
-from tests.unit.onyx.onyxbot.conftest import set_agent_threads
+from tests.unit.onyx.onyxbot.conftest import set_slackbot_v2
 
 _HANDLE_MSG = "onyx.onyxbot.slack.handlers.handle_message"
 _LISTENER = "onyx.onyxbot.slack.listener"
@@ -30,7 +30,7 @@ def _prefilter(event: dict[str, Any], enabled: bool) -> bool:
     req.type = "events_api"
     req.payload = {"event": event}
     with ExitStack() as stack:
-        set_agent_threads(stack, enabled)
+        set_slackbot_v2(stack, enabled)
         stack.enter_context(
             patch(f"{_LISTENER}.get_current_tenant_id", return_value="public")
         )
@@ -92,7 +92,7 @@ def test_flag_off_answers_with_the_legacy_flow() -> None:
     config.persona = None
     config.channel_config = {"channel_name": "general"}
     with ExitStack() as stack:
-        set_agent_threads(stack, False)
+        set_slackbot_v2(stack, False)
         stack.enter_context(
             patch(f"{_HANDLE_MSG}.get_session_with_current_tenant", _fake_session)
         )

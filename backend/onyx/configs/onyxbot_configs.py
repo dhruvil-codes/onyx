@@ -8,7 +8,7 @@ ONYX_BOT_DISABLE_DOCS_ONLY_ANSWER = os.environ.get(
 # Off: the bot answers each tagged question once, as before. On: each Slack
 # thread is one chat session, the bot answers replies without a tag, asks for
 # approvals and reads attached files. To be removed once the new bot ships.
-ONYX_BOT_AGENT_THREADS = os.environ.get("ONYX_BOT_AGENT_THREADS", "").lower() == "true"
+SLACKBOT_V2_ENABLED = os.environ.get("SLACKBOT_V2_ENABLED", "").lower() == "true"
 ONYX_BOT_REACT_EMOJI = os.environ.get("ONYX_BOT_REACT_EMOJI") or "eyes"
 # When User needs more help, what should the emoji be
 ONYX_BOT_FOLLOWUP_EMOJI = os.environ.get("ONYX_BOT_FOLLOWUP_EMOJI") or "sos"

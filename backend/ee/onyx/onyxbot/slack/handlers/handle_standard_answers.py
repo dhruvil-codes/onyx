@@ -7,7 +7,7 @@ from ee.onyx.db.standard_answer import (
     find_matching_standard_answers,
 )
 from onyx.configs.constants import MessageType
-from onyx.configs.onyxbot_configs import ONYX_BOT_AGENT_THREADS, ONYX_BOT_REACT_EMOJI
+from onyx.configs.onyxbot_configs import ONYX_BOT_REACT_EMOJI, SLACKBOT_V2_ENABLED
 from onyx.db.chat import (
     create_chat_session,
     create_new_chat_message,
@@ -196,7 +196,7 @@ def _handle_standard_answers(
     if answer_message is None:
         return False
 
-    if not ONYX_BOT_AGENT_THREADS:
+    if not SLACKBOT_V2_ENABLED:
         update_emote_react(
             emoji=ONYX_BOT_REACT_EMOJI,
             channel=message_info.channel_to_respond,

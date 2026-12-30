@@ -28,7 +28,7 @@ from onyx.configs.app_configs import DEV_MODE, POD_NAME, POD_NAMESPACE
 from onyx.configs.constants import MessageType, OnyxRedisLocks
 from onyx.configs.onyxbot_configs import (
     NOTIFY_SLACKBOT_NO_ANSWER,
-    ONYX_BOT_AGENT_THREADS,
+    SLACKBOT_V2_ENABLED,
 )
 from onyx.configs.slack_configs import SLACK_API_URL
 from onyx.connectors.slack.utils import expert_info_from_slack_id
@@ -793,7 +793,7 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
             channel_specific_logger.warning("Found message without channel - skipping")
             return False
 
-        if not msg and not (ONYX_BOT_AGENT_THREADS and event.get("files")):
+        if not msg and not (SLACKBOT_V2_ENABLED and event.get("files")):
             channel_specific_logger.warning(
                 "Cannot respond to empty message - skipping"
             )
@@ -903,7 +903,7 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
             and event_type != "app_mention"
             and event.get("channel_type") != "im"
         ):
-            if not ONYX_BOT_AGENT_THREADS or not bot_is_in_thread(
+            if not SLACKBOT_V2_ENABLED or not bot_is_in_thread(
                 client.slack_bot_id, event["channel"], thread_ts
             ):
                 channel_specific_logger.debug(
@@ -912,7 +912,7 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
                 return False
 
         msg = cast(str, event.get("text", ""))
-        if not msg and not (ONYX_BOT_AGENT_THREADS and event.get("files")):
+        if not msg and not (SLACKBOT_V2_ENABLED and event.get("files")):
             channel_specific_logger.error("Unable to process empty message")
             return False
 
@@ -1249,7 +1249,7 @@ def process_message(
 
     feedback_reminder_id = (
         None
-        if ONYX_BOT_AGENT_THREADS
+        if SLACKBOT_V2_ENABLED
         else schedule_feedback_reminder(
             details=details, client=client.web_client, include_followup=follow_up
         )

@@ -9,8 +9,8 @@ from slack_sdk.webhook import WebhookClient
 
 from onyx.configs.constants import MessageType, SearchFeedbackType
 from onyx.configs.onyxbot_configs import (
-    ONYX_BOT_AGENT_THREADS,
     ONYX_BOT_FOLLOWUP_EMOJI,
+    SLACKBOT_V2_ENABLED,
 )
 from onyx.connectors.slack.utils import expert_info_from_slack_id
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -213,7 +213,7 @@ def handle_publish_ephemeral_message_button(
             message_info=slack_message_info,
             channel_conf=channel_conf,
             feedback_reminder_id=feedback_reminder_id,
-            skip_ai_feedback=ONYX_BOT_AGENT_THREADS,
+            skip_ai_feedback=SLACKBOT_V2_ENABLED,
             offer_ephemeral_publication=False,
             skip_restated_question=True,
         )
@@ -241,7 +241,7 @@ def handle_publish_ephemeral_message_button(
             message_info=slack_message_info,
             channel_conf=channel_conf,
             feedback_reminder_id=feedback_reminder_id,
-            skip_ai_feedback=ONYX_BOT_AGENT_THREADS,
+            skip_ai_feedback=SLACKBOT_V2_ENABLED,
             offer_ephemeral_publication=False,
             skip_restated_question=True,
         )
