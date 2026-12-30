@@ -1249,7 +1249,7 @@ type SectionSegment =
 /** Above an answer under an agent's name that follows other items: with the
  * column's 0.5rem gap, the 2rem that separates one answer from the next
  * message. */
-const ANSWER_GAP = "mt-6";
+const ANSWER_GAP = "mbs-6";
 
 /** The index of a section's last named answer, or -1. */
 function lastMentionIndex(segments: SectionSegment[]): number {

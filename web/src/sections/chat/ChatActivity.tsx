@@ -162,7 +162,7 @@ function AgentRow({ agent, row, onStop }: AgentRowProps) {
                 {live && (
                   <span
                     aria-hidden
-                    className="absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-status-info-05"
+                    className="absolute -end-0.5 -inset-bs-0.5 size-1.5 rounded-full bg-status-info-05"
                   />
                 )}
               </span>
