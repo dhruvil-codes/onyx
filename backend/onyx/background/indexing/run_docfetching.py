@@ -22,6 +22,10 @@ from onyx.background.indexing.checkpointing_utils import (
 )
 from onyx.background.indexing.listing_backpressure import ListingBackpressure
 from onyx.background.indexing.memory_tracer import MemoryTracer
+from onyx.background.indexing.source_wait import (
+    source_wait_ended,
+    source_wait_started,
+)
 from onyx.configs.app_configs import (
     INDEX_BATCH_SIZE,
     INDEXING_SIZE_WARNING_THRESHOLD,
@@ -471,6 +475,7 @@ def _timed_connector_runs(
     try:
         while True:
             fetch_start = time.monotonic()
+            source_wait_started()
             try:
                 item = next(runner_iter)
             except StopIteration:
@@ -489,6 +494,8 @@ def _timed_connector_runs(
                     duration_ms=failed_ms,
                 )
                 raise
+            finally:
+                source_wait_ended()
             carried_ms += max(0, int((time.monotonic() - fetch_start) * 1000))
             if not _is_fetch_batch(item):
                 _emit_fetch_telemetry(index_attempt_id, item, 0)
