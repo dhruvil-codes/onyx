@@ -866,8 +866,13 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         record = get_exec_session(tenant_cache, ref.sandbox_id, exec_session_id)
         if record is None or record.chat_session_id != str(ref.session_id):
             raise ExecSessionNotFoundError(exec_session_id)
+        # An API pod of an older version rewrites the table without
+        # `agent_id`; the command's agent key keeps it.
+        owner = record.agent_id
+        if owner is None and record.command_id is not None:
+            owner = approval_cache.command_agent(record.command_id, tenant_cache)
         # A record saved before records had an agent takes any agent's call.
-        if record.agent_id is not None and record.agent_id != agent_id:
+        if owner is not None and owner != agent_id:
             raise ExecSessionOtherAgentError(exec_session_id)
         instance = self._instance(ref)
         if (record.attempt, record.generation) != instance.identity:

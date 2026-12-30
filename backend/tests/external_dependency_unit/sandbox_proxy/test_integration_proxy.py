@@ -826,6 +826,34 @@ def test_a_chat_matches_the_linked_integrations_of_its_agent(
     )
 
 
+def test_an_unverified_tag_matches_only_the_integrations_of_the_user(
+    db_session: Session, created: list[int], user: User
+) -> None:
+    """The gate refuses a match of an unverified tag, also for an app that
+    the user turned off. A match of an integration that the user cannot use
+    would show that it exists, so such a request gets the result of an
+    untagged request."""
+    off_host = _host()
+    off_app = _api_app(db_session, created, off_host)
+    _run(db_session, [off_app], user)
+    turn_off_integrations(db_session, user.id, [off_app])
+    other_host = _host()
+    _api_app(db_session, created, other_host)
+    evaluator = IntegrationRequestEvaluator()
+
+    matched = evaluator.evaluate(
+        _request(f"https://{off_host}/items"), TENANT, user.id, lambda: None
+    )
+    assert isinstance(matched, AllMatchedActions)
+    assert matched.target.integration_id == off_app.id
+    assert (
+        evaluator.evaluate(
+            _request(f"https://{other_host}/items"), TENANT, user.id, lambda: None
+        )
+        is None
+    )
+
+
 def test_a_command_gets_only_the_sandbox_owners_credential(
     db_session: Session,
     created: list[int],

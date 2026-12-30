@@ -853,6 +853,31 @@ def test_only_the_agent_that_started_a_command_writes_to_it(
 
 
 @pytest.mark.usefixtures("node")
+def test_a_record_that_lost_its_agent_keeps_the_agent_of_its_command(
+    sandbox: FirecrackerHarnessSandbox,
+    new_ref: NewRef,
+) -> None:
+    """An API pod of an older version rewrites the table without
+    `agent_id` during a deploy; the command's agent key still applies."""
+    ref = new_ref()
+    _, result = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250, agent_id=7))
+    assert result.session_id is not None
+    tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
+    record = harness_state.get_exec_session(
+        tenant_cache, ref.sandbox_id, result.session_id
+    )
+    assert record is not None and record.command_id is not None
+    harness_state.put_exec_session(
+        tenant_cache, ref.sandbox_id, record.model_copy(update={"agent_id": None})
+    )
+
+    with pytest.raises(ExecSessionOtherAgentError, match="another agent"):
+        _run(sandbox.write_stdin(ref, result.session_id, "hi\n", agent_id=8))
+    _, polled = _run(sandbox.write_stdin(ref, result.session_id, "hi\n", agent_id=7))
+    assert "hi" in _output(polled)
+
+
+@pytest.mark.usefixtures("node")
 def test_a_command_with_no_agent_takes_input_from_any_agent(
     sandbox: FirecrackerHarnessSandbox,
     new_ref: NewRef,

@@ -81,6 +81,17 @@ def _recheck(
     )
 
 
+class CommandAgentUnreadable(OnyxError):
+    """The cache could not say which agent started the command. The request
+    stays waiting; the user can decide again."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            OnyxErrorCode.SERVICE_UNAVAILABLE,
+            "Onyx could not check this request now. Try again.",
+        )
+
+
 def _command_policies(
     db_session: Session,
     *,
@@ -93,11 +104,12 @@ def _command_policies(
 ) -> dict[int | None, EffectivePolicy] | None:
     """The current policies of the agent that started the command, as the
     proxy reads them. None, so the request is blocked, when the command has
-    no agent key."""
+    no agent key. A failed cache read raises `CommandAgentUnreadable`: an
+    unknown agent is not a missing one, so nothing is decided."""
     try:
         agent_id = approval_cache.command_agent(command_id, cache)
-    except CACHE_TRANSIENT_ERRORS:
-        agent_id = None
+    except CACHE_TRANSIENT_ERRORS as error:
+        raise CommandAgentUnreadable() from error
     if agent_id is None:
         return None
     return current_chat_action_policies(
@@ -211,19 +223,24 @@ def _grant_command_to_pending_requests(
     # The grant covers only the Ask actions, and an admin may have blocked
     # another action of a request, or made it ask, while it waited. A request
     # with a new Ask action keeps its card.
-    policies = (
-        _command_policies(
-            db_session,
-            command_id=command_id,
-            integration_id=integration_id,
-            action_ids=_action_ids(covered_rows),
-            user_id=user_id,
-            chat_session_id=chat_session_id,
-            cache=cache,
+    try:
+        policies = (
+            _command_policies(
+                db_session,
+                command_id=command_id,
+                integration_id=integration_id,
+                action_ids=_action_ids(covered_rows),
+                user_id=user_id,
+                chat_session_id=chat_session_id,
+                cache=cache,
+            )
+            if covered_rows
+            else None
         )
-        if covered_rows
-        else None
-    )
+    except CommandAgentUnreadable:
+        # Without the agent, nothing is decided: the covered requests keep
+        # waiting, and the proxy reads the grant for their next try.
+        return [], []
     # After the policy lookup, so a request that expires during it stays undecided.
     write_cutoff = action_approval.waiting_cutoff()
     approved_ids: list[UUID] = []

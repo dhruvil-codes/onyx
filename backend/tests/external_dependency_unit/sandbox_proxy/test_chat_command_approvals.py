@@ -20,6 +20,7 @@ from uuid import UUID, uuid4
 import pytest
 from pydantic import BaseModel
 from redis.exceptions import RedisError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -995,6 +996,68 @@ def test_approving_a_request_of_a_command_with_no_agent_saves_a_rejection(
             ApprovalDecision.REJECTED,
             ApprovalDecidedVia.POLICY,
         )
+    finally:
+        cache.delete_prefix(f"approval:command:{command_id}:")
+
+
+def test_a_failed_read_of_the_commands_agent_saves_nothing(
+    db_session: Session, chat: _Chat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cache error is no missing agent key: the approval is refused with a
+    retryable error, and the request keeps waiting."""
+    command_id = uuid4()
+    approval_id = _gate()._persist_approval_row(
+        _ctx(chat, command_id), _matched(chat), {}
+    )
+
+    def unreadable(_command_id: UUID, _cache: Any) -> int | None:
+        raise RedisTimeoutError("cache timeout")
+
+    monkeypatch.setattr(command_approvals.approval_cache, "command_agent", unreadable)
+    cache = get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA)
+    try:
+        with pytest.raises(OnyxError) as raised:
+            _decide(db_session, chat, approval_id, ApprovalChoice.APPROVE_ONCE)
+        assert raised.value.error_code is OnyxErrorCode.SERVICE_UNAVAILABLE
+        db_session.expire_all()
+        row = db_session.get(ActionApproval, approval_id)
+        assert row is not None and row.decision is None
+    finally:
+        cache.delete_prefix(f"approval:command:{command_id}:")
+
+
+def test_a_failed_read_of_the_commands_agent_leaves_covered_requests_waiting(
+    db_session: Session, chat: _Chat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In the scan after a command grant, a cache error leaves the covered
+    requests waiting; none is rejected by the policy."""
+    command_id = uuid4()
+    gate = _gate()
+    ctx = _ctx(chat, command_id)
+    first_id = gate._persist_approval_row(ctx, _matched(chat), {})
+    second_id = gate._persist_approval_row(ctx, _matched(chat), {})
+    real = command_approvals.approval_cache.command_agent
+    reads: list[bool] = []
+
+    def second_read_fails(command: UUID, cache: Any) -> int | None:
+        reads.append(True)
+        if len(reads) > 1:
+            raise RedisTimeoutError("cache timeout")
+        return real(command, cache)
+
+    monkeypatch.setattr(
+        command_approvals.approval_cache, "command_agent", second_read_fails
+    )
+    cache = get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA)
+    try:
+        assert (
+            _decide(db_session, chat, first_id, ApprovalChoice.APPROVE_COMMAND)
+            == ApprovalDecidedVia.COMMAND_GRANT
+        )
+        assert len(reads) == 2
+        db_session.expire_all()
+        second = db_session.get(ActionApproval, second_id)
+        assert second is not None and second.decision is None
     finally:
         cache.delete_prefix(f"approval:command:{command_id}:")
 

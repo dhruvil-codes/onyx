@@ -147,17 +147,16 @@ class IntegrationRequestEvaluator(RequestEvaluator):
         if not candidates:
             return None
         if chat_command is None:
-            usable: Collection[int] | None = self._usable_ids(tenant_id, user_id, None)
+            usable = self._usable_ids(tenant_id, user_id, None)
+        elif (found := chat_command()) is not None:
+            usable = self._usable_ids(tenant_id, user_id, found)
         else:
-            found = chat_command()
-            # A chat tag that does not verify matches each integration on the
-            # host, so the session check refuses the request.
-            usable = (
-                None if found is None else self._usable_ids(tenant_id, user_id, found)
-            )
-        candidates = [
-            c for c in candidates if usable is None or c.integration_id in usable
-        ]
+            # A chat tag that does not verify matches each integration that
+            # the user can use, turned on or not, so the session check refuses
+            # it. An integration that the user cannot use stays unmatched, so
+            # the refusal does not show that it exists.
+            usable = self._usable.get(tenant_id, user_id).accessible
+        candidates = [c for c in candidates if c.integration_id in usable]
         if not candidates:
             return None
         with get_session_with_tenant(tenant_id=tenant_id) as db:
