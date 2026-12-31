@@ -6805,14 +6805,6 @@
           "label": "Unattributed"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "All models"
-        },
-        "allProviders": {
-          "label": "All providers"
-        }
-      },
       "panel": {
         "description": "System usage is LLM activity that {appName} runs in the background rather than for a specific user. Examples include image summaries and contextual RAG processing.",
         "title": "System Usage"
@@ -6870,7 +6862,7 @@
           }
         },
         "empty": {
-          "description": "No system usage matches the current filters."
+          "description": "No system usage in this period."
         }
       }
     },
