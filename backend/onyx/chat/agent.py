@@ -87,6 +87,7 @@ from onyx.prompts.chat_prompts import (
 from onyx.prompts.connector_tools import CONNECTED_NOTICE
 from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.skills.models import AgentDefinition, ChatSkill
+from onyx.tools.constants import SHOW_WIDGET_TOOL_NAME, WIDGET_GUIDE_TOOL_NAMES
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -168,7 +169,6 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
     WaitAgentTool,
 )
 from onyx.tools.tool_implementations.web_search.utils import extract_url_snippet_map
-from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.tracing.flows import LLMFlow
 from onyx.utils.logger import setup_logger
 
@@ -199,7 +199,6 @@ _SHAPED_TOOL_NAMES: tuple[frozenset[str], ...] = (
     QUESTION_TOOL_NAMES,
     SCHEDULE_CREATE_TOOL_NAMES,
     SCHEDULE_FIND_TOOL_NAMES,
-    WIDGET_GUIDE_TOOL_NAMES,
 )
 
 
@@ -591,6 +590,16 @@ class ChatFeature(AgentFeature):
         to call instead: a program function from a program, the agent's own
         name for another tool family's tool, or this shape's code mode
         operation."""
+        # A chat can hold calls of the removed widget tools, which the model
+        # then repeats.
+        if self.renders_diagrams and name in (
+            SHOW_WIDGET_TOOL_NAME,
+            *WIDGET_GUIDE_TOOL_NAMES,
+        ):
+            return OTHER_OPERATION_MESSAGE.format(
+                name=name,
+                use="Write the visual in your reply, as a ```dil answer card.",
+            )
         own = self._own_names.get(name)
         if self._code_tool is not None:
             hint = self._code_tool.inner_call_hint(name, own)

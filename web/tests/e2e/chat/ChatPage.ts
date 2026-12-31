@@ -152,6 +152,16 @@ export class ChatPage {
     return this.aiMessages.nth(index);
   }
 
+  /** The answer with `text` shows, and the chat takes the next message. By its
+   * text, because a long chat does not keep every earlier message. */
+  async expectAnswerDone(text: string): Promise<void> {
+    await expect(this.messageRows.filter({ hasText: text })).toBeVisible();
+    await expect(this.inputBar.container).toHaveAttribute(
+      "data-chat-state",
+      "input"
+    );
+  }
+
   private firstRunStep(): Locator {
     return this.messageRows.last().locator("[data-run-step-id]").first();
   }
