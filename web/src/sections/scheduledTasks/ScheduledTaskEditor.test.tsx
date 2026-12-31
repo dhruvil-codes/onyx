@@ -446,6 +446,7 @@ it("sends the page of a task only when the user changed it", async () => {
     expect(updateScheduledTask).toHaveBeenLastCalledWith("task", {
       name: "Digests",
       prompt: "Summarize",
+      mentions: [],
       integrations: [],
     })
   );
@@ -461,6 +462,7 @@ it("sends the page of a task only when the user changed it", async () => {
     expect(updateScheduledTask).toHaveBeenLastCalledWith("task", {
       name: "Digest",
       prompt: "Summarize",
+      mentions: [],
       integrations: [],
       page_id: "page-2",
     })
@@ -485,6 +487,7 @@ it("takes the page off a task when the user chooses none", async () => {
     expect(updateScheduledTask).toHaveBeenCalledWith("task", {
       name: "Digest",
       prompt: "Summarize",
+      mentions: [],
       integrations: [],
       page_id: null,
     })

@@ -980,7 +980,7 @@ def test_a_run_lets_the_auto_approve_model_decide_a_task_ask(
     db_session.commit()
     started = _start_run(run.id)
     assert started is not None
-    _, chat_session_id, _, _ = started
+    _, chat_session_id, _, _, _ = started
 
     assert (
         resolve_chat_action_policies(

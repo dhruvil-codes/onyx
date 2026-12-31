@@ -16248,12 +16248,26 @@ export interface components {
             pinned_sessions: components["schemas"]["ChatSessionDetails"][];
         };
         /**
-         * ChatSkill
-         * @description A skill that chat offers the user: a custom skill at the version the
-         *     user runs, or a built-in, whose ``version_id`` is its id. Each
-         *     description is one line: runs of whitespace become one space.
+         * ChatSkillFilesResponse
+         * @description The version of a custom chat skill and its files as stored, base64
+         *     encoded, by their path in the skill.
          */
-        ChatSkill: {
+        ChatSkillFilesResponse: {
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Files */
+            files: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * ChatSkillOption
+         * @description A chat skill as the `/` menu offers it.
+         */
+        ChatSkillOption: {
             /** Name */
             name: string;
             /** Folder */
@@ -16278,22 +16292,8 @@ export interface components {
             built_in_skill_id?: string | null;
             /** Plugin Id */
             plugin_id?: string | null;
-        };
-        /**
-         * ChatSkillFilesResponse
-         * @description The version of a custom chat skill and its files as stored, base64
-         *     encoded, by their path in the skill.
-         */
-        ChatSkillFilesResponse: {
-            /**
-             * Version Id
-             * Format: uuid
-             */
-            version_id: string;
-            /** Files */
-            files: {
-                [key: string]: string;
-            };
+            /** For Everyone */
+            for_everyone: boolean;
         };
         /**
          * ChatSubagent
@@ -25429,6 +25429,8 @@ export interface components {
             integrations?: components["schemas"]["IntegrationLinkConfiguration-Input"][] | null;
             /** Page Id */
             page_id?: string | null;
+            /** Mentions */
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
         };
         /**
          * ScheduledTaskDetail
@@ -25441,6 +25443,8 @@ export interface components {
             name: string;
             /** Prompt */
             prompt: string;
+            /** Mentions */
+            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
             /** Human Readable Schedule */
             human_readable_schedule: string;
             /** Rrule */
@@ -25487,6 +25491,8 @@ export interface components {
             name: string;
             /** Prompt */
             prompt: string;
+            /** Mentions */
+            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
             /** Human Readable Schedule */
             human_readable_schedule: string;
             /** Rrule */
@@ -25546,6 +25552,8 @@ export interface components {
             integrations?: components["schemas"]["IntegrationLinkConfiguration-Input"][] | null;
             /** Page Id */
             page_id?: string | null;
+            /** Mentions */
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[] | null;
         };
         /**
          * ScheduledTaskRunStatus
@@ -30747,6 +30755,8 @@ export interface components {
             name: string;
             /** Prompt */
             prompt: string;
+            /** Mentions */
+            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
             /** Human Readable Schedule */
             human_readable_schedule: string;
             /** Rrule */
@@ -31127,8 +31137,8 @@ export type ChatSessionSnapshot = components['schemas']['ChatSessionSnapshot'];
 export type ChatSessionSummary = components['schemas']['ChatSessionSummary'];
 export type ChatSessionUpdateRequest = components['schemas']['ChatSessionUpdateRequest'];
 export type ChatSessionsResponse = components['schemas']['ChatSessionsResponse'];
-export type ChatSkill = components['schemas']['ChatSkill'];
 export type ChatSkillFilesResponse = components['schemas']['ChatSkillFilesResponse'];
+export type ChatSkillOption = components['schemas']['ChatSkillOption'];
 export type ChatSubagent = components['schemas']['ChatSubagent'];
 export type ChatSubagentHistory = components['schemas']['ChatSubagentHistory'];
 export type CheckAdvisory = components['schemas']['CheckAdvisory'];
@@ -48867,7 +48877,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChatSkill"][];
+                    "application/json": components["schemas"]["ChatSkillOption"][];
                 };
             };
         };

@@ -4,7 +4,7 @@ A task keeps the skills and integrations that its owner picked with `/` in
 the prompt. Each run sends them with the prompt, as a chat message does.
 
 Revision ID: a3c9e17f5b42
-Revises: bcace6e80f4e
+Revises: c4e1f7a2b9d3
 Create Date: 2026-12-18 12:00:00.000000
 
 """
@@ -17,7 +17,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
 revision = "a3c9e17f5b42"
-down_revision = "bcace6e80f4e"
+down_revision = "c4e1f7a2b9d3"
 branch_labels = None
 depends_on = None
 
